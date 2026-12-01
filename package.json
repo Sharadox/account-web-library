@@ -72,7 +72,7 @@
     "@sharadox/library-build-web-library": "0.2.1-development.28",
     "@sharadox/prettier-configuration-web-library": "0.1.2-development.20",
     "@sharadox/turborepo-configuration-web-library": "0.1.4-development.32",
-    "@sharadox/type-script-configuration-web-library": "0.2.3-development.26",
+    "@sharadox/type-script-configuration-web-library": "0.2.3",
     "@sharadox/vitest-configuration-web-library": "0.2.1-development.33",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
