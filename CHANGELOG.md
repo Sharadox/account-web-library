@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.5
+
+Deciding an application's sign-in request: straight through, sign in, pick an account, agree, or refuse.
+
 ## 0.4.4
 
 The web addresses applications call: discovery, keys, tokens, user information, introspection and revocation.
