@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.5.2
+
+The API document of the sign-in addresses (OpenAPI), and how a program gets in for llms.txt.
+
 ## 0.5.1
 
 Screens for programs: allowing one by its code, connected applications, agents and API keys; they are in the data download too.
