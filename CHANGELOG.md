@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.4
+
+The web addresses applications call: discovery, keys, tokens, user information, introspection and revocation.
+
 ## 0.4.3
 
 Signing out everywhere: however a session ends, what it gave applications is revoked by the database, and they are told (migration 0012).
