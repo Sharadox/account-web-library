@@ -161,3 +161,30 @@ test("the time is now when not given", async () => {
     .execute();
   expect((await checkAccess(memory.database, { token, application: "platform" })).active).toBe(true);
 });
+
+test("access that outlives sign-ins is forgotten a day after nothing can use it anymore", async () => {
+  const { grantId } = await granted();
+  await memory.database
+    .updateTable("client_grant")
+    .set({ created_at: new Date(now) })
+    .execute();
+  const refresh = createSessionToken();
+  await memory.database
+    .insertInto("refresh_token")
+    .values({
+      id: uuidVersion7(),
+      grant_id: grantId,
+      token_hash: refresh.hash,
+      created_at: new Date(now),
+      expires_at: new Date(now + 5 * 86_400_000),
+    })
+    .execute();
+  // Nothing but its refresh token is left, and that still works.
+  expect((await pruneAccess(memory.database, { now: now + 2 * 86_400_000 })).grants).toBe(0);
+  // Access tied to a sign-in stays with it.
+  const later = now + 6 * 86_400_000;
+  await memory.database.updateTable("client_grant").set({ session_id: uuidVersion7() }).execute();
+  expect((await pruneAccess(memory.database, { now: later })).grants).toBe(0);
+  await memory.database.updateTable("client_grant").set({ session_id: null }).execute();
+  expect((await pruneAccess(memory.database, { now: later })).grants).toBe(1);
+});

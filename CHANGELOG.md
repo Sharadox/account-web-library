@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.8
+
+The screen that asks before signing out, and a nightly cleanup that covers applications' access.
+
 ## 0.4.7
 
 The screen where a person allows an application or picks an account, and sign-ins that go back to an application.

@@ -159,6 +159,15 @@ export const ACCOUNT_WORDS = {
     roles: { en: "Roles", pt: "Funções" },
     signIn: { en: "Sign in", pt: "Entrar" },
   },
+  signOut: {
+    title: { en: "Do You Want to Sign Out?", pt: "Quer Sair?" },
+    from: { en: "You were sent here by", pt: "Foi enviado para aqui por" },
+    text: {
+      en: "Signing out here also signs you out of the applications you opened with this account on this browser.",
+      pt: "Ao sair aqui, sai também das aplicações que abriu com esta conta neste navegador.",
+    },
+    stay: { en: "Stay Signed In", pt: "Continuar com Sessão Iniciada" },
+  },
   authorization: {
     allowBefore: { en: "Allow", pt: "Permitir que" },
     allowAfter: { en: "to Use Your Account?", pt: "Use a Sua Conta?" },
