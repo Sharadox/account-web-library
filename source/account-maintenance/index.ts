@@ -1,13 +1,17 @@
 import { pruneRateLimits } from "@sharadox/protection-web-library/rate-limit-prune";
 import { pruneUsedChallenges } from "@sharadox/protection-web-library/used-challenge-prune";
+import { pruneAccess } from "@sharadox/account-web-library/access-check";
 import { runInactivity } from "@sharadox/account-web-library/account-inactivity";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { pruneAuditEvents } from "@sharadox/account-web-library/audit-event";
 import { pruneBannedContacts } from "@sharadox/account-web-library/banned-contact";
+import { pruneUsedAssertions } from "@sharadox/account-web-library/client-authentication";
 import { pruneCodeRequests } from "@sharadox/account-web-library/code-request-prune";
+import { pruneLogoutTargets } from "@sharadox/account-web-library/logout-delivery";
 import { pruneNotifications } from "@sharadox/account-web-library/notification-inbox";
 import type { PictureStorage } from "@sharadox/account-web-library/picture-storage/type";
 import { pruneSessions } from "@sharadox/account-web-library/session-prune";
+import { pruneSigningKeys } from "@sharadox/account-web-library/signing-key";
 
 const DAY = 86_400_000;
 /** How long the audit log and the inbox keep things. */
@@ -19,6 +23,7 @@ const YEAR = 365 * DAY;
  * - rate limits and challenges past their use, sessions ended or idle;
  * - banned contacts whose ban is over;
  * - audit events and notifications older than a year;
+ * - applications' access that ended, used signatures, retired signing keys, and sign-outs already told;
  * - then the inactivity job: warnings, and deleting accounts unused for two years.
  *
  * Returns how many of each went.
@@ -39,6 +44,10 @@ export async function runAccountMaintenance(
   const bannedContacts = await pruneBannedContacts(database, { now });
   const auditEvents = await pruneAuditEvents(database, { before: new Date(now - YEAR) });
   const notifications = await pruneNotifications(database, { before: new Date(now - YEAR) });
+  const access = await pruneAccess(database, { now });
+  const usedAssertions = await pruneUsedAssertions(database, { now });
+  const signingKeys = await pruneSigningKeys(database, { now });
+  const logoutTargets = await pruneLogoutTargets(database, { now });
   const inactivity = await runInactivity(server, storage, { now });
   return {
     codeRequests,
@@ -49,6 +58,11 @@ export async function runAccountMaintenance(
     bannedContacts,
     auditEvents,
     notifications,
+    accessTokens: access.tokens,
+    accessGrants: access.grants,
+    usedAssertions,
+    signingKeys,
+    logoutTargets,
     ...inactivity,
   };
 }

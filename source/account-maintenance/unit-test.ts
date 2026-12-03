@@ -54,7 +54,18 @@ test("prunes what has expired, keeps a year of audit log and notifications, and 
       .values({ id: uuidVersion7({ now: at }), account_id: accountId, kind: "new-sign-in", created_at: new Date(at) })
       .execute();
   }
+  await server.database
+    .insertInto("used_assertion")
+    .values({ id: uuidVersion7({ now }), assertion_hash: "old", expires_at: new Date(now - 1) })
+    .execute();
   const report = await runAccountMaintenance(server, createMemoryPictureStorage(), { now });
+  expect(report).toMatchObject({
+    usedAssertions: 1,
+    accessTokens: 0,
+    accessGrants: 0,
+    signingKeys: 0,
+    logoutTargets: 0,
+  });
   expect(report).toMatchObject({ codeRequests: 1, auditEvents: expect.any(Number), notifications: 1, deleted: 1 });
   const left = await server.database.selectFrom("code_request").select("value").execute();
   expect(left).toEqual([{ value: "waiting@example.com" }]);

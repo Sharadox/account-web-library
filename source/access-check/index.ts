@@ -64,8 +64,8 @@ export async function checkAccess(
 }
 
 /**
- * Forgets expired access tokens, and grants revoked a day ago or more (with their codes and refresh tokens), from the
- * daily job. Returns how many of each went.
+ * Forgets expired access tokens, and grants revoked a day ago or more, or that nothing can use anymore (with their
+ * codes and refresh tokens), from the daily job. Returns how many of each went.
  *
  * @example
  * await pruneAccess(database);
@@ -79,5 +79,35 @@ export async function pruneAccess(
     .deleteFrom("client_grant")
     .where("revoked_at", "<=", new Date(now - DAY))
     .executeTakeFirst();
-  return { tokens: Number(tokens.numDeletedRows), grants: Number(grants.numDeletedRows) };
+  // Access that outlives sign-ins has no session to end it: it goes a day old, with no token left that works.
+  const unusable = await database
+    .deleteFrom("client_grant")
+    .where("session_id", "is", null)
+    .where("created_at", "<=", new Date(now - DAY))
+    .where(({ and, not, exists, selectFrom }) =>
+      and([
+        not(
+          exists(
+            selectFrom("access_token")
+              .select("access_token.id")
+              .whereRef("access_token.grant_id", "=", "client_grant.id")
+              .where("access_token.expires_at", ">", new Date(now)),
+          ),
+        ),
+        not(
+          exists(
+            selectFrom("refresh_token")
+              .select("refresh_token.id")
+              .whereRef("refresh_token.grant_id", "=", "client_grant.id")
+              .where("refresh_token.used_at", "is", null)
+              .where("refresh_token.expires_at", ">", new Date(now)),
+          ),
+        ),
+      ]),
+    )
+    .executeTakeFirst();
+  return {
+    tokens: Number(tokens.numDeletedRows),
+    grants: Number(grants.numDeletedRows) + Number(unusable.numDeletedRows),
+  };
 }

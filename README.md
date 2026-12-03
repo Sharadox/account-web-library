@@ -391,6 +391,11 @@ const { address, pending } = startApplicationSignIn(configuration, { returnPath:
 `mode="select-account"` lists the accounts. Its actions answer `{ status: "leave", address }`. For a sign-in that goes
 back to an application, give `SignInScreen` `leaves`: its `next` is then never opened early.
 
+### Signing out: `sign-out-screen`
+
+`<SignOutScreen from="Platform" accounts={…} stayHref="/en" signOut={…} />` asks before signing anyone out, when an
+application sends a person to the account site for it. After a sign-out, call `deliverLogouts`.
+
 ### Web addresses: `open-id-endpoint`
 
 Each function takes a request and returns the response, for a site's route handlers:
