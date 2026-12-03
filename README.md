@@ -319,6 +319,19 @@ const key = await currentSigningKey(server.database, { secret: server.secret });
 const token = createSignedToken({ iss, sub, aud, exp, iat }, { ...key, type: "JWT" });
 ```
 
+### One sign-in: `authorization-request`, `authorization-code`, `token-grant`
+
+1. `readAuthorizationRequest(database, fields)` checks a client's request (authorization code with PKCE). Without
+   `redirect` in a refusal, the address can't be trusted: send the person nowhere.
+2. `issueAuthorizationCode(database, options)` gives the client a code for 60 seconds, once.
+3. `exchangeAuthorizationCode(database, options)` and `refreshTokens(database, options)` give a 10-minute access token
+   and a refresh token that works once. Prove the client first. Using a code or refresh token again revokes the chain.
+
+```ts
+const reading = await readAuthorizationRequest(database, new URL(request.url).searchParams);
+if (reading.valid) await issueAuthorizationCode(database, { clientId: reading.request.client.id, ...rest });
+```
+
 ### Authenticators: `totp-setup`, `recovery-code-regeneration`, `secret-encryption`
 
 - `startTotpSetup(server, { accountId, issuer, name? })` → `{ status: "started", id, uri, secret }` (or `name` when
