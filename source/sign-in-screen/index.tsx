@@ -53,6 +53,7 @@ export function SignInScreen({
   company,
   actions,
   next,
+  leaves = false,
   rulesHref,
   framed = true,
   className,
@@ -84,7 +85,9 @@ export function SignInScreen({
   }, [actions]);
   useEffect(prepare, [prepare]);
   // Where signing in leads is ready before it happens, so it opens at once.
-  useEffect(() => router.prefetch(next), [router, next]);
+  useEffect(() => {
+    if (!leaves) router.prefetch(next);
+  }, [router, next, leaves]);
   // Next.js keeps a page it leaves hidden rather than gone: once signed in, coming back (to add another account)
   // starts afresh instead of showing "Signed in" again.
   useEffect(
@@ -108,6 +111,10 @@ export function SignInScreen({
           say(answer.status === "already" ? words.already : words.signedIn, locale),
           answer.status === "already" ? "info" : "success",
         );
+        if (leaves) {
+          window.location.assign(next);
+          return null;
+        }
         router.replace(next);
         router.refresh();
         return null;

@@ -385,6 +385,12 @@ if (decision.step === "sign-in") redirect(signInAddress);
 const { address, pending } = startApplicationSignIn(configuration, { returnPath: "/jobs" });
 ```
 
+### Asking the person: `authorization-screen`
+
+`<AuthorizationScreen mode="consent" … />` says which application asks, where its answer goes and what it may do;
+`mode="select-account"` lists the accounts. Its actions answer `{ status: "leave", address }`. For a sign-in that goes
+back to an application, give `SignInScreen` `leaves`: its `next` is then never opened early.
+
 ### Web addresses: `open-id-endpoint`
 
 Each function takes a request and returns the response, for a site's route handlers:

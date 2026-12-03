@@ -314,3 +314,25 @@ test("signed in and left, it starts afresh when shown again (Next.js keeps visit
   expect(screen.getByLabelText("Email or Identifier")).toBeTruthy();
   expect(screen.queryByText("Signed in. Opening your account…")).toBeNull();
 });
+
+test("going back to an application leaves the site, and never opens its address early", async () => {
+  const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+  prefetch.mockClear();
+  render(
+    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+      <SignInScreen
+        locale="en"
+        company="Acme"
+        actions={actions({ startWithEmail: async () => ({ status: "already" }) })}
+        next="/en/authorize?request=ticket"
+        leaves
+        rulesHref="/en/rules"
+      />
+    </ToastProvider>,
+  );
+  await typeWho("ana@example.com");
+  expect(assign).toHaveBeenCalledWith("/en/authorize?request=ticket");
+  expect(prefetch).not.toHaveBeenCalled();
+  expect(replace).not.toHaveBeenCalled();
+  assign.mockRestore();
+});

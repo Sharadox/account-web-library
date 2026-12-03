@@ -39,6 +39,8 @@ export interface SignInScreenProperties {
   actions: SignInActions;
   /** Where to go once signed in. */
   next: string;
+  /** Whether `next` goes back to an application: it's opened as an address, and never before it's time. */
+  leaves?: boolean;
   /** The rules page, linked from the sign-up form. */
   rulesHref: string;
   /** Its own card (the default); false when the site puts it in one of its own. */
