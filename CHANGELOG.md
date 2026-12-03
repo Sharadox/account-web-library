@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.0
+
+The base for one sign-in across applications: applications declare their client and its exact addresses, ES256 signing keys (encrypted, replaced every 90 days) and tokens, PKCE, and the tables for grants, tokens, API keys and agents (migration 0010).
+
 ## 0.3.1
 
 On interface-web-library 0.3: outlined buttons use its `secondary` look, and every button and card wears the company's whole look from the theme (AccountTheme passes the new button and card values on).

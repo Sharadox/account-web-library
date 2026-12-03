@@ -427,6 +427,179 @@ export const accountMigrations: Migration[] = [
       alter table totp_credential alter column name drop not null;
     `,
   },
+  {
+    name: "0010-single-sign-on",
+    sql: `
+      -- The keys ID and logout tokens are signed with: the private half encrypted under a key outside the database.
+      create table signing_key (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        public_key jsonb not null,
+        private_key_ciphertext text not null,
+        created_at timestamptz not null default now(),
+        -- When it stops signing; its public half is published until the tokens it signed have expired.
+        retired_at timestamptz
+      );
+
+      -- Whatever signs people in through this system, or acts for them: our applications (trusted, no consent asked)
+      -- and everyone else's.
+      create table client (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        application_id uuid references application (id) on update cascade on delete cascade,
+        key text not null unique check (length(key) <= 50 and key ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'),
+        name text not null check (length(name) between 1 and 100),
+        trusted boolean not null default false,
+        public_key jsonb,
+        created_at timestamptz not null default now()
+      );
+      create index client_application on client (application_id);
+
+      create table client_address (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        client_id uuid not null references client (id) on update cascade on delete cascade,
+        kind text not null constraint client_address_kind_check
+          check (kind in ('redirect', 'after-logout', 'back-channel-logout')),
+        value text not null constraint client_address_value_check check (
+          length(value) <= 500
+          and value ~ '^(https://[a-z0-9.-]+|http://(localhost|127\\.0\\.0\\.1))(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?(\\?[A-Za-z0-9._~/=&%-]*)?$'
+        ),
+        unique (client_id, kind, value)
+      );
+
+      -- One person's permission for one client, from one approval: its tokens are one chain, revoked together.
+      create table client_grant (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        client_id uuid not null references client (id) on update cascade on delete cascade,
+        account_id uuid not null references account (id) on update cascade on delete cascade,
+        -- The sign-in it came from (sid); no reference, because sessions are deleted when they end.
+        session_id uuid,
+        scope text[] not null,
+        signed_in_at timestamptz,
+        created_at timestamptz not null default now(),
+        last_used_at timestamptz,
+        revoked_at timestamptz
+      );
+      create index client_grant_account on client_grant (account_id);
+      create index client_grant_client on client_grant (client_id);
+      create index client_grant_session on client_grant (session_id) where session_id is not null;
+
+      create table authorization_code (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        grant_id uuid not null references client_grant (id) on update cascade on delete cascade,
+        code_hash text not null unique,
+        redirect_address text not null,
+        code_challenge text not null check (code_challenge ~ '^[A-Za-z0-9_-]{43}$'),
+        nonce text check (length(nonce) <= 500),
+        created_at timestamptz not null,
+        expires_at timestamptz not null,
+        used_at timestamptz
+      );
+      create index authorization_code_grant on authorization_code (grant_id);
+      create index authorization_code_expires_at on authorization_code (expires_at);
+
+      -- Short-lived, opaque: checked on every use, so a role taken away is gone at once. From a grant (a client acting
+      -- for a person) or an agent account acting alone.
+      create table access_token (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        grant_id uuid references client_grant (id) on update cascade on delete cascade,
+        account_id uuid references account (id) on update cascade on delete cascade,
+        token_hash text not null unique,
+        scope text[] not null,
+        created_at timestamptz not null,
+        expires_at timestamptz not null,
+        constraint access_token_holder_check check ((grant_id is null) <> (account_id is null))
+      );
+      create index access_token_grant on access_token (grant_id);
+      create index access_token_account on access_token (account_id);
+      create index access_token_expires_at on access_token (expires_at);
+
+      create table refresh_token (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        grant_id uuid not null references client_grant (id) on update cascade on delete cascade,
+        token_hash text not null unique,
+        created_at timestamptz not null,
+        expires_at timestamptz not null,
+        -- Used once, then replaced: a second use is theft, and revokes the grant.
+        used_at timestamptz
+      );
+      create index refresh_token_grant on refresh_token (grant_id);
+      create index refresh_token_expires_at on refresh_token (expires_at);
+
+      create table device_code (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        client_id uuid not null references client (id) on update cascade on delete cascade,
+        device_code_hash text not null unique,
+        user_code_hash text not null unique,
+        scope text[] not null,
+        -- Where the request came from, shown to the person approving it.
+        address text check (length(address) <= 100),
+        user_agent text check (length(user_agent) <= 500),
+        grant_id uuid references client_grant (id) on update cascade on delete cascade,
+        decision text constraint device_code_decision_check check (decision in ('approved', 'denied')),
+        created_at timestamptz not null,
+        expires_at timestamptz not null,
+        last_polled_at timestamptz,
+        used_at timestamptz,
+        constraint device_code_grant_check check (grant_id is null or decision = 'approved')
+      );
+      create index device_code_client on device_code (client_id);
+      create index device_code_grant on device_code (grant_id);
+      create index device_code_expires_at on device_code (expires_at);
+
+      create table api_key (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        account_id uuid not null references account (id) on update cascade on delete cascade,
+        name text not null check (length(name) between 1 and 50),
+        key_hash text not null unique,
+        scope text[] not null,
+        created_at timestamptz not null default now(),
+        expires_at timestamptz not null,
+        last_used_at timestamptz,
+        revoked_at timestamptz,
+        constraint api_key_expiry_check check (
+          expires_at > created_at and expires_at <= created_at + interval '2160 hours'
+        )
+      );
+      create index api_key_account on api_key (account_id);
+
+      create table agent_key (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        account_id uuid not null references account (id) on update cascade on delete cascade,
+        name text not null check (length(name) between 1 and 50),
+        public_key jsonb not null,
+        created_at timestamptz not null default now(),
+        last_used_at timestamptz,
+        revoked_at timestamptz
+      );
+      create index agent_key_account on agent_key (account_id);
+      create function agent_key_owner() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        if not exists (select 1 from account where id = new.account_id and kind = 'agent') then
+          raise exception 'only an agent has agent keys' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger agent_key_owner before insert or update on agent_key
+        for each row execute function agent_key_owner();
+
+      -- Which client to tell when a session ends. No references to the session or account: the message goes out
+      -- after they are gone.
+      create table logout_target (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        client_id uuid not null references client (id) on update cascade on delete cascade,
+        account_id uuid not null,
+        session_id uuid not null,
+        created_at timestamptz not null,
+        -- When the session ended; until then there is nothing to send.
+        ended_at timestamptz,
+        sent_at timestamptz,
+        attempts integer not null default 0 check (attempts >= 0),
+        unique (client_id, session_id)
+      );
+      create index logout_target_session on logout_target (session_id);
+      create index logout_target_waiting on logout_target (ended_at) where ended_at is not null and sent_at is null;
+    `,
+  },
 ];
 
 /**

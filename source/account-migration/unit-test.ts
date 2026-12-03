@@ -47,29 +47,40 @@ test("applies once, tracked in its own table, and knows the account application"
     memory.database,
   );
   expect(tables.rows.map(({ name }) => name)).toEqual([
+    "access_token",
     "account",
     "account_migration",
     "account_picture",
     "account_session",
+    "agent_key",
+    "api_key",
     "appeal",
     "application",
     "audit_event",
+    "authorization_code",
     "ban",
     "ban_rule",
     "banned_contact",
     "browser_session",
+    "client",
+    "client_address",
+    "client_grant",
     "code_request",
     "contact",
+    "device_code",
     "identifier",
     "inactivity_warning",
+    "logout_target",
     "notification",
     "notification_preference",
     "permission",
     "recovery_code",
+    "refresh_token",
     "role",
     "role_grant",
     "role_permission",
     "rule",
+    "signing_key",
     "totp_credential",
   ]);
 });
@@ -129,27 +140,40 @@ test("every foreign key cascades updates and deletes, except where deleting must
     memory.database,
   );
   expect(keys.rows).toEqual([
+    { name: "access_token_account_id_fkey", update: "c", delete: "c" },
+    { name: "access_token_grant_id_fkey", update: "c", delete: "c" },
     { name: "account_owner_id_fkey", update: "c", delete: "c" },
     { name: "account_picture_account_id_fkey", update: "c", delete: "c" },
     { name: "account_session_account_id_fkey", update: "c", delete: "c" },
     { name: "account_session_browser_session_id_fkey", update: "c", delete: "c" },
+    { name: "agent_key_account_id_fkey", update: "c", delete: "c" },
+    { name: "api_key_account_id_fkey", update: "c", delete: "c" },
     { name: "appeal_ban_id_fkey", update: "c", delete: "c" },
     { name: "appeal_decided_by_fkey", update: "c", delete: "n" },
     { name: "audit_event_application_id_fkey", update: "c", delete: "r" },
+    { name: "authorization_code_grant_id_fkey", update: "c", delete: "c" },
     { name: "ban_account_id_fkey", update: "c", delete: "c" },
     { name: "ban_created_by_fkey", update: "c", delete: "n" },
     { name: "ban_grant_id_fkey", update: "c", delete: "c" },
     { name: "ban_rule_ban_id_fkey", update: "c", delete: "c" },
     { name: "ban_rule_rule_id_fkey", update: "c", delete: "r" },
     { name: "banned_contact_application_id_fkey", update: "c", delete: "c" },
+    { name: "client_address_client_id_fkey", update: "c", delete: "c" },
+    { name: "client_application_id_fkey", update: "c", delete: "c" },
+    { name: "client_grant_account_id_fkey", update: "c", delete: "c" },
+    { name: "client_grant_client_id_fkey", update: "c", delete: "c" },
     { name: "code_request_account_id_fkey", update: "c", delete: "c" },
     { name: "contact_account_id_fkey", update: "c", delete: "c" },
+    { name: "device_code_client_id_fkey", update: "c", delete: "c" },
+    { name: "device_code_grant_id_fkey", update: "c", delete: "c" },
     { name: "identifier_account_id_fkey", update: "c", delete: "c" },
     { name: "inactivity_warning_account_id_fkey", update: "c", delete: "c" },
+    { name: "logout_target_client_id_fkey", update: "c", delete: "c" },
     { name: "notification_account_id_fkey", update: "c", delete: "c" },
     { name: "notification_preference_account_id_fkey", update: "c", delete: "c" },
     { name: "permission_application_id_fkey", update: "c", delete: "c" },
     { name: "recovery_code_account_id_fkey", update: "c", delete: "c" },
+    { name: "refresh_token_grant_id_fkey", update: "c", delete: "c" },
     { name: "role_application_id_fkey", update: "c", delete: "c" },
     { name: "role_grant_account_id_fkey", update: "c", delete: "c" },
     { name: "role_grant_granted_by_fkey", update: "c", delete: "n" },
@@ -169,7 +193,7 @@ test("every table's id is a UUIDv7 primary key", async () => {
       join pg_namespace n on n.oid = c.relnamespace
       where i.indisprimary and n.nspname = 'public' order by 1`.execute(memory.database);
   expect(keys.rows.every(({ key, type }) => key === "id" && type === "uuid")).toBe(true);
-  expect(keys.rows.length).toBe(24);
+  expect(keys.rows.length).toBe(35);
 });
 
 test("ids must be UUID version 7", async () => {
@@ -472,4 +496,110 @@ test("notifications: an inbox per account, and one choice per kind and channel",
   await memory.database.deleteFrom("account").where("id", "=", accountId).execute();
   expect(await memory.database.selectFrom("notification").select("id").execute()).toEqual([]);
   expect(await memory.database.selectFrom("notification_preference").select("id").execute()).toEqual([]);
+});
+
+/** A client with one grant from a person. */
+const clientGrant = async () => {
+  const accountId = await person("granter");
+  const clientId = uuidVersion7();
+  const grantId = uuidVersion7();
+  await memory.database.insertInto("client").values({ id: clientId, key: "platform", name: "Platform" }).execute();
+  await memory.database
+    .insertInto("client_grant")
+    .values({ id: grantId, client_id: clientId, account_id: accountId, scope: ["openid"] })
+    .execute();
+  return { accountId, clientId, grantId };
+};
+
+test("a client's addresses are secure, without a fragment, and local ones only on the device itself", async () => {
+  const { clientId } = await clientGrant();
+  const add = (value: string) =>
+    code(() =>
+      memory.database
+        .insertInto("client_address")
+        .values({ id: uuidVersion7(), client_id: clientId, kind: "redirect", value })
+        .execute(),
+    );
+  for (const value of ["https://platform.example.com/callback", "http://localhost:3220/callback", "http://127.0.0.1/a"])
+    expect(await add(value)).toBe("none");
+  for (const value of [
+    "http://platform.example.com/callback",
+    "https://platform.example.com/callback#fragment",
+    "http://localhost.example.com/callback",
+    "https://user@platform.example.com/callback",
+    "https://platform.example.com/*",
+    "javascript:alert(1)",
+  ])
+    expect(await add(value)).toBe("client_address_value_check");
+});
+
+test("an API key lasts at most 90 days", async () => {
+  const { accountId } = await clientGrant();
+  const now = Date.now();
+  const add = (days: number) =>
+    code(() =>
+      memory.database
+        .insertInto("api_key")
+        .values({
+          id: uuidVersion7(),
+          account_id: accountId,
+          name: "Reports",
+          key_hash: `${days}`,
+          scope: ["platform.job.read"],
+          created_at: new Date(now),
+          expires_at: new Date(now + days * 86_400_000),
+        })
+        .execute(),
+    );
+  expect(await add(90)).toBe("none");
+  expect(await add(91)).toBe("api_key_expiry_check");
+  expect(await add(0)).toBe("api_key_expiry_check");
+});
+
+test("deleting an account takes its grants, tokens and keys, and keeps who must hear of its sign-out", async () => {
+  const { accountId, clientId, grantId } = await clientGrant();
+  const at = new Date();
+  await memory.database
+    .insertInto("access_token")
+    .values({
+      id: uuidVersion7(),
+      grant_id: grantId,
+      token_hash: "a",
+      scope: ["openid"],
+      created_at: at,
+      expires_at: at,
+    })
+    .execute();
+  await memory.database
+    .insertInto("refresh_token")
+    .values({ id: uuidVersion7(), grant_id: grantId, token_hash: "r", created_at: at, expires_at: at })
+    .execute();
+  await memory.database
+    .insertInto("logout_target")
+    .values({
+      id: uuidVersion7(),
+      client_id: clientId,
+      account_id: accountId,
+      session_id: uuidVersion7(),
+      created_at: at,
+    })
+    .execute();
+  await memory.database.deleteFrom("account").where("id", "=", accountId).execute();
+  for (const table of ["client_grant", "access_token", "refresh_token"] as const)
+    expect(await memory.database.selectFrom(table).select("id").execute()).toEqual([]);
+  expect(await memory.database.selectFrom("logout_target").select("account_id").execute()).toEqual([
+    { account_id: accountId },
+  ]);
+});
+
+test("only agents have agent keys", async () => {
+  const { accountId } = await clientGrant();
+  expect(
+    await code(() =>
+      memory.database
+        .insertInto("agent_key")
+        .values({ id: uuidVersion7(), account_id: accountId, name: "Key", public_key: "{}" })
+        .execute(),
+    ),
+  ).toBe("23514");
 });

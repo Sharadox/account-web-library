@@ -304,6 +304,21 @@ code (asking again sends a new one); `finishContactAddition(server, { accountId,
 it (with `required`, it is asked for at every sign-in from then on).
 Removing one is `removeContact` (the last sign-in contact can't go).
 
+### Signing: `signing-key`, `signed-token`, `code-challenge`
+
+- `currentSigningKey(database, { secret })`: the key that signs ID and logout tokens. It is made when first needed and
+  replaced after 90 days. Its private half is stored encrypted. `rotateSigningKey` replaces it at once.
+- `publicSigningKeys(database)`: the key set others check our tokens with. A replaced key stays published for a day;
+  `pruneSigningKeys` then forgets it.
+- `createSignedToken(claims, { privateKey, keyId, type })` and `readSignedToken(token, findKey)`: ES256 and nothing
+  else. Reading checks the signature only, so check the claims too.
+- `codeChallenge(verifier)` and `verifiesChallenge(verifier, challenge)`: PKCE (S256).
+
+```ts
+const key = await currentSigningKey(server.database, { secret: server.secret });
+const token = createSignedToken({ iss, sub, aud, exp, iat }, { ...key, type: "JWT" });
+```
+
 ### Authenticators: `totp-setup`, `recovery-code-regeneration`, `secret-encryption`
 
 - `startTotpSetup(server, { accountId, issuer, name? })` → `{ status: "started", id, uri, secret }` (or `name` when
@@ -370,6 +385,9 @@ do there.
   application's `default` (every account holds it, with no grant) or `exclusive` (while granted, only its
   permissions count: a ban). Undeclared permissions and roles go, except a role still granted. Refusals:
   `foreign-permission`, `unknown-permission`, `defaults` (more than one).
+- An application that signs people in also declares a `client`: `redirectAddresses`, `afterLogoutAddresses`,
+  `backChannelLogoutAddress` and `publicKey`. Addresses match exactly and use https (or this device, for
+  development). A client no longer declared goes, with everything it was allowed.
 - `grantRole(database, { accountId, application, role, resource?, startsAt?, endsAt?, source?, grantedBy?, reason? })`
   (`role-grant`) → `{ granted: true, grantId }` or a reason (`no-role`, `no-account`, `not-allowed`, `escalation`).
   Given by someone, it needs their `account.role.assign` (`ROLE_ASSIGN_PERMISSION`, in the `account` application)
