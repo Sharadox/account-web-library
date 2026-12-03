@@ -332,6 +332,21 @@ const reading = await readAuthorizationRequest(database, new URL(request.url).se
 if (reading.valid) await issueAuthorizationCode(database, { clientId: reading.request.client.id, ...rest });
 ```
 
+### Who is asking: `client-authentication`, `access-check`, `account-claim`, `identity-token`
+
+- `authenticateClient(database, { fields, audience })`: which client or agent sent a request. One with a key must sign
+  it (`private_key_jwt`); each signature lasts at most 5 minutes and works once.
+- `checkAccess(database, { token, application })`: what an access token allows there, worked out at every call. Never
+  cache it: a ban or a lost role counts at once.
+- `accountClaims(database, { accountId, scope })`: what a client may know about an account.
+- `createIdentityToken(database, options)`: the signed proof of who signed in.
+- `pruneUsedAssertions(database)` and `pruneAccess(database)` belong in the daily job.
+
+```ts
+const access = await checkAccess(database, { token, application: "platform" });
+if (!access.active || !access.permissions.includes("platform.job.read")) return forbidden();
+```
+
 ### Authenticators: `totp-setup`, `recovery-code-regeneration`, `secret-encryption`
 
 - `startTotpSetup(server, { accountId, issuer, name? })` → `{ status: "started", id, uri, secret }` (or `name` when

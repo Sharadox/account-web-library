@@ -600,6 +600,18 @@ export const accountMigrations: Migration[] = [
       create index logout_target_waiting on logout_target (ended_at) where ended_at is not null and sent_at is null;
     `,
   },
+  {
+    name: "0011-used-assertion",
+    sql: `
+      -- Signatures clients already proved themselves with, until they expire: each works once.
+      create table used_assertion (
+        id uuid primary key check (uuid_extract_version(id) = 7),
+        assertion_hash text not null unique,
+        expires_at timestamptz not null
+      );
+      create index used_assertion_expires_at on used_assertion (expires_at);
+    `,
+  },
 ];
 
 /**

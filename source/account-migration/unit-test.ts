@@ -82,6 +82,7 @@ test("applies once, tracked in its own table, and knows the account application"
     "rule",
     "signing_key",
     "totp_credential",
+    "used_assertion",
   ]);
 });
 
@@ -193,7 +194,7 @@ test("every table's id is a UUIDv7 primary key", async () => {
       join pg_namespace n on n.oid = c.relnamespace
       where i.indisprimary and n.nspname = 'public' order by 1`.execute(memory.database);
   expect(keys.rows.every(({ key, type }) => key === "id" && type === "uuid")).toBe(true);
-  expect(keys.rows.length).toBe(35);
+  expect(keys.rows.length).toBe(36);
 });
 
 test("ids must be UUID version 7", async () => {
