@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@sharadox/interface-web-library/button";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
-import type { Words } from "@sharadox/account-web-library/account-words/type";
+import { ScopeList } from "@sharadox/account-web-library/scope-list";
 import type {
   AuthorizationScreenAnswer,
   AuthorizationScreenProperties,
@@ -12,13 +12,6 @@ import type {
 import styles from "./index.module.scss";
 
 const words = ACCOUNT_WORDS.authorization;
-const STANDARD: Record<string, Words> = {
-  openid: words.openid,
-  profile: words.profile,
-  email: words.email,
-  offline_access: words.offline,
-};
-
 /**
  * When an application asks for a person: which account to use, or whether to allow it, saying who asks, where the
  * answer goes, and exactly what it may do. Every answer leaves the site, back to the application.
@@ -51,7 +44,6 @@ export function AuthorizationScreen({
     setError(answer.reason === "expired" ? say(words.expired, locale) : explainRefusal(answer, locale));
   };
 
-  const asked = scope.length > 1 ? scope.filter(({ key }) => key !== "openid") : scope;
   const current = accounts.filter(({ id }) => id === currentId);
   return (
     <section className={styles.screen}>
@@ -96,11 +88,7 @@ export function AuthorizationScreen({
           ))}
           {!client.trusted && <p className={styles.warning}>{say(words.foreign, locale)}</p>}
           <p className={styles.lead}>{say(words.will, locale)}</p>
-          <ul className={styles.scope}>
-            {asked.map(({ key, text }) => (
-              <li key={key}>{STANDARD[key] ? say(STANDARD[key], locale) : (text ?? key)}</li>
-            ))}
-          </ul>
+          <ScopeList locale={locale} scope={scope} />
           <div className={styles.actions}>
             <Button
               pending={pending === "approve"}

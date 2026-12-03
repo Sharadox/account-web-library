@@ -1,0 +1,61 @@
+@use "style/account" as *;
+
+.screen {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto;
+  color: $text;
+  font-family: $font;
+  text-align: center;
+}
+.title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: $display;
+  font-size: 32px;
+  font-weight: 600;
+}
+.text,
+.small {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: $soft;
+  font-size: 16px;
+}
+.small {
+  font-size: 12px;
+}
+.warning {
+  margin: 0;
+  color: $danger;
+  font-size: 14px;
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid $line;
+  border-radius: $small-radius;
+  text-align: start;
+}
+.names {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  span {
+    color: $soft;
+  }
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}

@@ -15,5 +15,15 @@ export interface AccountExport {
   picture: { id: string; width: number; height: number; createdAt: string } | null;
   secondFactor: { authenticatorApp: boolean; recoveryCodesLeft: number };
   sessions: { userAgent: string | null; signedInAt: string; lastSeenAt: string }[];
+  /** What may use the account. */
+  applications: { name: string; scope: string[]; createdAt: string; lastUsedAt: string | null }[];
+  agents: {
+    name: string;
+    identifier: string;
+    createdAt: string;
+    keys: { name: string; createdAt: string; lastUsedAt: string | null }[];
+  }[];
+  /** Never the keys themselves. */
+  apiKeys: { name: string; scope: string[]; createdAt: string; expiresAt: string; lastUsedAt: string | null }[];
   activity: (Omit<AccountActivityEvent, "at"> & { at: string })[];
 }

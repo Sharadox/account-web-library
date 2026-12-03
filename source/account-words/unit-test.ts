@@ -26,3 +26,17 @@ test("explains refusals, waits and anything unknown", () => {
   expect(explainRefusal({ reason: "rate-limit" }, "en")).toBe("Too many tries. Wait 1 minute.");
   expect(explainRefusal({ reason: "who-knows" }, "en")).toBe("Something went wrong. Please try again.");
 });
+
+test("every action of applications, agents and keys has words in the activity", () => {
+  for (const action of [
+    "grant.approved",
+    "grant.revoked",
+    "agent.created",
+    "agent.removed",
+    "agent-key.added",
+    "agent-key.revoked",
+    "api-key.created",
+    "api-key.revoked",
+  ])
+    expect(ACCOUNT_WORDS.activity).toHaveProperty([action]);
+});

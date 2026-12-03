@@ -31,6 +31,9 @@ export const ACCOUNT_AREAS: readonly {
     sections: [
       ["methods", S.methods],
       ["devices", S.devices],
+      ["connected", S.connected],
+      ["agents", S.agents],
+      ["keys", S.keys],
       ["activity", S.activity],
     ],
   },

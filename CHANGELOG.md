@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.5.1
+
+Screens for programs: allowing one by its code, connected applications, agents and API keys; they are in the data download too.
+
 ## 0.5.0
 
 Access for agents and programs: device codes, agent accounts, API keys, and the list of connected applications. Outside applications get renewable access only with offline_access.
