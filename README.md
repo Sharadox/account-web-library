@@ -408,6 +408,11 @@ Three ways in, all limited to a scope and to what the account may do at that mom
 
 `connected-application` lists what may use an account and takes it back. `runAccountMaintenance` cleans up.
 
+#### Their screens
+
+`device-screen` (type a program's code, then allow it or not), and in Security `connected-panel`, `agent-panel` and
+`api-key-panel`. `scope-list` says what a program may do, in words. The sections are `connected`, `agents` and `keys`.
+
 ### Web addresses: `open-id-endpoint`
 
 Each function takes a request and returns the response, for a site's route handlers:

@@ -19,6 +19,9 @@ test("six areas for administrators, five for everyone else, each one page with i
   expect(all[2]!.sections).toEqual([
     { key: "methods", label: "Authentication Methods", href: "/en/security#methods" },
     { key: "devices", label: "Devices", href: "/en/security#devices" },
+    { key: "connected", label: "Connected Applications", href: "/en/security#connected" },
+    { key: "agents", label: "Agents", href: "/en/security#agents" },
+    { key: "keys", label: "API Keys", href: "/en/security#keys" },
     { key: "activity", label: "Activity", href: "/en/security#activity" },
   ]);
   expect(all[0]!.href).toBe("/en");

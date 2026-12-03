@@ -1,0 +1,43 @@
+@use "style/account" as *;
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid $line;
+  transition: opacity 0.3s;
+  &:last-child {
+    border-bottom: 0;
+  }
+  &[aria-busy] {
+    opacity: 0.55;
+  }
+}
+.about {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+  strong {
+    font-weight: 600;
+  }
+  > span {
+    color: $soft;
+    font-size: 12px;
+  }
+}
+.empty {
+  margin: 0;
+  color: $soft;
+}

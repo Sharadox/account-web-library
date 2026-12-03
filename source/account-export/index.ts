@@ -1,5 +1,8 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { listAgents } from "@sharadox/account-web-library/agent-account";
+import { listApiKeys } from "@sharadox/account-web-library/api-key";
+import { listConnectedApplications } from "@sharadox/account-web-library/connected-application";
 import type { AccountExport } from "@sharadox/account-web-library/account-export/type";
 
 const iso = (date: Date) => date.toISOString();
@@ -7,7 +10,7 @@ const isoOrNull = (date: Date | null) => (date ? date.toISOString() : null);
 
 /**
  * Everything stored about an account, ready to download as JSON: the account, its identifier, contacts, picture,
- * two-factor status, devices and full history. Never secrets: no token, code or key hashes, no TOTP secret.
+ * two-factor status, devices, applications, agents, API keys and full history. Never secrets: no token, code or key hashes, no TOTP secret.
  * Undefined for an unknown account.
  *
  * @example
@@ -32,7 +35,7 @@ export async function exportAccount(
     .where("account.id", "=", accountId)
     .executeTakeFirst();
   if (!account) return undefined;
-  const [contacts, picture, totp, recovery, sessions, activity] = await Promise.all([
+  const [contacts, picture, totp, recovery, sessions, activity, applications, agents, apiKeys] = await Promise.all([
     database.selectFrom("contact").selectAll().where("account_id", "=", accountId).orderBy("id").execute(),
     database.selectFrom("account_picture").selectAll().where("account_id", "=", accountId).executeTakeFirst(),
     database
@@ -60,6 +63,9 @@ export async function exportAccount(
       .where("account_id", "=", accountId)
       .orderBy("id", "desc")
       .execute(),
+    listConnectedApplications(database, { accountId }),
+    listAgents(database, { ownerId: accountId }),
+    listApiKeys(database, { accountId, now }),
   ]);
   return {
     exportedAt: iso(new Date(now)),
@@ -87,6 +93,29 @@ export async function exportAccount(
       userAgent: session.user_agent,
       signedInAt: iso(session.created_at),
       lastSeenAt: iso(session.last_seen_at),
+    })),
+    applications: applications.map(({ client, scope, createdAt, lastUsedAt }) => ({
+      name: client.name,
+      scope,
+      createdAt: iso(createdAt),
+      lastUsedAt: isoOrNull(lastUsedAt),
+    })),
+    agents: agents.map(({ name, identifier, createdAt, keys }) => ({
+      name,
+      identifier,
+      createdAt: iso(createdAt),
+      keys: keys.map((key) => ({
+        name: key.name,
+        createdAt: iso(key.createdAt),
+        lastUsedAt: isoOrNull(key.lastUsedAt),
+      })),
+    })),
+    apiKeys: apiKeys.map(({ name, scope, createdAt, expiresAt, lastUsedAt }) => ({
+      name,
+      scope,
+      createdAt: iso(createdAt),
+      expiresAt: iso(expiresAt),
+      lastUsedAt: isoOrNull(lastUsedAt),
     })),
     activity: activity.map((event) => ({ ...event, at: iso(event.at) })),
   };
