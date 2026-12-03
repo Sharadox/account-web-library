@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.6
+
+The part each application uses: signing people in through the account site, refreshing, checking access, and hearing of sign-outs.
+
 ## 0.4.5
 
 Deciding an application's sign-in request: straight through, sign in, pick an account, agree, or refuse.

@@ -372,6 +372,19 @@ const decision = decideAuthorization(request, { accounts: session.accounts, curr
 if (decision.step === "sign-in") redirect(signInAddress);
 ```
 
+### In each application: `application-sign-in`
+
+1. `startApplicationSignIn(configuration, { returnPath })`: send the person to `address`, and keep `pending` in a
+   sealed, HttpOnly cookie.
+2. `finishApplicationSignIn(configuration, { fields, pending })`: when they come back, the session to keep.
+3. `refreshApplication(configuration, session)`: new tokens. Never refresh the same session twice at once.
+4. `applicationAccess(configuration, { token })`: what a token allows. Ask at every request, never keep the answer.
+5. `readLogoutToken(configuration, token)`: which session the account site says has ended.
+
+```ts
+const { address, pending } = startApplicationSignIn(configuration, { returnPath: "/jobs" });
+```
+
 ### Web addresses: `open-id-endpoint`
 
 Each function takes a request and returns the response, for a site's route handlers:
