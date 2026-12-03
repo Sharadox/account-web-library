@@ -408,6 +408,12 @@ Three ways in, all limited to a scope and to what the account may do at that mom
 
 `connected-application` lists what may use an account and takes it back. `runAccountMaintenance` cleans up.
 
+#### Their API document
+
+`openIdDocument({ issuer, name })` is the OpenAPI 3.1 document of the sign-in addresses, written from the schemas in
+`open-id-schema` that the answers are tested with. `programGuide({ issuer, client, document })` gives its lines for
+`llms.txt`.
+
 #### Their screens
 
 `device-screen` (type a program's code, then allow it or not), and in Security `connected-panel`, `agent-panel` and

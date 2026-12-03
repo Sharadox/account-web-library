@@ -16,6 +16,13 @@ import {
   answerToken,
   answerUserInformation,
 } from "@sharadox/account-web-library/open-id-endpoint";
+import {
+  CLAIMS_ANSWER,
+  DEVICE_ANSWER,
+  INTROSPECTION_ANSWER,
+  KEYS_ANSWER,
+  TOKEN_ANSWER,
+} from "@sharadox/account-web-library/open-id-schema";
 import { decideDeviceAuthorization } from "@sharadox/account-web-library/device-authorization";
 import { syncPublicClient } from "@sharadox/account-web-library/public-client";
 import { createSignedToken, readSignedToken } from "@sharadox/account-web-library/signed-token";
@@ -467,4 +474,26 @@ test("a program that may not keep access gets nothing to renew it with", async (
   const tokens = (await exchanged.json()) as Record<string, string>;
   expect(tokens.access_token).toBeTruthy();
   expect(tokens).not.toHaveProperty("refresh_token");
+});
+
+test("every answer is what the API document says, nothing more", async () => {
+  await withKey();
+  await syncPublicClient(memory.database, { key: "robot", name: "Robot" });
+  const issued = await token({
+    grant_type: "authorization_code",
+    code: await code(),
+    redirect_uri: ADDRESS,
+    code_verifier: VERIFIER,
+    ...proof(),
+  });
+  const tokens = TOKEN_ANSWER.parse(await issued.json());
+  const bearer = { headers: { authorization: `Bearer ${tokens.access_token}` } };
+  CLAIMS_ANSWER.parse(await (await answerUserInformation(server, new Request(issuer, bearer))).json());
+  KEYS_ANSWER.parse(await (await answerKeys(server)).json());
+  const device = post("/api/oauth/device-authorization", { client_id: "robot", scope: "openid" });
+  DEVICE_ANSWER.parse(await (await answerDeviceAuthorization(server, device, { issuer })).json());
+  for (const asked of [tokens.access_token, "unknown"]) {
+    const question = post("/api/oauth/introspection", { token: asked, ...proof() });
+    INTROSPECTION_ANSWER.parse(await (await answerIntrospection(server, question, { issuer })).json());
+  }
 });
