@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { createAgent, removeAgent } from "@sharadox/account-web-library/agent-account";
 import { banAccount } from "@sharadox/account-web-library/account-ban";
 import { deleteAccount } from "@sharadox/account-web-library/account-deletion";
 import { syncApplication } from "@sharadox/account-web-library/application-sync";
@@ -69,4 +70,16 @@ test("a permanent ban stays for good; an account without bans leaves nothing", a
       application: "platform",
     }),
   ).toBe(false);
+});
+
+test("a banned agent, which has no contacts, can be removed too", async () => {
+  const { accountId: ownerId } = await createTestPerson(memory.database, "eva");
+  const agent = await createAgent(memory.database, { ownerId, name: "Robot", identifier: "eva-robot" });
+  if (!agent.created) throw new Error(agent.reason);
+  const { agentId } = agent;
+  await banAccount(memory.database, { accountId: agentId, application: "platform", rules: ["spam"], statement: "x" });
+  expect(
+    await removeAgent(memory.database, createMemoryPictureStorage(), { ownerId, agentId, ledgerPepper: pepper }),
+  ).toEqual({ removed: true });
+  expect(await memory.database.selectFrom("banned_contact").selectAll().execute()).toEqual([]);
 });

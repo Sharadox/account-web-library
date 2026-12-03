@@ -5,9 +5,10 @@ import { accountPermissions } from "@sharadox/account-web-library/account-permis
 import { hashSessionToken } from "@sharadox/account-web-library/session-token";
 
 const DAY = 86_400_000;
+const MINUTE = 60_000;
 
 /**
- * What an access token allows in one application, now: worked out at every question, so a role taken away, a ban, or
+ * What an access token or API key allows in one application, now: worked out at every question, so a role taken away, a ban, or
  * a revoked grant counts at once. Anything unknown, expired or revoked is only `{ active: false }`.
  *
  * @example
@@ -38,12 +39,13 @@ export async function checkAccess(
       "account.owner_id",
       "client.id as clientId",
       "client.key as clientKey",
+      "client.trusted as clientTrusted",
     ])
     .where("access_token.token_hash", "=", hashSessionToken(token))
     .where("access_token.expires_at", ">", new Date(now))
     .where("client_grant.revoked_at", "is", null)
     .executeTakeFirst();
-  if (!row) return { active: false };
+  if (!row) return checkApiKey(database, { token, application, ...(resource ? { resource } : {}), now });
   const permissions = await accountPermissions(database, {
     accountId: row.accountId,
     application,
@@ -55,11 +57,57 @@ export async function checkAccess(
     active: true,
     accountId: row.accountId,
     ownerId: row.owner_id,
-    client: row.clientId ? { id: row.clientId, key: row.clientKey! } : null,
+    client: row.clientId ? { id: row.clientId, key: row.clientKey!, trusted: row.clientTrusted! } : null,
     grantId: row.grant_id,
     scope: row.scope,
     permissions: [...permissions].sort(),
     expiresAt: row.expires_at,
+  };
+}
+
+/** The same for an API key, remembering when it was last used (to the minute). */
+async function checkApiKey(
+  database: Kysely<AccountDatabase>,
+  { token, application, resource, now }: AccessQuestion & { now: number },
+): Promise<Access> {
+  const key = await database
+    .selectFrom("api_key")
+    .innerJoin("account", "account.id", "api_key.account_id")
+    .select([
+      "api_key.id",
+      "api_key.account_id",
+      "api_key.scope",
+      "api_key.expires_at",
+      "api_key.last_used_at",
+      "account.owner_id",
+    ])
+    .where("api_key.key_hash", "=", hashSessionToken(token))
+    .where("api_key.revoked_at", "is", null)
+    .where("api_key.expires_at", ">", new Date(now))
+    .executeTakeFirst();
+  if (!key) return { active: false };
+  if (!key.last_used_at || now - key.last_used_at.getTime() >= MINUTE)
+    await database
+      .updateTable("api_key")
+      .set({ last_used_at: new Date(now) })
+      .where("id", "=", key.id)
+      .execute();
+  const permissions = await accountPermissions(database, {
+    accountId: key.account_id,
+    application,
+    ...(resource ? { resource } : {}),
+    scope: key.scope,
+    now,
+  });
+  return {
+    active: true,
+    accountId: key.account_id,
+    ownerId: key.owner_id,
+    client: null,
+    grantId: null,
+    scope: key.scope,
+    permissions: [...permissions].sort(),
+    expiresAt: key.expires_at,
   };
 }
 

@@ -42,13 +42,19 @@ export async function revokeClientGrant(
   await recordAuditEvent(database, { accountId, action: "grant.revoked", detail: { grantId, reason }, now });
 }
 
-/** A grant's new access and refresh tokens, marking it as used now. */
-async function issueTokens(
+/**
+ * A grant's new access token, marking it as used now, and a refresh token when its access may be renewed: while the
+ * sign-in it came from lasts, or when the person allowed keeping it (`offline_access`).
+ *
+ * @example
+ * const tokens = await issueTokens(transaction, { grantId, sessionId: null, scope, now });
+ */
+export async function issueTokens(
   transaction: Kysely<AccountDatabase>,
-  { grantId, scope, now }: { grantId: string; scope: string[]; now: number },
+  { grantId, sessionId, scope, now }: { grantId: string; sessionId: string | null; scope: string[]; now: number },
 ): Promise<Pick<GrantedTokens, "accessToken" | "refreshToken" | "expiresInSeconds">> {
   const access = createSessionToken();
-  const refresh = createSessionToken();
+  const refresh = sessionId !== null || scope.includes("offline_access") ? createSessionToken() : undefined;
   const at = new Date(now);
   await transaction
     .insertInto("access_token")
@@ -61,18 +67,19 @@ async function issueTokens(
       expires_at: new Date(now + ACCESS_TOKEN_SECONDS * 1000),
     })
     .execute();
-  await transaction
-    .insertInto("refresh_token")
-    .values({
-      id: uuidVersion7({ now }),
-      grant_id: grantId,
-      token_hash: refresh.hash,
-      created_at: at,
-      expires_at: new Date(now + REFRESH_TOKEN_SECONDS * 1000),
-    })
-    .execute();
+  if (refresh)
+    await transaction
+      .insertInto("refresh_token")
+      .values({
+        id: uuidVersion7({ now }),
+        grant_id: grantId,
+        token_hash: refresh.hash,
+        created_at: at,
+        expires_at: new Date(now + REFRESH_TOKEN_SECONDS * 1000),
+      })
+      .execute();
   await transaction.updateTable("client_grant").set({ last_used_at: at }).where("id", "=", grantId).execute();
-  return { accessToken: access.token, refreshToken: refresh.token, expiresInSeconds: ACCESS_TOKEN_SECONDS };
+  return { accessToken: access.token, refreshToken: refresh?.token ?? null, expiresInSeconds: ACCESS_TOKEN_SECONDS };
 }
 
 /** Remembers a client to tell when the session ends, if it has an address for that. */
@@ -169,7 +176,7 @@ export async function exchangeAuthorizationCode(
       signedInAt: row.signed_in_at,
       nonce: row.nonce,
       scope: row.scope,
-      ...(await issueTokens(transaction, { grantId: row.grantId, scope: row.scope, now })),
+      ...(await issueTokens(transaction, { grantId: row.grantId, sessionId: row.session_id, scope: row.scope, now })),
     };
   });
 }
@@ -228,7 +235,7 @@ export async function refreshTokens(
       signedInAt: row.signed_in_at,
       nonce: null,
       scope: row.scope,
-      ...(await issueTokens(transaction, { grantId: row.grantId, scope: row.scope, now })),
+      ...(await issueTokens(transaction, { grantId: row.grantId, sessionId: row.session_id, scope: row.scope, now })),
     };
   });
 }

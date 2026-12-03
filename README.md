@@ -396,6 +396,18 @@ back to an application, give `SignInScreen` `leaves`: its `next` is then never o
 `<SignOutScreen from="Platform" accounts={…} stayHref="/en" signOut={…} />` asks before signing anyone out, when an
 application sends a person to the account site for it. After a sign-out, call `deliverLogouts`.
 
+### Agents and programs
+
+Three ways in, all limited to a scope and to what the account may do at that moment:
+
+- **For a person** (`device-authorization`): the program asks for a code, the person types it on the account site and
+  allows it. `public-client` declares the client any program may use. Access is renewable only with `offline_access`.
+- **Alone** (`agent-account`): an account owned by a person, which signs in with its own key (`private_key_jwt`,
+  `client_credentials`). Only the public half is stored. It never may do more than its owner.
+- **API keys** (`api-key`): shown once, stored as a hash, at most 90 days. Checked with `checkAccess`, like tokens.
+
+`connected-application` lists what may use an account and takes it back. `runAccountMaintenance` cleans up.
+
 ### Web addresses: `open-id-endpoint`
 
 Each function takes a request and returns the response, for a site's route handlers:

@@ -89,7 +89,7 @@ test.each([
   expect(await checkAccess(memory.database, { token: entered.accessToken, application: "platform", now })).toEqual({
     active: false,
   });
-  expect(await refreshTokens(memory.database, { clientId, refreshToken: entered.refreshToken, now })).toMatchObject({
+  expect(await refreshTokens(memory.database, { clientId, refreshToken: entered.refreshToken!, now })).toMatchObject({
     granted: false,
   });
   const send = answer();
