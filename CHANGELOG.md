@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.2
+
+Clients and agents prove who they are with signatures that work once, access tokens are checked at every use, and ID tokens say who signed in (migration 0011).
+
 ## 0.4.1
 
 Sign-in requests from applications (authorization code with PKCE), single-use codes, and access and refresh tokens that are revoked together when one is stolen.

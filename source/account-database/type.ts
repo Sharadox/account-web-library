@@ -432,6 +432,13 @@ export interface LogoutTargetTable {
   attempts: Generated<number>;
 }
 
+/** A signature a client already proved itself with: it works once. */
+export interface UsedAssertionTable {
+  id: string;
+  assertion_hash: string;
+  expires_at: Date;
+}
+
 /** The tables `migrateAccount` creates, for typing a Kysely instance. */
 export interface AccountDatabase {
   application: ApplicationTable;
@@ -468,6 +475,7 @@ export interface AccountDatabase {
   api_key: ApiKeyTable;
   agent_key: AgentKeyTable;
   logout_target: LogoutTargetTable;
+  used_assertion: UsedAssertionTable;
 }
 
 /** The account tables and the protection tables (rate limits, spending caps, used challenges) the server needs. */
