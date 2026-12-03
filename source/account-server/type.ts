@@ -15,6 +15,8 @@ export interface SignInLimits {
   verificationsPerAddress: TokenBucketRule;
   /** Two-factor codes typed for one account. */
   secondFactorPerAccount: TokenBucketRule;
+  /** Requests from applications and agents, from one address group. */
+  clientRequestsPerAddress: TokenBucketRule;
   /** The most codes each channel may send in a UTC day; past it, sending pauses (never spends). */
   dailySendsPerChannel: number;
   /** Leading zero bits of the proof of work. */

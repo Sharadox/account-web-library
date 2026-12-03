@@ -361,6 +361,25 @@ However a session ends, the database itself revokes what it gave applications an
 after(() => deliverLogouts(server.database, { secret: server.secret, issuer }));
 ```
 
+### Web addresses: `open-id-endpoint`
+
+Each function takes a request and returns the response, for a site's route handlers:
+
+| Function                                           | Address                                                                           |
+| -------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `answerDiscovery({ issuer })`                      | `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server` |
+| `answerKeys(server)`                               | `/api/oauth/keys`                                                                 |
+| `answerToken(server, request, { issuer })`         | `/api/oauth/token`                                                                |
+| `answerUserInformation(server, request)`           | `/api/oauth/user-information`                                                     |
+| `answerIntrospection(server, request, { issuer })` | `/api/oauth/introspection` (our own applications, once they prove who they are)   |
+| `answerRevocation(server, request, { issuer })`    | `/api/oauth/revocation`                                                           |
+
+Requests are limited per address group (`limits.clientRequestsPerAddress`) and to 16 kB.
+
+```ts
+export const POST = async (request: Request) => answerToken(await accountServer(), request, { issuer });
+```
+
 ### Authenticators: `totp-setup`, `recovery-code-regeneration`, `secret-encryption`
 
 - `startTotpSetup(server, { accountId, issuer, name? })` → `{ status: "started", id, uri, secret }` (or `name` when
