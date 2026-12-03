@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.1
+
+Sign-in requests from applications (authorization code with PKCE), single-use codes, and access and refresh tokens that are revoked together when one is stolen.
+
 ## 0.4.0
 
 The base for one sign-in across applications: applications declare their client and its exact addresses, ES256 signing keys (encrypted, replaced every 90 days) and tokens, PKCE, and the tables for grants, tokens, API keys and agents (migration 0010).
