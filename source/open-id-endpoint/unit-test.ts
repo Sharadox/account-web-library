@@ -5,8 +5,10 @@ import type { MemoryDatabase } from "@sharadox/database-web-library/memory-datab
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { signIn } from "@sharadox/account-web-library/account-sign-in";
+import { addAgentKey, createAgent as makeAgent } from "@sharadox/account-web-library/agent-account";
 import { issueAuthorizationCode } from "@sharadox/account-web-library/authorization-code";
 import {
+  answerDeviceAuthorization,
   answerDiscovery,
   answerIntrospection,
   answerKeys,
@@ -14,6 +16,8 @@ import {
   answerToken,
   answerUserInformation,
 } from "@sharadox/account-web-library/open-id-endpoint";
+import { decideDeviceAuthorization } from "@sharadox/account-web-library/device-authorization";
+import { syncPublicClient } from "@sharadox/account-web-library/public-client";
 import { createSignedToken, readSignedToken } from "@sharadox/account-web-library/signed-token";
 import { createTestClient } from "@sharadox/account-web-library/test-client";
 import { createTestPerson } from "@sharadox/account-web-library/test-person";
@@ -96,7 +100,13 @@ test("discovery names every address and what is supported", async () => {
     scopes_supported: ["openid", "profile", "email", "offline_access"],
     response_types_supported: ["code"],
     response_modes_supported: ["query"],
-    grant_types_supported: ["authorization_code", "refresh_token"],
+    device_authorization_endpoint: `${issuer}/api/oauth/device-authorization`,
+    grant_types_supported: [
+      "authorization_code",
+      "refresh_token",
+      "client_credentials",
+      "urn:ietf:params:oauth:grant-type:device_code",
+    ],
     subject_types_supported: ["public"],
     id_token_signing_alg_values_supported: ["ES256"],
     token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
@@ -328,4 +338,133 @@ test("giving back an unknown token, or another client's, changes nothing and say
   ).toBe(200);
   expect(await refusal(await revoke({ client_id: "platform" }))).toEqual([400, "invalid_request"]);
   expect(await refusal(await revoke({ client_id: "nobody", token: "x" }))).toEqual([401, "invalid_client"]);
+});
+
+const DEVICE = "urn:ietf:params:oauth:grant-type:device_code";
+const device = (fields: Record<string, string>) =>
+  answerDeviceAuthorization(server, post("/api/oauth/device-authorization", fields, { "user-agent": "Robot/1.0" }), {
+    issuer,
+  });
+
+test("a program without a browser: the person allows it elsewhere, and it gets tokens", async () => {
+  await syncPublicClient(memory.database, { key: "artificial-intelligence-agent", name: "AI Agent" });
+  const client = { client_id: "artificial-intelligence-agent" };
+  const response = await device({ ...client, scope: "openid platform.job.read offline_access" });
+  const started = (await response.json()) as Record<string, string>;
+  expect(started).toEqual({
+    device_code: expect.any(String),
+    user_code: expect.any(String),
+    verification_uri: `${issuer}/device`,
+    verification_uri_complete: `${issuer}/device?code=${started.user_code}`,
+    expires_in: 600,
+    interval: 5,
+  });
+  const stored = await memory.database.selectFrom("device_code").selectAll().executeTakeFirstOrThrow();
+  expect([stored.address, stored.user_agent]).toEqual(["203.0.113.1", "Robot/1.0"]);
+  await decideDeviceAuthorization(server, { accountId, userCode: started.user_code!, approved: true });
+  const exchanged = await token({ ...client, grant_type: DEVICE, device_code: started.device_code! });
+  const tokens = (await exchanged.json()) as Record<string, string>;
+  expect(tokens).toMatchObject({
+    token_type: "Bearer",
+    refresh_token: expect.any(String),
+    id_token: expect.any(String),
+  });
+  // Applications see that it acts for the person.
+  await withKey();
+  const asked = { ...proof(), token: tokens.access_token! };
+  const access = await answerIntrospection(server, post("/api/oauth/introspection", asked), { issuer });
+  expect(await access.json()).toMatchObject({
+    active: true,
+    sub: accountId,
+    act: { sub: "artificial-intelligence-agent" },
+    permissions: ["platform.job.read"],
+  });
+});
+
+test("a device request must be possible, and never pass for one of our applications", async () => {
+  await syncPublicClient(memory.database, { key: "robot", name: "Robot" });
+  expect(await refusal(await device({ client_id: "robot", scope: "nothing.real" }))).toEqual([400, "invalid_scope"]);
+  expect(await refusal(await device({ client_id: "robot" }))).toEqual([400, "invalid_scope"]);
+  expect(await refusal(await device({ client_id: "platform", scope: "openid" }))).toEqual([400, "unauthorized_client"]);
+  expect(await refusal(await token({ client_id: "robot", grant_type: DEVICE }))).toEqual([400, "invalid_request"]);
+  expect(await refusal(await token({ client_id: "robot", grant_type: DEVICE, device_code: "x" }))).toEqual([
+    400,
+    "invalid_grant",
+  ]);
+});
+
+const agentSignIn = async () => {
+  const agent = await makeAgent(memory.database, { ownerId: accountId, name: "Planner", identifier: "planner" });
+  if (!agent.created) throw new Error(agent.reason);
+  const key = await addAgentKey(memory.database, {
+    ownerId: accountId,
+    agentId: agent.agentId,
+    name: "Server",
+    publicKey: publicKey.export({ format: "jwk" }),
+  });
+  if (!key.added) throw new Error(key.reason);
+  const sign = () => ({
+    client_assertion_type: TYPE,
+    client_assertion: createSignedToken(
+      {
+        iss: agent.agentId,
+        sub: agent.agentId,
+        aud: issuer,
+        exp: Math.floor(Date.now() / 1000) + 60,
+        jti: uuidVersion7(),
+      },
+      { privateKey, keyId: key.keyId, type: "JWT" },
+    ),
+  });
+  return { agentId: agent.agentId, sign };
+};
+
+test("an agent signs in alone, limited to what it asks for", async () => {
+  const { agentId, sign } = await agentSignIn();
+  const response = await token({ ...sign(), grant_type: "client_credentials", scope: "platform.job.read" });
+  const tokens = (await response.json()) as Record<string, string>;
+  expect(tokens).toEqual({
+    token_type: "Bearer",
+    access_token: expect.any(String),
+    expires_in: 600,
+    scope: "platform.job.read",
+  });
+  await withKey();
+  const asked = { ...proof(), token: tokens.access_token! };
+  const access = await answerIntrospection(server, post("/api/oauth/introspection", asked), { issuer });
+  const body = (await access.json()) as Record<string, unknown>;
+  expect(body).toMatchObject({ active: true, sub: agentId, owner: accountId });
+  expect(body).not.toHaveProperty("act");
+});
+
+test("an agent gets only that, and only an agent does", async () => {
+  const { agentId, sign } = await agentSignIn();
+  const alone = { grant_type: "client_credentials" };
+  expect(await refusal(await token({ ...sign(), ...alone }))).toEqual([400, "invalid_scope"]);
+  expect(await refusal(await token({ ...sign(), ...alone, scope: "openid" }))).toEqual([400, "invalid_scope"]);
+  expect(await refusal(await token({ ...sign(), grant_type: "refresh_token", refresh_token: "x" }))).toEqual([
+    400,
+    "unauthorized_client",
+  ]);
+  expect(await refusal(await token({ client_id: "platform", ...alone, scope: "platform.job.read" }))).toEqual([
+    400,
+    "unauthorized_client",
+  ]);
+  const asked = post("/api/oauth/device-authorization", { ...sign(), scope: "openid" });
+  expect(await refusal(await answerDeviceAuthorization(server, asked, { issuer }))).toEqual([
+    400,
+    "unauthorized_client",
+  ]);
+  expect(agentId).toBeTruthy();
+});
+
+test("a program that may not keep access gets nothing to renew it with", async () => {
+  await syncPublicClient(memory.database, { key: "robot", name: "Robot" });
+  const response = await device({ client_id: "robot", scope: "platform.job.read" });
+  const started = (await response.json()) as Record<string, string>;
+  await decideDeviceAuthorization(server, { accountId, userCode: started.user_code!, approved: true });
+  const exchanged = await token({ client_id: "robot", grant_type: DEVICE, device_code: started.device_code! });
+  const tokens = (await exchanged.json()) as Record<string, string>;
+  expect(tokens.access_token).toBeTruthy();
+  expect(tokens).not.toHaveProperty("refresh_token");
 });

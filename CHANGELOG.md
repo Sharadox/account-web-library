@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.5.0
+
+Access for agents and programs: device codes, agent accounts, API keys, and the list of connected applications. Outside applications get renewable access only with offline_access.
+
 ## 0.4.8
 
 The screen that asks before signing out, and a nightly cleanup that covers applications' access.

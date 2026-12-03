@@ -46,7 +46,8 @@ export async function deleteAccount(
         .where("account_id", "=", accountId)
         .where("verified_at", "is not", null)
         .execute();
-      for (const ban of bans) {
+      // An agent has none.
+      for (const ban of contacts.length > 0 ? bans : []) {
         const rules = await transaction
           .selectFrom("ban_rule")
           .innerJoin("rule", "rule.id", "ban_rule.rule_id")

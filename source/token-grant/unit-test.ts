@@ -88,9 +88,9 @@ test("a code used twice is refused, and takes back what the first use gave", asy
   expect(await exchange(code)).toEqual(refused);
   expect(await revoked()).toBe(true);
   if (!first.granted) throw new Error("not granted");
-  expect(await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken, now: now + 2000 })).toEqual(
-    refused,
-  );
+  expect(
+    await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken!, now: now + 2000 }),
+  ).toEqual(refused);
 });
 
 test("refuses a code that is unknown, late, or another client's, address's or verifier's", async () => {
@@ -121,7 +121,7 @@ test("a code whose grant was revoked is refused", async () => {
 
 test("refreshing gives new tokens, the same scope, and no nonce", async () => {
   const first = await started();
-  const second = await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken, now: now + 2000 });
+  const second = await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken!, now: now + 2000 });
   expect(second).toMatchObject({ granted: true, accountId, scope: first.scope, nonce: null, grantId: first.grantId });
   if (!second.granted) throw new Error("not granted");
   expect(second.refreshToken).not.toBe(first.refreshToken);
@@ -130,14 +130,14 @@ test("refreshing gives new tokens, the same scope, and no nonce", async () => {
 
 test("a refresh token used twice is theft: the whole chain is revoked", async () => {
   const first = await started();
-  const second = await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken, now: now + 2000 });
+  const second = await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken!, now: now + 2000 });
   if (!second.granted) throw new Error("not granted");
-  expect(await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken, now: now + 3000 })).toEqual(
-    refused,
-  );
+  expect(
+    await refreshTokens(memory.database, { clientId, refreshToken: first.refreshToken!, now: now + 3000 }),
+  ).toEqual(refused);
   expect(await revoked()).toBe(true);
   expect(
-    await refreshTokens(memory.database, { clientId, refreshToken: second.refreshToken, now: now + 4000 }),
+    await refreshTokens(memory.database, { clientId, refreshToken: second.refreshToken!, now: now + 4000 }),
   ).toEqual(refused);
   expect(await memory.database.selectFrom("access_token").select("id").execute()).toEqual([]);
   const actions = (await memory.database.selectFrom("audit_event").select("action").execute()).map((row) => row.action);
@@ -151,9 +151,9 @@ test("refuses a refresh token that is unknown, old or another client's, without 
     { now: now + 31 * DAY },
     { clientId: "0198f5a2-7a4c-7000-8000-0000000000bb" },
   ])
-    expect(await refreshTokens(memory.database, { clientId, refreshToken, now: now + 2000, ...change })).toEqual(
-      refused,
-    );
+    expect(
+      await refreshTokens(memory.database, { clientId, refreshToken: refreshToken!, now: now + 2000, ...change }),
+    ).toEqual(refused);
   expect(await revoked()).toBe(false);
 });
 
@@ -163,7 +163,7 @@ test("times are now when not given", async () => {
     accountId,
     sessionId: null,
     signedInAt: null,
-    scope: ["openid"],
+    scope: ["openid", "offline_access"],
     redirectAddress: ADDRESS,
     codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
     nonce: null,
@@ -175,7 +175,7 @@ test("times are now when not given", async () => {
     codeVerifier: VERIFIER,
   });
   if (!result.granted) throw new Error("not granted");
-  expect((await refreshTokens(memory.database, { clientId, refreshToken: result.refreshToken })).granted).toBe(true);
+  expect((await refreshTokens(memory.database, { clientId, refreshToken: result.refreshToken! })).granted).toBe(true);
 });
 
 test("no code for a session that already ended", async () => {
@@ -201,4 +201,24 @@ test("a client that doesn't listen, or outlives the session, isn't remembered", 
   await memory.database.deleteFrom("client_address").where("kind", "=", "back-channel-logout").execute();
   await started();
   expect(await memory.database.selectFrom("logout_target").select("id").execute()).toEqual([]);
+});
+
+test("access that outlives the sign-in is renewable only when the person allowed keeping it", async () => {
+  const outside = async (scope: string[]) => {
+    const { code } = await issueAuthorizationCode(memory.database, {
+      clientId,
+      accountId,
+      sessionId: null,
+      signedInAt: new Date(now),
+      scope,
+      redirectAddress: ADDRESS,
+      codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      nonce: null,
+      now,
+    });
+    const result = await exchange(code);
+    return result.granted ? result.refreshToken : "refused";
+  };
+  expect(await outside(["openid"])).toBeNull();
+  expect(await outside(["openid", "offline_access"])).toEqual(expect.any(String));
 });

@@ -5,9 +5,11 @@ import { accountClaims } from "@sharadox/account-web-library/account-claim";
 import { accountTables, signInLimits } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { checkAccess } from "@sharadox/account-web-library/access-check";
-import { STANDARD_SCOPES } from "@sharadox/account-web-library/authorization-request";
+import { issueAgentToken } from "@sharadox/account-web-library/agent-account";
+import { readScope, STANDARD_SCOPES } from "@sharadox/account-web-library/authorization-request";
 import { authenticateClient } from "@sharadox/account-web-library/client-authentication";
 import type { ClientHolder } from "@sharadox/account-web-library/client-authentication/type";
+import { exchangeDeviceCode, startDeviceAuthorization } from "@sharadox/account-web-library/device-authorization";
 import { createIdentityToken } from "@sharadox/account-web-library/identity-token";
 import type { EndpointOptions } from "@sharadox/account-web-library/open-id-endpoint/type";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
@@ -17,11 +19,15 @@ import { exchangeAuthorizationCode, refreshTokens, revokeClientGrant } from "@sh
 
 /** The largest request read: a signature and a few short fields. */
 const BODY_BYTES = 16_000;
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const FORM = "application/x-www-form-urlencoded";
 
 /** Every address, under the account site's own. */
 const PATH = {
   authorization: "/api/oauth/authorize",
+  deviceAuthorization: "/api/oauth/device-authorization",
+  /** The page where the person types the code. */
+  device: "/device",
   token: "/api/oauth/token",
   userInformation: "/api/oauth/user-information",
   keys: "/api/oauth/keys",
@@ -97,7 +103,8 @@ export function answerDiscovery({ issuer }: EndpointOptions): Response {
     scopes_supported: STANDARD_SCOPES,
     response_types_supported: ["code"],
     response_modes_supported: ["query"],
-    grant_types_supported: ["authorization_code", "refresh_token"],
+    device_authorization_endpoint: `${issuer}${PATH.deviceAuthorization}`,
+    grant_types_supported: ["authorization_code", "refresh_token", "client_credentials", DEVICE_GRANT],
     subject_types_supported: ["public"],
     id_token_signing_alg_values_supported: ["ES256"],
     token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
@@ -123,7 +130,7 @@ export async function answerKeys(server: AccountServer): Promise<Response> {
 }
 
 /**
- * The token endpoint: codes and refresh tokens for new tokens.
+ * The token endpoint: codes and refresh tokens for new tokens, and an agent's own token.
  *
  * @example
  * export const POST = async (request: Request) => answerToken(await accountServer(), request, { issuer });
@@ -136,8 +143,21 @@ export async function answerToken(
   return withClient(server, request, options, PATH.token, async (fields, holder) => {
     const kind = fields.get("grant_type");
     if (!kind) return refuse("invalid_request");
-    if (holder.kind !== "client") return refuse("unauthorized_client");
     const database = accountTables(server);
+    if (holder.kind === "agent") {
+      if (kind !== "client_credentials") return refuse("unauthorized_client");
+      const scope = await readScope(database, fields.get("scope"));
+      // Permissions only: an agent isn't a person to be known.
+      if (!scope || scope.some((value) => STANDARD_SCOPES.includes(value))) return refuse("invalid_scope");
+      const issued = await issueAgentToken(database, { agentId: holder.accountId, scope });
+      return answer({
+        token_type: "Bearer",
+        access_token: issued.accessToken,
+        expires_in: issued.expiresInSeconds,
+        scope: scope.join(" "),
+      });
+    }
+    if (kind === "client_credentials") return refuse("unauthorized_client");
     let result;
     if (kind === "authorization_code") {
       const code = fields.get("code");
@@ -154,13 +174,17 @@ export async function answerToken(
       const refreshToken = fields.get("refresh_token");
       if (!refreshToken) return refuse("invalid_request");
       result = await refreshTokens(database, { clientId: holder.id, refreshToken });
+    } else if (kind === DEVICE_GRANT) {
+      const deviceCode = fields.get("device_code");
+      if (!deviceCode) return refuse("invalid_request");
+      result = await exchangeDeviceCode(database, { clientId: holder.id, deviceCode });
     } else return refuse("unsupported_grant_type");
     if (!result.granted) return refuse(result.error);
     return answer({
       token_type: "Bearer",
       access_token: result.accessToken,
       expires_in: result.expiresInSeconds,
-      refresh_token: result.refreshToken,
+      ...(result.refreshToken ? { refresh_token: result.refreshToken } : {}),
       scope: result.scope.join(" "),
       ...(result.scope.includes("openid")
         ? {
@@ -172,6 +196,40 @@ export async function answerToken(
             }),
           }
         : {}),
+    });
+  });
+}
+
+/**
+ * The device authorization endpoint (RFC 8628): a program without a browser asks to act for a person, who allows it on
+ * the account site. Never for our own applications, so nobody passes for one.
+ *
+ * @example
+ * export const POST = async (request: Request) => answerDeviceAuthorization(await accountServer(), request, { issuer });
+ */
+export async function answerDeviceAuthorization(
+  server: AccountServer,
+  request: Request,
+  options: EndpointOptions,
+): Promise<Response> {
+  return withClient(server, request, options, PATH.deviceAuthorization, async (fields, holder) => {
+    if (holder.kind !== "client" || holder.trusted) return refuse("unauthorized_client");
+    const scope = await readScope(accountTables(server), fields.get("scope"));
+    if (!scope) return refuse("invalid_scope");
+    const started = await startDeviceAuthorization(server, {
+      clientId: holder.id,
+      scope,
+      address: clientAddress(request.headers),
+      userAgent: request.headers.get("user-agent"),
+    });
+    const page = `${options.issuer}${PATH.device}`;
+    return answer({
+      device_code: started.deviceCode,
+      user_code: started.userCode,
+      verification_uri: page,
+      verification_uri_complete: `${page}?code=${started.userCode}`,
+      expires_in: started.expiresInSeconds,
+      interval: started.intervalSeconds,
     });
   });
 }
@@ -232,6 +290,8 @@ export async function answerIntrospection(
       sub: access.accountId,
       ...(access.ownerId ? { owner: access.ownerId } : {}),
       ...(access.client ? { client_id: access.client.key } : {}),
+      // Someone else's program acts for that person.
+      ...(access.client && !access.client.trusted ? { act: { sub: access.client.key } } : {}),
       scope: access.scope.join(" "),
       exp: Math.floor(access.expiresAt.getTime() / 1000),
       permissions: access.permissions,

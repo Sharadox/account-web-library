@@ -53,7 +53,7 @@ test("says who a token acts for, through which client, and what it may do there"
     active: true,
     accountId,
     ownerId: null,
-    client: { id: clientId, key: "platform" },
+    client: { id: clientId, key: "platform", trusted: true },
     grantId,
     scope: FULL,
     permissions: ["platform.job.read"],

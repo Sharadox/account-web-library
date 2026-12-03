@@ -17,7 +17,7 @@ export type Access =
       /** The person an agent belongs to; null for people. */
       ownerId: string | null;
       /** Who acts for the account; null for an agent acting alone. */
-      client: { id: string; key: string } | null;
+      client: { id: string; key: string; trusted: boolean } | null;
       grantId: string | null;
       scope: string[];
       /** What it may do in the application, worked out now. */

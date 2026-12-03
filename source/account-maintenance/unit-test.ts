@@ -65,6 +65,8 @@ test("prunes what has expired, keeps a year of audit log and notifications, and 
     accessGrants: 0,
     signingKeys: 0,
     logoutTargets: 0,
+    apiKeys: 0,
+    deviceCodes: 0,
   });
   expect(report).toMatchObject({ codeRequests: 1, auditEvents: expect.any(Number), notifications: 1, deleted: 1 });
   const left = await server.database.selectFrom("code_request").select("value").execute();

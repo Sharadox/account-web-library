@@ -26,7 +26,8 @@ export interface GrantedTokens {
   nonce: string | null;
   scope: string[];
   accessToken: string;
-  refreshToken: string;
+  /** Null when the access can't be renewed. */
+  refreshToken: string | null;
   expiresInSeconds: number;
 }
 
