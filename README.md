@@ -347,6 +347,20 @@ const access = await checkAccess(database, { token, application: "platform" });
 if (!access.active || !access.permissions.includes("platform.job.read")) return forbidden();
 ```
 
+### Signing out everywhere: `logout-delivery`, `logout-request`
+
+However a session ends, the database itself revokes what it gave applications and marks which ones to tell.
+
+- `deliverLogouts(database, { secret, issuer })` tells them. Call it after answering a sign-out, and from a scheduled
+  job for the messages that failed (8 tries each).
+- `readLogoutRequest(database, fields)` reads an application's request to sign a person out. It proves nothing, so ask
+  the person first.
+- `pruneLogoutTargets(database)` belongs in the daily job.
+
+```ts
+after(() => deliverLogouts(server.database, { secret: server.secret, issuer }));
+```
+
 ### Authenticators: `totp-setup`, `recovery-code-regeneration`, `secret-encryption`
 
 - `startTotpSetup(server, { accountId, issuer, name? })` → `{ status: "started", id, uri, secret }` (or `name` when

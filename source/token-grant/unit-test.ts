@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { signIn } from "@sharadox/account-web-library/account-sign-in";
 import { issueAuthorizationCode } from "@sharadox/account-web-library/authorization-code";
 import { exchangeAuthorizationCode, refreshTokens } from "@sharadox/account-web-library/token-grant";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
@@ -11,14 +12,15 @@ const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const ADDRESS = "https://platform.example.com/callback";
 const DAY = 86_400_000;
 const now = Date.parse("2026-12-03T12:00:00Z");
-const SESSION = "0198f5a2-7a4c-7000-8000-0000000000aa";
 let memory: MemoryDatabase<AccountDatabase>;
 let clientId: string;
 let accountId: string;
+let session: string;
 beforeEach(async () => {
   memory = await createTestAccountDatabase();
   clientId = await createTestClient(memory.database);
   ({ accountId } = await createTestPerson(memory.database, "ana", now));
+  session = (await signIn(memory.database, { accountId, now })).accountSessionId;
 });
 afterEach(() => memory.close());
 
@@ -26,7 +28,7 @@ const issue = () =>
   issueAuthorizationCode(memory.database, {
     clientId,
     accountId,
-    sessionId: SESSION,
+    sessionId: session,
     signedInAt: new Date(now - 1000),
     scope: ["openid", "platform.job.read"],
     redirectAddress: ADDRESS,
@@ -58,7 +60,7 @@ test("exchanges a code once for a 10-minute access token and a refresh token", a
     granted: true,
     grantId: expect.any(String),
     accountId,
-    sessionId: SESSION,
+    sessionId: session,
     signedInAt: new Date(now - 1000),
     nonce: "n",
     scope: ["openid", "platform.job.read"],
@@ -174,4 +176,29 @@ test("times are now when not given", async () => {
   });
   if (!result.granted) throw new Error("not granted");
   expect((await refreshTokens(memory.database, { clientId, refreshToken: result.refreshToken })).granted).toBe(true);
+});
+
+test("no code for a session that already ended", async () => {
+  await memory.database.deleteFrom("account_session").execute();
+  await expect(issue()).rejects.toThrow("no session");
+});
+
+test("no code for another account's session", async () => {
+  const { accountId: other } = await createTestPerson(memory.database, "rui", now);
+  session = (await signIn(memory.database, { accountId: other, now })).accountSessionId;
+  await expect(issue()).rejects.toThrow("no session");
+});
+
+test("exchanging a code remembers the client to tell at sign-out, once per session", async () => {
+  await started();
+  await started();
+  expect(
+    await memory.database.selectFrom("logout_target").select(["client_id", "account_id", "session_id"]).execute(),
+  ).toEqual([{ client_id: clientId, account_id: accountId, session_id: session }]);
+});
+
+test("a client that doesn't listen, or outlives the session, isn't remembered", async () => {
+  await memory.database.deleteFrom("client_address").where("kind", "=", "back-channel-logout").execute();
+  await started();
+  expect(await memory.database.selectFrom("logout_target").select("id").execute()).toEqual([]);
 });

@@ -75,6 +75,31 @@ async function issueTokens(
   return { accessToken: access.token, refreshToken: refresh.token, expiresInSeconds: ACCESS_TOKEN_SECONDS };
 }
 
+/** Remembers a client to tell when the session ends, if it has an address for that. */
+async function rememberLogout(
+  transaction: Kysely<AccountDatabase>,
+  { clientId, accountId, sessionId, now }: { clientId: string; accountId: string; sessionId: string; now: number },
+): Promise<void> {
+  const listens = await transaction
+    .selectFrom("client_address")
+    .select("id")
+    .where("client_id", "=", clientId)
+    .where("kind", "=", "back-channel-logout")
+    .executeTakeFirst();
+  if (!listens) return;
+  await transaction
+    .insertInto("logout_target")
+    .values({
+      id: uuidVersion7({ now }),
+      client_id: clientId,
+      account_id: accountId,
+      session_id: sessionId,
+      created_at: new Date(now),
+    })
+    .onConflict((conflict) => conflict.columns(["client_id", "session_id"]).doNothing())
+    .execute();
+}
+
 /**
  * Exchanges an authorization code for tokens, once: the client, its address and its PKCE verifier must be the ones
  * that asked. A code used again means it was stolen, so what its first use gave is revoked.
@@ -129,6 +154,13 @@ export async function exchangeAuthorizationCode(
       .set({ used_at: new Date(now) })
       .where("id", "=", row.id)
       .execute();
+    if (row.session_id)
+      await rememberLogout(transaction, {
+        clientId,
+        accountId: row.account_id,
+        sessionId: row.session_id,
+        now,
+      });
     return {
       granted: true,
       grantId: row.grantId,

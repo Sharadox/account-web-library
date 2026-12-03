@@ -9,7 +9,7 @@ const CODE_SECONDS = 60;
 
 /**
  * Once a person is signed in (and agreed, when the client must ask): a grant for the client, and the single-use code
- * it exchanges for tokens within 60 seconds. Only the code's hash is stored.
+ * it exchanges for tokens within 60 seconds. Throws when the session has ended. Only the code's hash is stored.
  *
  * @example
  * const { code } = await issueAuthorizationCode(database, { clientId, accountId, ...request });
@@ -31,6 +31,17 @@ export async function issueAuthorizationCode(
   const { token: code, hash } = createSessionToken();
   const grantId = uuidVersion7({ now });
   await database.transaction().execute(async (transaction) => {
+    if (sessionId !== null) {
+      // Held until the grant is saved: a session ending at the same moment ends the grant too.
+      const session = await transaction
+        .selectFrom("account_session")
+        .select("id")
+        .where("id", "=", sessionId)
+        .where("account_id", "=", accountId)
+        .forShare()
+        .executeTakeFirst();
+      if (!session) throw new Error("no session to give a code for");
+    }
     await transaction
       .insertInto("client_grant")
       .values({
