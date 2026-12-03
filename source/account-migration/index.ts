@@ -612,6 +612,22 @@ export const accountMigrations: Migration[] = [
       create index used_assertion_expires_at on used_assertion (expires_at);
     `,
   },
+  {
+    name: "0012-session-end",
+    sql: `
+      -- However a session ends (signing out, another device, the clean-up, a deleted account), what it gave
+      -- applications ends with it, and the ones to tell are marked.
+      create function account_session_ended() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        update client_grant set revoked_at = now() where session_id = old.id and revoked_at is null;
+        update logout_target set ended_at = now() where session_id = old.id and ended_at is null;
+        return null;
+      end $$;
+      create trigger account_session_ended after delete on account_session
+        for each row execute function account_session_ended();
+    `,
+  },
 ];
 
 /**

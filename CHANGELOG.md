@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.4.3
+
+Signing out everywhere: however a session ends, what it gave applications is revoked by the database, and they are told (migration 0012).
+
 ## 0.4.2
 
 Clients and agents prove who they are with signatures that work once, access tokens are checked at every use, and ID tokens say who signed in (migration 0011).

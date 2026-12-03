@@ -14,7 +14,11 @@ export async function createTestClient(database: Kysely<AccountDatabase>): Promi
     name: "Platform",
     permissions: [{ key: "platform.job.read", description: "See jobs" }],
     roles: [{ key: "member", name: "Member", permissions: ["platform.job.read"], default: true }],
-    client: { redirectAddresses: ["https://platform.example.com/callback"] },
+    client: {
+      redirectAddresses: ["https://platform.example.com/callback"],
+      afterLogoutAddresses: ["https://platform.example.com/"],
+      backChannelLogoutAddress: "https://platform.example.com/api/logout",
+    },
   });
   return (await database.selectFrom("client").select("id").where("key", "=", "platform").executeTakeFirstOrThrow()).id;
 }
