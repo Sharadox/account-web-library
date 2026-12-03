@@ -361,6 +361,17 @@ However a session ends, the database itself revokes what it gave applications an
 after(() => deliverLogouts(server.database, { secret: server.secret, issuer }));
 ```
 
+### What happens next: `authorization-decision`
+
+- `decideAuthorization(request, { accounts, currentId })`: let the person through, or first have them sign in, pick an
+  account or agree.
+- `authorizationAnswer({ address, state, issuer, code })`: the address that takes the answer back to the application.
+
+```ts
+const decision = decideAuthorization(request, { accounts: session.accounts, currentId });
+if (decision.step === "sign-in") redirect(signInAddress);
+```
+
 ### Web addresses: `open-id-endpoint`
 
 Each function takes a request and returns the response, for a site's route handlers:
