@@ -290,6 +290,148 @@ export interface NotificationPreferenceTable {
   enabled: boolean;
 }
 
+/** A public key as a JSON Web Key; written as JSON text. */
+type PublicKeyColumn = ColumnType<JsonWebKey, string, string>;
+
+/** A key ID and logout tokens are signed with; its id is the `kid`. */
+export interface SigningKeyTable {
+  id: string;
+  public_key: PublicKeyColumn;
+  /** `encryptSecret` of the private key, under a key kept outside the database. */
+  private_key_ciphertext: string;
+  created_at: DefaultTime;
+  /** When it stopped signing; null for the one in use. */
+  retired_at: Date | null;
+}
+
+/** An application (or someone else's program) that signs people in here or acts for them. */
+export interface ClientTable {
+  id: string;
+  /** The application it belongs to; null for anyone else's. */
+  application_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** Its `client_id`. */
+  key: string;
+  name: string;
+  /** Ours: no consent is asked. */
+  trusted: Generated<boolean>;
+  /** What it signs its requests with (`private_key_jwt`); null for a public client. */
+  public_key: ColumnType<JsonWebKey | null, string | null | undefined, string | null>;
+  created_at: DefaultTime;
+}
+
+/** An exact address a client may use. */
+export interface ClientAddressTable {
+  id: string;
+  client_id: string;
+  kind: "redirect" | "after-logout" | "back-channel-logout";
+  value: string;
+}
+
+/** One approval: a person letting a client act for them. Its tokens are revoked together. */
+export interface ClientGrantTable {
+  id: string;
+  client_id: string;
+  account_id: string;
+  /** The `account_session` it came from (the `sid`), which may be gone. */
+  session_id: ColumnType<string | null, string | null | undefined, string | null>;
+  scope: string[];
+  signed_in_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  created_at: DefaultTime;
+  last_used_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  revoked_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
+/** A single-use code a client exchanges for tokens, with the PKCE challenge it must answer. */
+export interface AuthorizationCodeTable {
+  id: string;
+  grant_id: string;
+  code_hash: string;
+  redirect_address: string;
+  code_challenge: string;
+  nonce: string | null;
+  created_at: Date;
+  expires_at: Date;
+  used_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
+/** An opaque token, from a grant or held by an agent account (one of the two). */
+export interface AccessTokenTable {
+  id: string;
+  grant_id: ColumnType<string | null, string | null | undefined, string | null>;
+  account_id: ColumnType<string | null, string | null | undefined, string | null>;
+  token_hash: string;
+  scope: string[];
+  created_at: Date;
+  expires_at: Date;
+}
+
+/** A token that gets new ones, once. */
+export interface RefreshTokenTable {
+  id: string;
+  grant_id: string;
+  token_hash: string;
+  created_at: Date;
+  expires_at: Date;
+  used_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
+/** A device or program waiting for a person to approve it somewhere else. */
+export interface DeviceCodeTable {
+  id: string;
+  client_id: string;
+  device_code_hash: string;
+  user_code_hash: string;
+  scope: string[];
+  address: string | null;
+  user_agent: string | null;
+  grant_id: ColumnType<string | null, string | null | undefined, string | null>;
+  decision: ColumnType<
+    "approved" | "denied" | null,
+    "approved" | "denied" | null | undefined,
+    "approved" | "denied" | null
+  >;
+  created_at: Date;
+  expires_at: Date;
+  last_polled_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  used_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
+/** A key a person or agent made for a program, stored only as a hash, limited to a scope and at most 90 days. */
+export interface ApiKeyTable {
+  id: string;
+  account_id: string;
+  name: string;
+  key_hash: string;
+  scope: string[];
+  created_at: DefaultTime;
+  expires_at: Date;
+  last_used_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  revoked_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
+/** The public half of a key an agent account signs in with. */
+export interface AgentKeyTable {
+  id: string;
+  account_id: string;
+  name: string;
+  public_key: PublicKeyColumn;
+  created_at: DefaultTime;
+  last_used_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  revoked_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
+/** A client to tell when a session ends, kept until it was told. */
+export interface LogoutTargetTable {
+  id: string;
+  client_id: string;
+  account_id: string;
+  session_id: string;
+  created_at: Date;
+  ended_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  sent_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  attempts: Generated<number>;
+}
+
 /** The tables `migrateAccount` creates, for typing a Kysely instance. */
 export interface AccountDatabase {
   application: ApplicationTable;
@@ -315,6 +457,17 @@ export interface AccountDatabase {
   inactivity_warning: InactivityWarningTable;
   notification: NotificationTable;
   notification_preference: NotificationPreferenceTable;
+  signing_key: SigningKeyTable;
+  client: ClientTable;
+  client_address: ClientAddressTable;
+  client_grant: ClientGrantTable;
+  authorization_code: AuthorizationCodeTable;
+  access_token: AccessTokenTable;
+  refresh_token: RefreshTokenTable;
+  device_code: DeviceCodeTable;
+  api_key: ApiKeyTable;
+  agent_key: AgentKeyTable;
+  logout_target: LogoutTargetTable;
 }
 
 /** The account tables and the protection tables (rate limits, spending caps, used challenges) the server needs. */

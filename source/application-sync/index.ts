@@ -4,6 +4,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type {
   ApplicationDeclaration,
   ApplicationSyncResult,
+  ClientDeclaration,
 } from "@sharadox/account-web-library/application-sync/type";
 import { recordAuditEvent } from "@sharadox/account-web-library/audit-event";
 
@@ -11,14 +12,15 @@ import { recordAuditEvent } from "@sharadox/account-web-library/audit-event";
  * Makes the database follow what an application declares in its code, all or nothing: the application, its
  * permissions (only its own: each starts with `<key>.`), and its roles with their permissions, the default one
  * (held by every account) and exclusive ones (bans). Permissions and roles no longer declared go, except a role
- * still granted, which stays until its grants end. Run it at every deploy.
+ * still granted, which stays until its grants end. Its client (how it signs people in) follows too, always trusted:
+ * no longer declared, it goes with everything it was allowed. Run it at every deploy.
  *
  * @example
  * await syncApplication(database, { key: "platform", name: "Platform", permissions, roles });
  */
 export async function syncApplication(
   database: Kysely<AccountDatabase>,
-  { key, name, permissions, roles }: ApplicationDeclaration,
+  { key, name, permissions, roles, client }: ApplicationDeclaration,
 ): Promise<ApplicationSyncResult> {
   const foreign = permissions.find((permission) => !permission.key.startsWith(`${key}.`));
   if (foreign) return { synced: false, reason: "foreign-permission", detail: foreign.key };
@@ -106,7 +108,50 @@ export async function syncApplication(
         roles.map((role) => role.key),
       );
     await undeclared.execute();
+    await syncClient(transaction, { applicationId: application.id, key, name, client });
     await recordAuditEvent(transaction, { application: key, action: "application.synced" });
   });
   return { synced: true };
+}
+
+/** Makes an application's client follow its declaration; another program's client with its key is never taken over. */
+async function syncClient(
+  transaction: Kysely<AccountDatabase>,
+  {
+    applicationId,
+    key,
+    name,
+    client,
+  }: { applicationId: string; key: string; name: string; client: ClientDeclaration | undefined },
+): Promise<void> {
+  if (!client) {
+    await transaction.deleteFrom("client").where("application_id", "=", applicationId).execute();
+    return;
+  }
+  const values = { name, trusted: true, public_key: client.publicKey ? JSON.stringify(client.publicKey) : null };
+  const existing = await transaction
+    .updateTable("client")
+    .set(values)
+    .where("application_id", "=", applicationId)
+    .returning("id")
+    .executeTakeFirst();
+  const id = existing?.id ?? uuidVersion7();
+  if (!existing)
+    await transaction
+      .insertInto("client")
+      .values({ id, application_id: applicationId, key, ...values })
+      .execute();
+  await transaction.deleteFrom("client_address").where("client_id", "=", id).execute();
+  const addresses = [
+    ...client.redirectAddresses.map((value) => ({ kind: "redirect" as const, value })),
+    ...(client.afterLogoutAddresses ?? []).map((value) => ({ kind: "after-logout" as const, value })),
+    ...(client.backChannelLogoutAddress
+      ? [{ kind: "back-channel-logout" as const, value: client.backChannelLogoutAddress }]
+      : []),
+  ];
+  if (addresses.length > 0)
+    await transaction
+      .insertInto("client_address")
+      .values(addresses.map((address) => ({ id: uuidVersion7(), client_id: id, ...address })))
+      .execute();
 }
