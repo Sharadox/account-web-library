@@ -17,12 +17,12 @@ afterEach(() => context.close());
 test("Notifications are unread, then read, then really deleted; newest first", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
-  const first = await createNotification(database, { accountId, key: "contact-added", now: 1_000 });
-  const second = await createNotification(database, { accountId, key: "penalty-issued", now: 2_000 });
+  const first = await createNotification(database, { accountId, identifier: "contact-added", now: 1_000 });
+  const second = await createNotification(database, { accountId, identifier: "punishment-issued", now: 2_000 });
   if (!first.created || !second.created) throw new Error("not created");
   expect(await listNotifications(database, { accountId })).toEqual([
-    { id: second.notificationId, key: "penalty-issued", createdAt: new Date(2_000), readAt: null },
-    { id: first.notificationId, key: "contact-added", createdAt: new Date(1_000), readAt: null },
+    { id: second.notificationId, identifier: "punishment-issued", createdAt: new Date(2_000), readAt: null },
+    { id: first.notificationId, identifier: "contact-added", createdAt: new Date(1_000), readAt: null },
   ]);
   expect(await markNotificationRead(database, { accountId, notificationId: first.notificationId, now: 3_000 })).toEqual(
     { read: true },
@@ -35,15 +35,17 @@ test("Notifications are unread, then read, then really deleted; newest first", a
     deleted: true,
   });
   expect(await database.selectFrom("notification_read").selectAll().execute()).toEqual([]);
-  expect((await listNotifications(database, { accountId })).map(({ key }) => key)).toEqual(["penalty-issued"]);
-  expect((await createNotification(database, { accountId, key: "welcome" })).created).toBe(true);
+  expect((await listNotifications(database, { accountId })).map(({ identifier }) => identifier)).toEqual([
+    "punishment-issued",
+  ]);
+  expect((await createNotification(database, { accountId, identifier: "welcome" })).created).toBe(true);
 });
 
-test("only the account's own; none when the Communication is off; keys checked", async () => {
+test("only the account's own; none when the Communication is off; identifiers checked", async () => {
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
   const bea = await createTestAccount(database, "bea");
-  const made = await createNotification(database, { accountId: ana.accountId, key: "contact-added" });
+  const made = await createNotification(database, { accountId: ana.accountId, identifier: "contact-added" });
   if (!made.created) throw new Error(made.reason);
   expect(
     await markNotificationRead(database, { accountId: bea.accountId, notificationId: made.notificationId }),
@@ -65,13 +67,13 @@ test("only the account's own; none when the Communication is off; keys checked",
     deleted: false,
     reason: "none",
   });
-  await disableCommunication(database, { accountId: ana.accountId, key: "contact-added" });
-  expect(await createNotification(database, { accountId: ana.accountId, key: "contact-added" })).toEqual({
+  await disableCommunication(database, { accountId: ana.accountId, identifier: "contact-added" });
+  expect(await createNotification(database, { accountId: ana.accountId, identifier: "contact-added" })).toEqual({
     created: false,
     reason: "disabled",
   });
-  expect(await createNotification(database, { accountId: ana.accountId, key: "No" })).toEqual({
+  expect(await createNotification(database, { accountId: ana.accountId, identifier: "No" })).toEqual({
     created: false,
-    reason: "key-invalid",
+    reason: "system-identifier-invalid",
   });
 });

@@ -15,7 +15,7 @@ export interface AccountTable {
   created_at: DefaultTime;
 }
 
-/** An Identifier (`luis-pires`): unique without regard to case, kept after its account goes while a Penalty holds it. */
+/** An Identifier (`luis-pires`): unique without regard to case, kept after its account goes while a Punishment holds it. */
 export interface IdentifierTable {
   id: Id;
   /** Shown as written. */
@@ -96,6 +96,8 @@ export interface AccessTable {
   account_id: string;
   token_hash: string;
   created_at: DefaultTime;
+  /** The one Application the Access works for (another Application needs its own Sign In). */
+  application_id: string;
   /** Null: never expires. */
   expires_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
   /** When an Authentication last completed on it (Actions that require Authentication allow 10 minutes). */
@@ -109,18 +111,11 @@ export interface AccessActionTable {
   action_id: string;
 }
 
-/** An Access given to an Application (Sign In with…). */
-export interface AccessApplicationTable {
-  id: Id;
-  access_id: string;
-  application_id: string;
-}
-
 /** An Application using this Authentication and Authorization system, defined by its owner's account. */
 export interface ApplicationTable {
   id: Id;
-  /** Lowercase words joined by `-` (`luis-pires-decor`). */
-  key: string;
+  /** Unique without regard to case; any form its owner picks (the account system's own are kebab-case). */
+  identifier: string;
   owner_account_id: string;
   created_at: DefaultTime;
 }
@@ -139,11 +134,11 @@ export interface ApplicationSecretTable {
   secret_hash: string;
 }
 
-/** An Action an Application defines (stored as a key; the words come from internationalization). */
+/** An Action an Application defines (stored as an identifier; the words come from internationalization). */
 export interface ActionTable {
   id: Id;
   application_id: string;
-  key: string;
+  identifier: string;
   requires_authentication: ColumnType<boolean, boolean | undefined, boolean>;
 }
 
@@ -151,7 +146,7 @@ export interface ActionTable {
 export interface AuthorizationGroupTable {
   id: Id;
   application_id: string;
-  key: string;
+  identifier: string;
 }
 
 /** An Action an Authorization Group grants. */
@@ -172,50 +167,58 @@ export interface AccountAuthorizationGroupTable {
 export interface RuleTable {
   id: Id;
   application_id: string;
-  key: string;
+  identifier: string;
 }
 
-/** A Rule whose Penalty is a Ban, for a duration (null: permanent). */
-export interface RuleBanTable {
+/** A kind of Punishment (`ban` is the first), by identifier only; a kind's own data goes in its own tables. */
+export interface PunishmentTypeTable {
   id: Id;
-  rule_id: string;
-  duration_seconds: number | null;
+  identifier: string;
 }
 
-/** A Penalty for breaking a Rule, until `ends_at` (null: permanent). */
-export interface PenaltyTable {
+/** A Punishment a Rule carries: its type and how long it lasts (null: permanent). */
+export interface RulePunishmentTable {
   id: Id;
   rule_id: string;
+  punishment_type_id: string;
+  duration_seconds: ColumnType<number | null, number | null | undefined, number | null>;
+}
+
+/** A Punishment for breaking a Rule, of a type the Rule carries, until `ends_at` (null: permanent). */
+export interface PunishmentTable {
+  id: Id;
+  rule_id: string;
+  punishment_type_id: string;
   created_at: DefaultTime;
-  ends_at: Date | null;
+  ends_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
 }
 
-/** A Penalty attached to an Identifier (which can't be deleted while it is). */
-export interface PenaltyIdentifierTable {
+/** A Punishment attached to an Identifier (which can't be deleted while it is). */
+export interface PunishmentIdentifierTable {
   id: Id;
-  penalty_id: string;
+  punishment_id: string;
   identifier_id: string;
 }
 
-/** A Penalty attached to a Contact (which can't be deleted while it is). */
-export interface PenaltyContactTable {
+/** A Punishment attached to a Contact (which can't be deleted while it is). */
+export interface PunishmentContactTable {
   id: Id;
-  penalty_id: string;
+  punishment_id: string;
   contact_id: string;
 }
 
-/** A Penalty Review asked for (at most two per Penalty). */
-export interface PenaltyReviewTable {
+/** A Punishment Review asked for (at most two per Punishment). */
+export interface PunishmentReviewTable {
   id: Id;
-  penalty_id: string;
+  punishment_id: string;
   statement: string;
   created_at: DefaultTime;
 }
 
-/** The decision on a Penalty Review that upheld the Penalty (a lifted Penalty is deleted, reviews and all). */
-export interface PenaltyReviewDecisionTable {
+/** The decision on a Punishment Review that upheld the Punishment (a lifted Punishment is deleted, reviews and all). */
+export interface PunishmentReviewDecisionTable {
   id: Id;
-  penalty_review_id: string;
+  punishment_review_id: string;
   outcome: "upheld";
   decided_at: DefaultTime;
 }
@@ -230,11 +233,11 @@ export interface AuthorizationCodeTable {
   expires_at: Date;
 }
 
-/** A Notification for an account (its words come from internationalization, by key). */
+/** A Notification for an account (its words come from internationalization, by identifier). */
 export interface NotificationTable {
   id: Id;
   account_id: string;
-  key: string;
+  identifier: string;
   created_at: DefaultTime;
 }
 
@@ -249,15 +252,19 @@ export interface NotificationReadTable {
 export interface CommunicationDisabledTable {
   id: Id;
   account_id: string;
-  key: string;
+  identifier: string;
 }
 
 /** A stored file: the object is in storage, at a key derived from this row (see `fileKey`). */
 export interface FileTable {
   id: Id;
   application_id: string;
-  /** Where in the application (`account/avatar`). */
+  /** The git branch it was stored under (`index`, `development`, `<feature>.development`). */
+  branch: string;
+  /** The area of the application (`account`). */
   area: string;
+  /** The thing in the area (`avatar`). */
+  thing: string;
   extension: string;
   content_type: string;
   byte_size: number;
@@ -269,6 +276,22 @@ export interface AccountAvatarTable {
   id: Id;
   account_id: string;
   file_id: string;
+}
+
+/** The last day an account was active (its own Sign Ins and the use of its Accesses), kept at most once a day. */
+export interface AccountActivityTable {
+  id: Id;
+  account_id: string;
+  /** A date (`yyyy-mm-dd`, UTC). */
+  active_on: ColumnType<Date, Date | string, Date | string>;
+}
+
+/** An inactivity warning sent to an account (6, 3 or 1 months before its deletion), each once per idle period. */
+export interface InactivityWarningTable {
+  id: Id;
+  account_id: string;
+  months_left: 6 | 3 | 1;
+  sent_at: DefaultTime;
 }
 
 /** The tables `accountMigrations` creates, for typing a Kysely instance. */
@@ -286,7 +309,6 @@ export interface AccountDatabase {
   authentication_code: AuthenticationCodeTable;
   access: AccessTable;
   access_action: AccessActionTable;
-  access_application: AccessApplicationTable;
   application: ApplicationTable;
   application_address: ApplicationAddressTable;
   application_secret: ApplicationSecretTable;
@@ -295,18 +317,21 @@ export interface AccountDatabase {
   authorization_group_action: AuthorizationGroupActionTable;
   account_authorization_group: AccountAuthorizationGroupTable;
   rule: RuleTable;
-  rule_ban: RuleBanTable;
-  penalty: PenaltyTable;
-  penalty_identifier: PenaltyIdentifierTable;
-  penalty_contact: PenaltyContactTable;
-  penalty_review: PenaltyReviewTable;
-  penalty_review_decision: PenaltyReviewDecisionTable;
+  punishment_type: PunishmentTypeTable;
+  rule_punishment: RulePunishmentTable;
+  punishment: PunishmentTable;
+  punishment_identifier: PunishmentIdentifierTable;
+  punishment_contact: PunishmentContactTable;
+  punishment_review: PunishmentReviewTable;
+  punishment_review_decision: PunishmentReviewDecisionTable;
   authorization_code: AuthorizationCodeTable;
   notification: NotificationTable;
   notification_read: NotificationReadTable;
   communication_disabled: CommunicationDisabledTable;
   file: FileTable;
   account_avatar: AccountAvatarTable;
+  account_activity: AccountActivityTable;
+  inactivity_warning: InactivityWarningTable;
 }
 
 /** The account tables and protection-web-library's, as one server database has them. */

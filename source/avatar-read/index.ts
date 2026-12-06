@@ -16,15 +16,25 @@ export async function readAvatar(
   const row = await server.database
     .selectFrom("account_avatar")
     .innerJoin("file", "file.id", "account_avatar.file_id")
-    .select(["file.id", "file.area", "file.extension", "file.content_type", "file.byte_size", "file.created_at"])
+    .select([
+      "file.id",
+      "file.branch",
+      "file.area",
+      "file.thing",
+      "file.extension",
+      "file.content_type",
+      "file.byte_size",
+      "file.created_at",
+    ])
     .where("account_avatar.account_id", "=", accountId)
     .executeTakeFirst();
   return (
     row && {
       fileId: row.id,
       key: fileKey({
-        environment: server.application.environment,
+        branch: row.branch,
         area: row.area,
+        thing: row.thing,
         fileId: row.id,
         extension: row.extension,
       }),

@@ -2,74 +2,102 @@ import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
-import { isKey } from "@sharadox/account-web-library/key-check";
-import type { DefinedRule, RuleDefinition, RuleDeletion } from "@sharadox/account-web-library/rule/type";
+import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
+import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
+import { punishmentTypeIds } from "@sharadox/account-web-library/punishment-type";
+import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
+import type {
+  DefinedRule,
+  RuleDefinition,
+  RuleDeletion,
+  RulePunishment,
+} from "@sharadox/account-web-library/rule/type";
 
-/** The longest Ban, in seconds (the column is a 32-bit integer: about 68 years). */
-const LONGEST_BAN = 2 ** 31 - 1;
+/** The longest Punishment, in seconds (the column is a 32-bit integer: about 68 years). */
+const LONGEST_PUNISHMENT = 2 ** 31 - 1;
 
 /**
- * Defines a public Rule of an Application and the Penalty for breaking it (only the owner), or changes it:
- * `banSeconds` undefined, the Penalty isn't a Ban; null, a permanent Ban; a number, a Ban of that many seconds.
- * Stored as a key; the words come from internationalization.
+ * Defines a public Rule of an Application and the Punishments it carries (only the owner), or changes them: each
+ * Punishment a type (`ban`) and how long it lasts (`seconds`; null: permanent), each type at most once. A type the
+ * Rule no longer carries goes with the Punishments of that type already given. The identifier takes any form and is
+ * unique without regard to case in the Application; the words come from the Application's internationalization.
  *
  * @example
- * await defineRule(database, { actorAccountId, applicationId, key: "spam", banSeconds: 7 * 86_400 });
+ * await defineRule(database, {
+ *   actorAccountId,
+ *   applicationId,
+ *   identifier: "spam",
+ *   punishments: [{ type: "ban", seconds: 7 * 86_400 }],
+ * });
  */
 export async function defineRule(
   database: Kysely<AccountDatabase>,
   {
     actorAccountId,
     applicationId,
-    key,
-    banSeconds,
-  }: { actorAccountId: string; applicationId: string; key: string; banSeconds?: number | null },
+    identifier,
+    punishments,
+  }: { actorAccountId: string; applicationId: string; identifier: string; punishments: RulePunishment[] },
 ): Promise<RuleDefinition> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { defined: false, reason: "owner" };
-  if (!isKey(key)) return { defined: false, reason: "key-invalid" };
-  if (typeof banSeconds === "number" && !(Number.isInteger(banSeconds) && banSeconds > 0 && banSeconds <= LONGEST_BAN))
+  if (!isDefinedIdentifier(identifier)) return { defined: false, reason: "defined-identifier-invalid" };
+  if (new Set(punishments.map(({ type }) => type)).size !== punishments.length)
+    return { defined: false, reason: "punishment-invalid" };
+  if (
+    punishments.some(
+      ({ seconds }) => seconds !== null && !(Number.isInteger(seconds) && seconds > 0 && seconds <= LONGEST_PUNISHMENT),
+    )
+  )
     return { defined: false, reason: "ban-invalid" };
+  const types = await punishmentTypeIds(database);
   return inTransaction(database, async (transaction): Promise<RuleDefinition> => {
     const rule = await transaction
       .insertInto("rule")
-      .values({ application_id: applicationId, key })
-      .onConflict((conflict) => conflict.columns(["application_id", "key"]).doUpdateSet({ key }))
+      .values({ application_id: applicationId, identifier })
+      .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doUpdateSet({ identifier }))
       .returning("id")
       .executeTakeFirstOrThrow();
-    if (banSeconds === undefined) await transaction.deleteFrom("rule_ban").where("rule_id", "=", rule.id).execute();
-    else
+    const kept = punishments.map(({ type }) => types[type]);
+    await transaction
+      .deleteFrom("rule_punishment")
+      .where("rule_id", "=", rule.id)
+      .$if(kept.length > 0, (query) => query.where("punishment_type_id", "not in", kept))
+      .execute();
+    for (const { type, seconds } of punishments)
       await transaction
-        .insertInto("rule_ban")
-        .values({ rule_id: rule.id, duration_seconds: banSeconds })
-        .onConflict((conflict) => conflict.column("rule_id").doUpdateSet({ duration_seconds: banSeconds }))
+        .insertInto("rule_punishment")
+        .values({ rule_id: rule.id, punishment_type_id: types[type], duration_seconds: seconds })
+        .onConflict((conflict) =>
+          conflict.columns(["rule_id", "punishment_type_id"]).doUpdateSet({ duration_seconds: seconds }),
+        )
         .execute();
     return { defined: true, ruleId: rule.id };
   });
 }
 
 /**
- * Deletes a Rule (only the owner), and with it every Penalty given for breaking it.
+ * Deletes a Rule (only the owner), and with it every Punishment given for breaking it.
  *
  * @example
- * await deleteRule(database, { actorAccountId, applicationId, key: "spam" });
+ * await deleteRule(database, { actorAccountId, applicationId, identifier: "spam" });
  */
 export async function deleteRule(
   database: Kysely<AccountDatabase>,
-  { actorAccountId, applicationId, key }: { actorAccountId: string; applicationId: string; key: string },
+  { actorAccountId, applicationId, identifier }: { actorAccountId: string; applicationId: string; identifier: string },
 ): Promise<RuleDeletion> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { deleted: false, reason: "owner" };
   const result = await database
     .deleteFrom("rule")
     .where("application_id", "=", applicationId)
-    .where("key", "=", key)
+    .where(identifierIs("identifier", identifier))
     .executeTakeFirst();
   return result.numDeletedRows > 0n ? { deleted: true } : { deleted: false, reason: "none" };
 }
 
 /**
- * An Application's public Rules and their Penalties, by key.
+ * An Application's public Rules and the Punishments they carry, by identifier.
  *
  * @example
  * const rules = await listRules(database, { applicationId });
@@ -78,16 +106,25 @@ export async function listRules(
   database: Kysely<AccountDatabase>,
   { applicationId }: { applicationId: string },
 ): Promise<DefinedRule[]> {
-  const rows = await database
+  const rules = await database
     .selectFrom("rule")
-    .leftJoin("rule_ban", "rule_ban.rule_id", "rule.id")
-    .select(["rule.id", "rule.key", "rule_ban.id as ban_id", "rule_ban.duration_seconds"])
-    .where("rule.application_id", "=", applicationId)
-    .orderBy("rule.key")
+    .select(["id", "identifier"])
+    .where("application_id", "=", applicationId)
+    .orderBy((expression) => expression.fn("lower", ["identifier"]))
     .execute();
-  return rows.map(({ id, key, ban_id, duration_seconds }) => ({
+  const punishments = await database
+    .selectFrom("rule_punishment")
+    .innerJoin("rule", "rule.id", "rule_punishment.rule_id")
+    .innerJoin("punishment_type", "punishment_type.id", "rule_punishment.punishment_type_id")
+    .select(["rule_punishment.rule_id", "punishment_type.identifier as type", "rule_punishment.duration_seconds"])
+    .where("rule.application_id", "=", applicationId)
+    .orderBy("punishment_type.identifier")
+    .execute();
+  return rules.map(({ id, identifier }) => ({
     id,
-    key,
-    ban: ban_id === null ? null : { seconds: duration_seconds },
+    identifier,
+    punishments: punishments
+      .filter(({ rule_id }) => rule_id === id)
+      .map(({ type, duration_seconds }) => ({ type: type as PunishmentType, seconds: duration_seconds })),
   }));
 }

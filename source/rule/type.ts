@@ -1,13 +1,23 @@
+import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
+
 /** What defining a Rule came to. */
 export type RuleDefinition =
-  { defined: true; ruleId: string } | { defined: false; reason: "owner" | "key-invalid" | "ban-invalid" };
+  | { defined: true; ruleId: string }
+  | { defined: false; reason: "owner" | "defined-identifier-invalid" | "ban-invalid" | "punishment-invalid" };
 
 /** What deleting a Rule came to. */
 export type RuleDeletion = { deleted: true } | { deleted: false; reason: "owner" | "none" };
 
-/** A public Rule and its Penalty: a Ban of `seconds` (null: permanent), or null when the Penalty isn't a Ban. */
+/** A Punishment a Rule carries: a Ban for `seconds` (null: permanent). */
+export interface RulePunishment {
+  type: PunishmentType;
+  /** How long it lasts (null: permanent). */
+  seconds: number | null;
+}
+
+/** A public Rule and the Punishments it carries (none: breaking it is only recorded nowhere). */
 export interface DefinedRule {
   id: string;
-  key: string;
-  ban: { seconds: number | null } | null;
+  identifier: string;
+  punishments: RulePunishment[];
 }

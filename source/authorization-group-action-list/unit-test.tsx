@@ -12,12 +12,12 @@ const list = (properties: Partial<AuthorizationGroupActionListProperties>) =>
     <ToastProvider label="Notifications" dismissLabel="Dismiss">
       <AuthorizationGroupActionList
         locale="en"
-        application={{ id: "app", key: "shop" }}
+        application={{ id: "app", identifier: "shop" }}
         words={{ "shop.order-refund": "Refund an Order" }}
-        groupKey="staff"
+        groupIdentifier="staff"
         actions={[
-          { id: "1", key: "order-refund", requiresAuthentication: true },
-          { id: "2", key: "order-read", requiresAuthentication: false },
+          { id: "1", identifier: "order-refund", requiresAuthentication: true },
+          { id: "2", identifier: "order-read", requiresAuthentication: false },
         ]}
         grantedActionKeys={["order-read"]}
         grantAction={vi.fn(async () => null)}
@@ -41,11 +41,19 @@ test("each Action as a checkbox, checked when the group grants it; a change show
   expect(refund.checked).toBe(true);
   expect(refund.disabled).toBe(true);
   expect(screen.getByRole("status").textContent).toBe("Saving…");
-  expect(grantAction).toHaveBeenCalledWith({ applicationId: "app", groupKey: "staff", actionKey: "order-refund" });
+  expect(grantAction).toHaveBeenCalledWith({
+    applicationId: "app",
+    groupIdentifier: "staff",
+    actionIdentifier: "order-refund",
+  });
   await act(async () => finish({ reason: "owner" }));
   expect(refund.checked).toBe(false);
   await act(async () => fireEvent.click(read));
-  expect(revokeAction).toHaveBeenCalledWith({ applicationId: "app", groupKey: "staff", actionKey: "order-read" });
+  expect(revokeAction).toHaveBeenCalledWith({
+    applicationId: "app",
+    groupIdentifier: "staff",
+    actionIdentifier: "order-read",
+  });
   expect(read.checked).toBe(false);
   expect(screen.getByText("Saved.")).toBeTruthy();
 });

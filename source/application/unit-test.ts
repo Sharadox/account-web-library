@@ -11,7 +11,7 @@ afterEach(() => context.close());
 test("creates an application with its Index Authorization Group, the owner in it", async () => {
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
-  const result = await createApplication(database, { ownerAccountId: ana.accountId, key: "shop", now: 1_000 });
+  const result = await createApplication(database, { ownerAccountId: ana.accountId, identifier: "shop", now: 1_000 });
   if (!result.created) throw new Error(result.reason);
   const groups = await database
     .selectFrom("authorization_group")
@@ -20,30 +20,33 @@ test("creates an application with its Index Authorization Group, the owner in it
       "account_authorization_group.authorization_group_id",
       "authorization_group.id",
     )
-    .select(["authorization_group.key", "authorization_group.application_id", "account_authorization_group.account_id"])
+    .select([
+      "authorization_group.identifier",
+      "authorization_group.application_id",
+      "account_authorization_group.account_id",
+    ])
     .execute();
-  expect(groups).toEqual([{ key: "index", application_id: result.applicationId, account_id: ana.accountId }]);
+  expect(groups).toEqual([{ identifier: "index", application_id: result.applicationId, account_id: ana.accountId }]);
   expect(await listOwnedApplications(database, { accountId: ana.accountId })).toEqual([
-    { id: result.applicationId, key: "shop", createdAt: new Date(1_000) },
+    { id: result.applicationId, identifier: "shop", createdAt: new Date(1_000) },
   ]);
-  expect((await createApplication(database, { ownerAccountId: ana.accountId, key: "blog" })).created).toBe(true);
-  expect((await listOwnedApplications(database, { accountId: ana.accountId })).map(({ key }) => key)).toEqual([
-    "blog",
-    "shop",
-  ]);
+  expect((await createApplication(database, { ownerAccountId: ana.accountId, identifier: "blog" })).created).toBe(true);
+  expect(
+    (await listOwnedApplications(database, { accountId: ana.accountId })).map(({ identifier }) => identifier),
+  ).toEqual(["blog", "shop"]);
 });
 
-test("refuses an invalid or taken key", async () => {
+test("refuses an invalid or taken identifier", async () => {
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
-  expect(await createApplication(database, { ownerAccountId: ana.accountId, key: "Shop" })).toEqual({
+  expect(await createApplication(database, { ownerAccountId: ana.accountId, identifier: "Shop\n" })).toEqual({
     created: false,
-    reason: "key-invalid",
+    reason: "defined-identifier-invalid",
   });
-  await createApplication(database, { ownerAccountId: ana.accountId, key: "shop" });
-  expect(await createApplication(database, { ownerAccountId: ana.accountId, key: "shop" })).toEqual({
+  await createApplication(database, { ownerAccountId: ana.accountId, identifier: "Shop" });
+  expect(await createApplication(database, { ownerAccountId: ana.accountId, identifier: "SHOP" })).toEqual({
     created: false,
-    reason: "key-taken",
+    reason: "defined-identifier-taken",
   });
 });
 
@@ -51,13 +54,15 @@ test("only the owner deletes it, its file objects first, then the files' rows an
   const { database, fileStorage } = context.server;
   const ana = await createTestAccount(database, "ana");
   const bea = await createTestAccount(database, "bea");
-  const created = await createApplication(database, { ownerAccountId: ana.accountId, key: "shop" });
+  const created = await createApplication(database, { ownerAccountId: ana.accountId, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   const file = await database
     .insertInto("file")
     .values({
       application_id: created.applicationId,
-      area: "account/avatar",
+      branch: "x.development",
+      area: "account",
+      thing: "avatar",
       extension: "png",
       content_type: "image/png",
       byte_size: 3,
@@ -65,8 +70,8 @@ test("only the owner deletes it, its file objects first, then the files' rows an
     .returning("id")
     .executeTakeFirstOrThrow();
   await database.insertInto("account_avatar").values({ account_id: bea.accountId, file_id: file.id }).execute();
-  const key = `development/account/avatar/${file.id}.png`;
-  await fileStorage.put(key, new Uint8Array([1, 2, 3]), "image/png");
+  const identifier = `x.development/account/avatar/${file.id}.png`;
+  await fileStorage.put(identifier, new Uint8Array([1, 2, 3]), "image/png");
   expect(
     await deleteApplication(context.server, { actorAccountId: bea.accountId, applicationId: created.applicationId }),
   ).toEqual({
@@ -78,7 +83,7 @@ test("only the owner deletes it, its file objects first, then the files' rows an
   ).toEqual({
     deleted: true,
   });
-  expect(fileStorage.objects.has(key)).toBe(false);
+  expect(fileStorage.objects.has(identifier)).toBe(false);
   expect(await database.selectFrom("application").select("id").execute()).toEqual([]);
   expect(await database.selectFrom("file").select("id").execute()).toEqual([]);
   expect(await database.selectFrom("account_avatar").select("id").execute()).toEqual([]);
@@ -87,7 +92,7 @@ test("only the owner deletes it, its file objects first, then the files' rows an
 test("an application without files is deleted too", async () => {
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
-  const created = await createApplication(database, { ownerAccountId: ana.accountId, key: "empty" });
+  const created = await createApplication(database, { ownerAccountId: ana.accountId, identifier: "empty" });
   if (!created.created) throw new Error(created.reason);
   expect(
     await deleteApplication(context.server, { actorAccountId: ana.accountId, applicationId: created.applicationId }),

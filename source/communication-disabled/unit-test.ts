@@ -14,34 +14,34 @@ let context: TestServer;
 beforeEach(async () => (context = await createTestServer()));
 afterEach(() => context.close());
 
-test("an account turns Communications off and on again, by key", async () => {
+test("an account turns Communications off and on again, by identifier", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
-  expect(await isCommunicationEnabled(database, { accountId, key: "contact-added" })).toBe(true);
-  expect(await disableCommunication(database, { accountId, key: "contact-added" })).toEqual({ disabled: true });
-  await disableCommunication(database, { accountId, key: "contact-added" });
-  await disableCommunication(database, { accountId, key: "access-created" });
+  expect(await isCommunicationEnabled(database, { accountId, identifier: "contact-added" })).toBe(true);
+  expect(await disableCommunication(database, { accountId, identifier: "contact-added" })).toEqual({ disabled: true });
+  await disableCommunication(database, { accountId, identifier: "contact-added" });
+  await disableCommunication(database, { accountId, identifier: "access-created" });
   expect(await listDisabledCommunications(database, { accountId })).toEqual(["access-created", "contact-added"]);
-  expect(await isCommunicationEnabled(database, { accountId, key: "contact-added" })).toBe(false);
-  expect(await enableCommunication(database, { accountId, key: "contact-added" })).toEqual({ enabled: true });
-  expect(await isCommunicationEnabled(database, { accountId, key: "contact-added" })).toBe(true);
+  expect(await isCommunicationEnabled(database, { accountId, identifier: "contact-added" })).toBe(false);
+  expect(await enableCommunication(database, { accountId, identifier: "contact-added" })).toEqual({ enabled: true });
+  expect(await isCommunicationEnabled(database, { accountId, identifier: "contact-added" })).toBe(true);
 });
 
-test("Communications about Authentication Codes are never turned off; keys are checked", async () => {
+test("Communications about Authentication Codes are never turned off; identifiers are checked", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
   expect(AUTHENTICATION_CODE_COMMUNICATION).toBe("authentication-code");
-  expect(await disableCommunication(database, { accountId, key: "authentication-code" })).toEqual({
+  expect(await disableCommunication(database, { accountId, identifier: "authentication-code" })).toEqual({
     disabled: false,
     reason: "required",
   });
-  expect(await disableCommunication(database, { accountId, key: "authentication-code-sent" })).toEqual({
+  expect(await disableCommunication(database, { accountId, identifier: "authentication-code-sent" })).toEqual({
     disabled: false,
     reason: "required",
   });
-  expect(await disableCommunication(database, { accountId, key: "Bad Key" })).toEqual({
+  expect(await disableCommunication(database, { accountId, identifier: "Bad Key" })).toEqual({
     disabled: false,
-    reason: "key-invalid",
+    reason: "system-identifier-invalid",
   });
-  expect(await isCommunicationEnabled(database, { accountId, key: "authentication-code" })).toBe(true);
+  expect(await isCommunicationEnabled(database, { accountId, identifier: "authentication-code" })).toBe(true);
 });

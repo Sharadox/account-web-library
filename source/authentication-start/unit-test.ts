@@ -5,6 +5,7 @@ import { startActionAuthentication, startAuthentication } from "@sharadox/accoun
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { readAccess } from "@sharadox/account-web-library/access-read";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -94,8 +95,11 @@ test("Required methods are the ones listed, all to prove", async () => {
 
 test("for an Action when signed in: the Required methods, or all to pick one, shown in full", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  const { token } = await createAccess(test_.server.database, { accountId: ana.accountId });
-  const access = (await readAccess(test_.server.database, { token }))!;
+  const { token } = await createAccess(test_.server.database, {
+    accountId: ana.accountId,
+    applicationId: await createTestApplication(test_.server.database, ana.accountId),
+  });
+  const access = (await readAccess(test_.server.database, { applicationIdentifier: "example", token }))!;
   const view = await startActionAuthentication(test_.server, { access });
   expect(view).toMatchObject({
     step: "methods",

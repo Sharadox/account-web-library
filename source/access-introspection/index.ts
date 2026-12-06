@@ -1,5 +1,6 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { readAccess } from "@sharadox/account-web-library/access-read";
+import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { readApplicationCredential } from "@sharadox/account-web-library/application-credential";
 import { limitApplicationRequest } from "@sharadox/account-web-library/application-request-limit";
 import { verifyApplicationSecret } from "@sharadox/account-web-library/application-secret";
@@ -33,8 +34,8 @@ export async function handleAccessIntrospection(
     credential &&
     (await server.database
       .selectFrom("application")
-      .select(["id", "key"])
-      .where("key", "=", credential.applicationKey)
+      .select(["id", "identifier"])
+      .where(identifierIs("identifier", credential.applicationIdentifier))
       .executeTakeFirst());
   if (
     !application ||
@@ -46,24 +47,24 @@ export async function handleAccessIntrospection(
     return oauthResponse({ error: "invalid_client" }, 401);
   const token = form.get("token");
   if (!token) return oauthResponse({ error: "invalid_request" }, 400);
-  const access = await readAccess(server.database, { token, now });
-  if (!access || access.applicationId !== application.id) return oauthResponse({ active: false });
+  const access = await readAccess(server.database, { token, applicationIdentifier: application.identifier, now });
+  if (!access) return oauthResponse({ active: false });
   const actions =
     access.actionIds.length === 0
       ? []
       : await server.database
           .selectFrom("action")
-          .select("key")
+          .select("identifier")
           .where("id", "in", access.actionIds)
-          .orderBy("key")
+          .orderBy("identifier")
           .execute();
   return oauthResponse({
     active: true,
     sub: access.accountId,
-    client_id: application.key,
+    client_id: application.identifier,
     iat: seconds(access.createdAt),
     ...(access.expiresAt ? { exp: seconds(access.expiresAt) } : {}),
-    ...(actions.length > 0 ? { scope: actions.map(({ key }) => key).join(" ") } : {}),
+    ...(actions.length > 0 ? { scope: actions.map(({ identifier }) => identifier).join(" ") } : {}),
     token_type: "Bearer",
   });
 }

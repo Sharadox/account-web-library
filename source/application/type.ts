@@ -1,6 +1,7 @@
 /** What creating an Application came to. */
 export type ApplicationCreation =
-  { created: true; applicationId: string } | { created: false; reason: "key-invalid" | "key-taken" };
+  | { created: true; applicationId: string }
+  | { created: false; reason: "defined-identifier-invalid" | "defined-identifier-taken" };
 
 /** What deleting an Application came to (`owner`: the account doesn't own it, or it doesn't exist). */
 export type ApplicationDeletion = { deleted: true } | { deleted: false; reason: "owner" };
@@ -8,6 +9,6 @@ export type ApplicationDeletion = { deleted: true } | { deleted: false; reason: 
 /** An Application an account owns. */
 export interface OwnedApplication {
   id: string;
-  key: string;
+  identifier: string;
   createdAt: Date;
 }

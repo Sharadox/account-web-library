@@ -4,6 +4,7 @@ import { setAvatar } from "@sharadox/account-web-library/avatar-change";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -17,7 +18,7 @@ test("deletes the Avatar's object and rows, then the account, its Identifier and
   const owner = await createTestAccount(test_.server.database, "owner");
   await test_.server.database
     .insertInto("application")
-    .values({ key: "example", owner_account_id: owner.accountId })
+    .values({ identifier: "example", owner_account_id: owner.accountId })
     .execute();
   const ana = await createTestAccount(test_.server.database, "ana");
   await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png" });
@@ -31,33 +32,33 @@ test("deletes the Avatar's object and rows, then the account, its Identifier and
   ]);
 });
 
-test("an Identifier or Contact with a Penalty stays, so deleting the account doesn't escape it", async () => {
+test("an Identifier or Contact with a Punishment stays, so deleting the account doesn't escape it", async () => {
   const owner = await createTestAccount(test_.server.database, "owner");
   const application = await test_.server.database
     .insertInto("application")
-    .values({ key: "shop", owner_account_id: owner.accountId })
+    .values({ identifier: "shop", owner_account_id: owner.accountId })
     .returning("id")
     .executeTakeFirstOrThrow();
   const ana = await createTestAccount(test_.server.database, "ana");
   const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId });
-  const rule = await test_.server.database
-    .insertInto("rule")
-    .values({ application_id: application.id, key: "spam" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const penalty = await test_.server.database
-    .insertInto("penalty")
-    .values({ rule_id: rule.id, ends_at: null })
+  const rule = await createTestRule(test_.server.database, {
+    applicationId: application.id,
+    identifier: "spam",
+    type: "warning",
+  });
+  const punishment = await test_.server.database
+    .insertInto("punishment")
+    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, ends_at: null })
     .returning("id")
     .executeTakeFirstOrThrow();
   await test_.server.database
-    .insertInto("penalty_identifier")
-    .values({ penalty_id: penalty.id, identifier_id: ana.identifierId })
+    .insertInto("punishment_identifier")
+    .values({ punishment_id: punishment.id, identifier_id: ana.identifierId })
     .execute();
   await test_.server.database
-    .insertInto("penalty_contact")
-    .values({ penalty_id: penalty.id, contact_id: ana.contactId })
+    .insertInto("punishment_contact")
+    .values({ punishment_id: punishment.id, contact_id: ana.contactId })
     .execute();
   expect(await deleteAccount(test_.server, { accountId: ana.accountId })).toEqual({ deleted: true });
   expect(await test_.server.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
@@ -74,7 +75,7 @@ test("refuses while the account owns an Application, and for an account that doe
   const owner = await createTestAccount(test_.server.database, "owner");
   await test_.server.database
     .insertInto("application")
-    .values({ key: "shop", owner_account_id: owner.accountId })
+    .values({ identifier: "shop", owner_account_id: owner.accountId })
     .execute();
   expect(await deleteAccount(test_.server, { accountId: owner.accountId })).toEqual({
     deleted: false,

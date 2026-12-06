@@ -12,12 +12,17 @@ const list = (properties: Partial<ApplicationAuthorizationGroupListProperties> =
     <ToastProvider label="Notifications" dismissLabel="Dismiss">
       <ApplicationAuthorizationGroupList
         locale="en"
-        application={{ id: "app", key: "shop" }}
+        application={{ id: "app", identifier: "shop" }}
         words={{ "shop.staff": "Staff" }}
-        actions={[{ id: "1", key: "order-read", requiresAuthentication: false }]}
+        actions={[{ id: "1", identifier: "order-read", requiresAuthentication: false }]}
         authorizationGroups={[
-          { id: "g0", key: "index", actionKeys: ["order-read"], members: [] },
-          { id: "g1", key: "staff", actionKeys: [], members: [{ accountId: "a", name: "Ana", identifier: "ana" }] },
+          { id: "g0", identifier: "index", actionIdentifiers: ["order-read"], members: [] },
+          {
+            id: "g1",
+            identifier: "staff",
+            actionIdentifiers: [],
+            members: [{ accountId: "a", name: "Ana", identifier: "ana" }],
+          },
         ]}
         createAuthorizationGroup={vi.fn(async () => null)}
         deleteAuthorizationGroup={vi.fn(async () => null)}
@@ -51,18 +56,22 @@ test("a new group shows at once (its Actions and members once created); deleting
   const deleteAuthorizationGroup = vi.fn(async () => null);
   list({ createAuthorizationGroup, deleteAuthorizationGroup });
   fireEvent.click(screen.getByRole("button", { name: "Add Authorization Group" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Key" }), { target: { value: "index" } });
-  expect(screen.getByRole("alert").textContent).toBe("That key is taken. Try another.");
-  fireEvent.change(screen.getByRole("textbox", { name: "Key" }), { target: { value: "Not A Key" } });
-  expect(screen.getByRole("alert").textContent).toBe("A key is lowercase words joined by -, such as order-refund.");
-  fireEvent.change(screen.getByRole("textbox", { name: "Key" }), { target: { value: "managers" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "index" } });
+  expect(screen.getByRole("alert").textContent).toBe("That identifier is taken (capitals don't count). Try another.");
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "x".repeat(101) } });
+  expect(screen.getByRole("alert").textContent).toBe(
+    "An identifier is 1 to 100 characters, without spaces at either end.",
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "INDEX" } });
+  expect(screen.getByRole("alert").textContent).toBe("That identifier is taken (capitals don't count). Try another.");
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "managers" } });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
-  expect(createAuthorizationGroup).toHaveBeenCalledWith({ applicationId: "app", key: "managers" });
+  expect(createAuthorizationGroup).toHaveBeenCalledWith({ applicationId: "app", identifier: "managers" });
   const pending = screen.getByText("managers").closest("li")!;
   expect(within(pending).queryByRole("group")).toBeNull();
   await act(async () => finish(null));
   expect(within(screen.getByText("managers").closest("li")!).getByRole("group")).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Staff" })));
-  expect(deleteAuthorizationGroup).toHaveBeenCalledWith({ applicationId: "app", key: "staff" });
+  expect(deleteAuthorizationGroup).toHaveBeenCalledWith({ applicationId: "app", identifier: "staff" });
   expect(screen.queryByText("Staff")).toBeNull();
 });

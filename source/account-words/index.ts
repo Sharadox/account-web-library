@@ -4,7 +4,7 @@ import type { AccountLocale, Words } from "@sharadox/account-web-library/account
  * Every word of the account screens, in English and European Portuguese, in Title Case for labels, buttons and
  * headings (Portuguese with its small words in lowercase). Nothing here names a company, and nothing here names an
  * Application's own Rules, Actions or Authorization Groups: those are keys, worded by the Application's own
- * internationalization (`KeyWords`).
+ * internationalization (`IdentifierWords`).
  */
 export const ACCOUNT_WORDS = {
   common: {
@@ -63,7 +63,7 @@ export const ACCOUNT_WORDS = {
     inbox: { en: "Inbox", pt: "Caixa de Entrada" },
     communications: { en: "Communications", pt: "Comunicações" },
     applications: { en: "Your Applications", pt: "As Suas Aplicações" },
-    penaltyReviews: { en: "Penalty Reviews", pt: "Revisões de Penalização" },
+    punishmentReviews: { en: "Punishment Reviews", pt: "Revisões de Punição" },
     download: { en: "Download Your Data", pt: "Transferir os Seus Dados" },
     deletion: { en: "Delete Account", pt: "Eliminar Conta" },
   },
@@ -266,14 +266,14 @@ export const ACCOUNT_WORDS = {
     createApplication: { en: "Create Application", pt: "Criar Aplicação" },
     deleteApplication: { en: "Delete Application", pt: "Eliminar Aplicação" },
     deleteText: {
-      en: "Deletes the Application with its Actions, Authorization Groups, Rules and Penalties.",
-      pt: "Elimina a Aplicação com as suas Ações, Grupos de Autorização, Regras e Penalizações.",
+      en: "Deletes the Application with its Actions, Authorization Groups, Rules and Punishments.",
+      pt: "Elimina a Aplicação com as suas Ações, Grupos de Autorização, Regras e Punições.",
     },
     noApplications: { en: "No Applications yet.", pt: "Ainda nenhuma Aplicação." },
-    key: { en: "Key", pt: "Chave" },
-    keyTip: {
-      en: "Lowercase words joined by -, such as order-refund. Its words come from the Application's own translations.",
-      pt: "Palavras em minúsculas unidas por -, como order-refund. As suas palavras vêm das traduções da própria Aplicação.",
+    identifier: { en: "Identifier", pt: "Identificador" },
+    identifierTip: {
+      en: "Any words, up to 100 characters, unique without regard to case, such as order-refund. It shows in the Application's own words when it has them, otherwise as written.",
+      pt: "Quaisquer palavras, até 100 caracteres, únicas sem distinção entre maiúsculas e minúsculas, como order-refund. Aparece nas palavras da própria Aplicação quando as tem, senão tal como está escrito.",
     },
     actions: { en: "Actions", pt: "Ações" },
     addAction: { en: "Add Action", pt: "Adicionar Ação" },
@@ -288,8 +288,8 @@ export const ACCOUNT_WORDS = {
     memberIdentifier: { en: "Identifier", pt: "Identificador" },
     rules: { en: "Rules", pt: "Regras" },
     addRule: { en: "Add Rule", pt: "Adicionar Regra" },
-    penalty: { en: "Penalty", pt: "Penalização" },
-    noBan: { en: "No Ban", pt: "Sem Suspensão" },
+    punishment: { en: "Punishment", pt: "Punição" },
+    noPunishment: { en: "No Punishment", pt: "Sem Punição" },
     banFor: { en: "Ban for a Duration", pt: "Suspensão por um Período" },
     permanentBan: { en: "Permanent Ban", pt: "Suspensão Permanente" },
     days: { en: "Days", pt: "Dias" },
@@ -302,11 +302,11 @@ export const ACCOUNT_WORDS = {
     secretOnce: { en: "Copy it now: it is shown only once.", pt: "Copie-o agora: só é mostrado uma vez." },
     hasSecret: { en: "A Secret is set.", pt: "Há um Segredo definido." },
     noSecret: { en: "No Secret: only PKCE.", pt: "Sem Segredo: só PKCE." },
-    penaltyReviewsText: {
-      en: "Penalty Reviews asked for on your Applications' Penalties. Lifting a Penalty deletes it.",
-      pt: "Revisões de Penalização pedidas sobre as Penalizações das suas Aplicações. Levantar uma Penalização elimina-a.",
+    punishmentReviewsText: {
+      en: "Punishment Reviews asked for on your Applications' Punishments. Lifting a Punishment deletes it.",
+      pt: "Revisões de Punição pedidas sobre as Punições das suas Aplicações. Levantar uma Punição elimina-a.",
     },
-    noPenaltyReviews: { en: "No Penalty Reviews to decide.", pt: "Nenhuma Revisão de Penalização por decidir." },
+    noPunishmentReviews: { en: "No Punishment Reviews to decide.", pt: "Nenhuma Revisão de Punição por decidir." },
     uphold: { en: "Uphold", pt: "Manter" },
     lift: { en: "Lift", pt: "Levantar" },
     upheld: { en: "Upheld", pt: "Mantida" },
@@ -318,8 +318,8 @@ export const ACCOUNT_WORDS = {
     noReturnAddresses: { en: "No Return Addresses yet.", pt: "Ainda nenhum Endereço de Retorno." },
     grantedActions: { en: "Actions It Grants", pt: "Ações Que Concede" },
     created: { en: "Created", pt: "Criada a" },
-    upheldNotice: { en: "Penalty upheld.", pt: "Penalização mantida." },
-    liftedNotice: { en: "Penalty lifted.", pt: "Penalização levantada." },
+    upheldNotice: { en: "Punishment upheld.", pt: "Punição mantida." },
+    liftedNotice: { en: "Punishment lifted.", pt: "Punição levantada." },
     secretCreated: { en: "Secret created.", pt: "Segredo criado." },
     returnAddressTip: {
       en: "Where Sign In with… sends people back: a full https address (http only on localhost), matched exactly.",
@@ -334,8 +334,8 @@ export const ACCOUNT_WORDS = {
     download: { en: "Download My Data", pt: "Transferir os Meus Dados" },
     preparing: { en: "Preparing Your File…", pt: "A Preparar o Ficheiro…" },
     deletionText: {
-      en: "Deletes your Account and everything in it, for good, including your Avatar. Your Identifier is free for others at once (unless a Penalty holds it).",
-      pt: "Elimina a sua Conta e tudo o que contém, de vez, incluindo o seu Avatar. O seu Identificador fica livre para outros de imediato (a menos que uma Penalização o retenha).",
+      en: "Deletes your Account and everything in it, for good, including your Avatar. Your Identifier is free for others at once (unless a Punishment holds it).",
+      pt: "Elimina a sua Conta e tudo o que contém, de vez, incluindo o seu Avatar. O seu Identificador fica livre para outros de imediato (a menos que uma Punição o retenha).",
     },
     deleteAccount: { en: "Delete Account", pt: "Eliminar Conta" },
     confirmDeletion: { en: "Type Your Identifier to Confirm", pt: "Escreva o Seu Identificador para Confirmar" },
@@ -345,19 +345,19 @@ export const ACCOUNT_WORDS = {
     endsIn: { en: "The Ban Ends In", pt: "A Suspensão Termina Dentro de" },
     permanent: { en: "Permanent Ban", pt: "Suspensão Permanente" },
     ruleBroken: { en: "Rule Broken", pt: "Regra Violada" },
-    askReview: { en: "Ask for a Penalty Review", pt: "Pedir Revisão de Penalização" },
-    statement: { en: "Why Should This Penalty Be Reviewed?", pt: "Porque Deve Esta Penalização Ser Revista?" },
-    reviewsLeft: { en: "Penalty Reviews Left:", pt: "Revisões de Penalização Restantes:" },
+    askReview: { en: "Ask for a Punishment Review", pt: "Pedir Revisão de Punição" },
+    statement: { en: "Why Should This Punishment Be Reviewed?", pt: "Porque Deve Esta Punição Ser Revista?" },
+    reviewsLeft: { en: "Punishment Reviews Left:", pt: "Revisões de Punição Restantes:" },
     asked: {
-      en: "Your Penalty Review was asked for.",
-      pt: "O seu pedido de Revisão de Penalização foi enviado.",
+      en: "Your Punishment Review was asked for.",
+      pt: "O seu pedido de Revisão de Punição foi enviado.",
     },
     send: { en: "Send", pt: "Enviar" },
   },
   rules: {
     title: { en: "Rules", pt: "Regras" },
-    penalty: { en: "Penalty", pt: "Penalização" },
-    noBan: { en: "No Ban", pt: "Sem Suspensão" },
+    punishment: { en: "Punishment", pt: "Punição" },
+    noPunishment: { en: "No Punishment", pt: "Sem Punição" },
     banFor: { en: "Ban for", pt: "Suspensão de" },
     permanentBan: { en: "Permanent Ban", pt: "Suspensão Permanente" },
     day: { en: "day", pt: "dia" },
@@ -400,9 +400,9 @@ export const ACCOUNT_WORDS = {
     action: { en: "Action", pt: "Ação" },
     application: { en: "Application", pt: "Aplicação" },
     rule: { en: "Rule", pt: "Regra" },
-    penalty: { en: "Penalty", pt: "Penalização" },
+    punishment: { en: "Punishment", pt: "Punição" },
     ban: { en: "Ban", pt: "Suspensão" },
-    penaltyReview: { en: "Penalty Review", pt: "Revisão de Penalização" },
+    punishmentReview: { en: "Punishment Review", pt: "Revisão de Punição" },
     notification: { en: "Notification", pt: "Notificação" },
     communication: { en: "Communication", pt: "Comunicação" },
     avatar: { en: "Avatar", pt: "Avatar" },
@@ -422,20 +422,23 @@ export const ACCOUNT_WORDS = {
     "communication-management": { en: "Manage Communications", pt: "Gerir Comunicações" },
     "avatar-change": { en: "Change the Avatar", pt: "Mudar o Avatar" },
     "application-management": { en: "Manage Applications", pt: "Gerir Aplicações" },
-    "penalty-review-request": { en: "Ask for a Penalty Review", pt: "Pedir uma Revisão de Penalização" },
+    "punishment-review-request": { en: "Ask for a Punishment Review", pt: "Pedir uma Revisão de Punição" },
     "ban-read": { en: "See the Ban", pt: "Ver a Suspensão" },
     "sign-out": { en: "Sign Out", pt: "Terminar Sessão" },
     "account-addition": { en: "Add Account", pt: "Adicionar Conta" },
   },
-  communicationKey: {
+  communicationIdentifier: {
     "authentication-code": { en: "Authentication Codes", pt: "Códigos de Autenticação" },
     "contact-added": { en: "An Email Was Added", pt: "Foi Adicionado um Email" },
+  },
+  punishmentType: {
+    ban: { en: "Ban", pt: "Suspensão" },
   },
   error: {
     generic: { en: "Something went wrong. Please try again.", pt: "Algo correu mal. Tente novamente." },
     banned: {
-      en: "While your Account is under a Ban, you can only see the Ban, ask for a Penalty Review, delete the Account, sign out or add another Account.",
-      pt: "Enquanto a sua Conta estiver suspensa, só pode ver a Suspensão, pedir uma Revisão de Penalização, eliminar a Conta, terminar a sessão ou adicionar outra Conta.",
+      en: "While your Account is under a Ban, you can only see the Ban, ask for a Punishment Review, delete the Account, sign out or add another Account.",
+      pt: "Enquanto a sua Conta estiver suspensa, só pode ver a Suspensão, pedir uma Revisão de Punição, eliminar a Conta, terminar a sessão ou adicionar outra Conta.",
     },
     wait: { en: "Too many tries. Wait", pt: "Demasiadas tentativas. Aguarde" },
     minute: { en: "minute", pt: "minuto" },
@@ -474,9 +477,9 @@ export const ACCOUNT_WORDS = {
       en: "Your browser didn't finish its check. Please try again.",
       pt: "O seu navegador não terminou a verificação. Tente novamente.",
     },
-    identifierPenalty: {
-      en: "That Identifier is held by a Penalty. Try another.",
-      pt: "Esse Identificador está retido por uma Penalização. Tente outro.",
+    identifierPunishment: {
+      en: "That Identifier is held by a Punishment. Try another.",
+      pt: "Esse Identificador está retido por uma Punição. Tente outro.",
     },
     ban: {
       en: "The Identifier can't change while a Ban lasts.",
@@ -484,8 +487,8 @@ export const ACCOUNT_WORDS = {
     },
     applicationOwner: { en: "Delete your Applications first.", pt: "Elimine primeiro as suas Aplicações." },
     reviewLimit: {
-      en: "A Penalty can be reviewed at most twice.",
-      pt: "Uma Penalização pode ser revista no máximo duas vezes.",
+      en: "A Punishment can be reviewed at most twice.",
+      pt: "Uma Punição pode ser revista no máximo duas vezes.",
     },
     requiredCommunication: {
       en: "Authentication Codes can't be turned off.",
@@ -493,11 +496,18 @@ export const ACCOUNT_WORDS = {
     },
     mismatch: { en: "That file isn't the type it says it is.", pt: "Esse ficheiro não é do tipo que diz ser." },
     empty: { en: "That file is empty.", pt: "Esse ficheiro está vazio." },
-    keyInvalid: {
-      en: "A key is lowercase words joined by -, such as order-refund.",
-      pt: "Uma chave são palavras em minúsculas unidas por -, como order-refund.",
+    definedIdentifierInvalid: {
+      en: "An identifier is 1 to 100 characters, without spaces at either end.",
+      pt: "Um identificador tem de 1 a 100 caracteres, sem espaços no início nem no fim.",
     },
-    keyTaken: { en: "That key is taken. Try another.", pt: "Essa chave já existe. Tente outra." },
+    definedIdentifierTaken: {
+      en: "That identifier is taken (capitals don't count). Try another.",
+      pt: "Esse identificador já existe (maiúsculas não contam). Tente outro.",
+    },
+    systemIdentifierInvalid: {
+      en: "A system identifier is lowercase words joined by -, such as contact-added.",
+      pt: "Um identificador do sistema são palavras em minúsculas unidas por -, como contact-added.",
+    },
     addressInvalid: {
       en: "A return address is a full https address.",
       pt: "Um endereço de retorno é um endereço https completo.",
@@ -543,8 +553,8 @@ const REASONS: Record<string, Words> = {
   "identifier-invalid": ACCOUNT_WORDS.error.identifierInvalid,
   taken: ACCOUNT_WORDS.error.identifierTaken,
   "identifier-taken": ACCOUNT_WORDS.error.identifierTaken,
-  penalty: ACCOUNT_WORDS.error.identifierPenalty,
-  "identifier-penalty": ACCOUNT_WORDS.error.identifierPenalty,
+  punishment: ACCOUNT_WORDS.error.identifierPunishment,
+  "identifier-punishment": ACCOUNT_WORDS.error.identifierPunishment,
   "contact-taken": ACCOUNT_WORDS.error.contactTaken,
   already: ACCOUNT_WORDS.error.alreadyAdded,
   last: ACCOUNT_WORDS.error.lastContact,
@@ -560,8 +570,9 @@ const REASONS: Record<string, Words> = {
   "application-owner": ACCOUNT_WORDS.error.applicationOwner,
   limit: ACCOUNT_WORDS.error.reviewLimit,
   required: ACCOUNT_WORDS.error.requiredCommunication,
-  "key-invalid": ACCOUNT_WORDS.error.keyInvalid,
-  "key-taken": ACCOUNT_WORDS.error.keyTaken,
+  "defined-identifier-invalid": ACCOUNT_WORDS.error.definedIdentifierInvalid,
+  "defined-identifier-taken": ACCOUNT_WORDS.error.definedIdentifierTaken,
+  "system-identifier-invalid": ACCOUNT_WORDS.error.systemIdentifierInvalid,
   "address-invalid": ACCOUNT_WORDS.error.addressInvalid,
   "ban-invalid": ACCOUNT_WORDS.error.banInvalid,
   owner: ACCOUNT_WORDS.error.owner,

@@ -1,6 +1,6 @@
 /** What defining an Action came to. */
 export type ActionDefinition =
-  { defined: true; actionId: string } | { defined: false; reason: "owner" | "key-invalid" };
+  { defined: true; actionId: string } | { defined: false; reason: "owner" | "defined-identifier-invalid" };
 
 /** What deleting an Action came to. */
 export type ActionDeletion = { deleted: true } | { deleted: false; reason: "owner" | "none" };
@@ -8,6 +8,6 @@ export type ActionDeletion = { deleted: true } | { deleted: false; reason: "owne
 /** An Action an Application defines. */
 export interface DefinedAction {
   id: string;
-  key: string;
+  identifier: string;
   requiresAuthentication: boolean;
 }

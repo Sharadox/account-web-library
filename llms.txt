@@ -1,13 +1,13 @@
 # @sharadox/account-web-library
 
-> Passwordless Accounts, Authentication and Authorization for web applications in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications (TOTP), Accesses, Applications with Actions and Authorization Groups, Rules and Penalties (Bans, Penalty Reviews), Sign In with an Application (OAuth 2.0 + PKCE), Avatars in S3, and the generic account-site screens. Every import is `@sharadox/account-web-library/<folder>`. Full API in README.md.
+> Passwordless Accounts, Authentication and Authorization for web applications in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications (TOTP), Accesses, Applications with Actions and Authorization Groups, Rules and Punishments (Bans, Punishment Reviews), Sign In with an Application (OAuth 2.0 + PKCE), Avatars in S3, and the generic account-site screens. Every import is `@sharadox/account-web-library/<folder>`. Full API in README.md.
 
 ## Configuration
 
 - AccountServer (/account-server/type): { database: Kysely<AccountServerDatabase> (run protection-web-library's migrateProtection, then migrateAccount), emailChannel: ContactChannel (/email-channel createEmailChannel({ sender, from, design, logos? })), fileStorage: FileStorage (/amazon-s3-file-storage amazonS3FileStorageFromEnvironment() reads FILE_STORAGE_AMAZON_S3_BUCKET, FILE_STORAGE_AMAZON_S3_REGION, FILE_STORAGE_AMAZON_S3_ROLE; /memory-file-storage for tests), secret (≥32 characters, every key derived from it), application: { key, environment: "index" | "development" (fileStorageEnvironment() reads FILE_STORAGE_ENVIRONMENT) }, limits?: Partial<AccountLimits> }
 - DEFAULT_ACCOUNT_LIMITS: perContact, perAddress, global (code-sending token buckets), verificationsPerAddress, applicationRequestsPerAddress, dailyEmails 2000, difficulty 14 (proof of work), signInAccessSeconds 90 days
 - Object keys: fileKey({ environment, area, fileId, extension }) → "<environment>/<area>/<file id>.<extension>" (the bucket is the Application; no Application in the key)
-- Storage: migrateAccount(database) runs one migration, 0001-account-model (table account_migration). The database enforces: exactly one Identifier and ≥1 Email Authentication Method per account (deferred), method cleanup with its Contact or Device, same-account and same-Application links, Penalty holds its Identifier and Contacts (RESTRICT), ≤2 Penalty Reviews, Application kept while it has files. Types at /account-database/type.
+- Storage: migrateAccount(database) runs one migration, 0001-account-model (table account_migration). The database enforces: exactly one Identifier and ≥1 Email Authentication Method per account (deferred), method cleanup with its Contact or Device, same-account and same-Application links, Punishment holds its Identifier and Contacts (RESTRICT), ≤2 Punishment Reviews, Application kept while it has files. Types at /account-database/type.
 
 ## Authentication (one flow: sign in, create account, authenticate before an Action)
 
@@ -23,7 +23,7 @@
 ## Accesses and Authorization
 
 - createAccess(database, { accountId, expiresAt?, actionIds?, applicationId?, authenticatedAt? }) → { accessId, token }; readAccess(database, { token }) → Access | undefined; listAccesses(database, { accountId, currentAccessId? }); deleteAccess(database, { accountId, accessId }); deleteAllAccesses(database, { accountId }); createAccessToken(), hashAccessToken(token)
-- may(database, { access, applicationKey, actionKey }) → { allowed: true } | { allowed: false, reason: "action" | "authorization" | "ban" | "authentication" }; AUTHENTICATION_FRESHNESS_SECONDS 600, markAccessAuthenticated, isRecentlyAuthenticated
+- may(database, { access, applicationIdentifier, actionIdentifier }) → { allowed: true } | { allowed: false, reason: "action" | "authorization" | "ban" | "authentication" }; AUTHENTICATION_FRESHNESS_SECONDS 600, markAccessAuthenticated, isRecentlyAuthenticated
 - Applications: createApplication(database, { ownerAccountId, key }), listOwnedApplications, deleteApplication(server, { actorAccountId, applicationId }), ownedApplication; addApplicationAddress / removeApplicationAddress / listApplicationAddresses; createApplicationSecret / removeApplicationSecret / verifyApplicationSecret
 - defineAction(database, { actorAccountId, applicationId, key, requiresAuthentication? }), deleteAction, listActions
 - Authorization Groups: INDEX_AUTHORIZATION_GROUP "index" (everyone); createAuthorizationGroup, deleteAuthorizationGroup, grantAuthorizationGroupAction, revokeAuthorizationGroupAction, addAuthorizationGroupMember, removeAuthorizationGroupMember ({ actorAccountId, applicationId, … }), listAccountAuthorizationGroups(database, { accountId, includeIndex? }), listApplicationAuthorizationGroups
@@ -31,12 +31,12 @@
 
 ## Sign In with an Application
 
-- issueAuthorizationCode(database, { accountId, applicationKey, returnAddress, codeChallenge, codeChallengeMethod: "S256" }) (60 seconds, registered return addresses only); exchangeAuthorizationCode(server, { applicationKey, code, codeVerifier, applicationSecret?, clientAddress })
+- issueAuthorizationCode(database, { accountId, applicationIdentifier, returnAddress, codeChallenge, codeChallengeMethod: "S256" }) (60 seconds, registered return addresses only); exchangeAuthorizationCode(server, { applicationIdentifier, code, codeVerifier, applicationSecret?, clientAddress })
 - handleApplicationTokenRequest(server, request, { clientAddress }) → OAuth token Response; handleAccessIntrospection(server, request, { clientAddress }) → RFC 7662 Response; readApplicationCredential, limitApplicationRequest, oauthResponse, codeChallenge, verifiesChallenge
 
 ## The account
 
-- checkAccountName, changeAccountName(database, { accountId, name }); checkIdentifier, identifierKey, identifierAvailability(database, { value, accountId?, contactIds? }) → { available: true } | { available: false, reason: "invalid" | "taken" | "penalty" }, claimIdentifier, changeIdentifier(database, { accountId, value }); createAccount(database, { name, identifier, contactId, applicationKey? }); readAccount(database, { accountId })
+- checkAccountName, changeAccountName(database, { accountId, name }); checkIdentifier, identifierKey, identifierAvailability(database, { value, accountId?, contactIds? }) → { available: true } | { available: false, reason: "invalid" | "taken" | "punishment" }, claimIdentifier, changeIdentifier(database, { accountId, value }); createAccount(database, { name, identifier, contactId, applicationIdentifier? }); readAccount(database, { accountId })
 - normalizeEmail, hintEmail, findEmailContact, findOrCreateEmailContact, linkContact; requestContactAddition(server, { accountId, address, language, clientAddress, solution }), confirmContactAddition(server, { accountId, contactId, code, required?, language, clientAddress }); removeContact(database, { accountId, contactId }) (never the last Email)
 - listAuthenticationMethods, setAuthenticationMethodRequired(database, { accountId, authenticationMethodId, required }); startAuthenticatorApplication(server, { accountId, issuer }) → { ticket, uri, secret }, confirmAuthenticatorApplication(server, { accountId, ticket, code, required? }), verifyAuthenticatorApplication, removeAuthenticatorApplication
 - setAvatar(server, { accountId, bytes, contentType, maximumBytes? }) (stored as uploaded; checkImage: PNG, JPEG, GIF, WebP, AVIF, safe SVG), removeAvatar, readAvatar(server, { accountId }), readAvatarObject(server, { fileId })
@@ -44,24 +44,24 @@
 - createNotification, listNotifications, markNotificationRead, deleteNotification; disableCommunication, enableCommunication, listDisabledCommunications, isCommunicationEnabled (AUTHENTICATION_CODE_COMMUNICATION always on)
 - runAccountMaintenance(server) nightly
 
-## Penalties
+## Punishments
 
 - defineRule(database, { actorAccountId, applicationId, key, banSeconds? (null: permanent Ban; left out: no Ban) }), deleteRule, listRules
-- issuePenalty(database, { actorAccountId, ruleId, accountId, endsAt? }) (holds the Identifier and Emails); activePenalties, banState
-- requestPenaltyReview(database, { accountId, penaltyId, statement }) (PENALTY_REVIEW_LIMIT 2), listPenaltyReviews, decidePenaltyReview(database, { actorAccountId, penaltyReviewId, outcome: "upheld" | "lifted" })
+- issuePunishment(database, { actorAccountId, ruleId, accountId, endsAt? }) (holds the Identifier and Emails); activePunishments, banState
+- requestPunishmentReview(database, { accountId, punishmentId, statement }) (PUNISHMENT_REVIEW_LIMIT 2), listPunishmentReviews, decidePunishmentReview(database, { actorAccountId, punishmentReviewId, outcome: "upheld" | "lifted" })
 
 ## Building blocks and tests
 
-- one-time-code, totp, base-32, secret-derivation (deriveSecret), secret-encryption, sealed-ticket (sealTicket, openTicket: AES-256-GCM), database-transaction (inTransaction), image-type, svg-check, key-check, uuid-check
+- one-time-code, totp, base-32, secret-derivation (deriveSecret), secret-encryption, sealed-ticket (sealTicket, openTicket: AES-256-GCM), database-transaction (inTransaction), image-type, svg-check, system-identifier-check, uuid-check
 - Tests: createTestAccountDatabase(), createTestServer() → { server, codes, notices, close }, createTestAccount(database, identifier), createTestSolution(server), signInByEmail({ server, codes }, address)
 
 ## Screens (React)
 
-- Rules: data props are unawaited Promises (each in its own Suspense; fallback = the real card disabled with value skeletons); dates ISO strings; server actions as props answering ScreenAnswer (null | { reason, retryAfterSeconds? }); optimistic changes with rollback; notifications via useScreenAction (wrap in the interface ToastProvider). Words: ACCOUNT_WORDS (en, pt), say, explainRefusal; keys (Rules, Actions, Authorization Groups, Notifications, Communications) worded by KeyWords ({ "<application>.<key>" | "<key>": words }), keyWord, accountKeyWords.
+- Rules: data props are unawaited Promises (each in its own Suspense; fallback = the real card disabled with value skeletons); dates ISO strings; server actions as props answering ScreenAnswer (null | { reason, retryAfterSeconds? }); optimistic changes with rollback; notifications via useScreenAction (wrap in the interface ToastProvider). Words: ACCOUNT_WORDS (en, pt), say, explainRefusal; keys (Rules, Actions, Authorization Groups, Notifications, Communications) worded by IdentifierWords ({ "<application>.<key>" | "<key>": words }), identifierWord, accountIdentifierWords.
 - Authentication page /<locale>/account/authentication: AuthenticationScreen({ locale, returnAddress, view? (Action Authentication), rulesHref?, challenge, start, requestCode, prove, complete, identifierAvailability, createAccount }); authenticationScreenView(view) (server, Dates → ISO); CodeDialog({ expiresAt?, resendAt?, onResend? }); useCountdown, formatClock; useSolutions(challenge)
 - Account Settings /<locale>/account: accountAreas({ locale }) (profile, authentication = /authentication-methods, access, notifications, applications, data), accountSectionPath, accountAreaOfPath, isAccountSection, accountAuthenticationPath(locale, returnAddress?), CHOOSE_ACCOUNT, AccountShell, AccountSection
-- Profile: AvatarCard, NameCard, IdentifierCard, AuthorizationGroupList. Authentication: EmailList, AuthenticatorApplicationList, QrCode. Access: AccessPanel, AccessCreationPanel. Notifications: NotificationInbox, CommunicationList. Applications: ApplicationList (ApplicationDetailPanel, ApplicationActionList, ApplicationAuthorizationGroupList, AuthorizationGroupActionList, AuthorizationGroupMemberList, ApplicationRuleList, ApplicationAddressList, ApplicationSecretCard, KeyList, useOptimisticList), PenaltyReviewList. Data: DownloadPanel, AccountDeletionCard. Pieces: EditablePanel, AccountAvatar({ name, avatarUrl }), formatAccountTime, AccountTheme
-- BanScreen (countdown or Permanent Ban, Penalty Reviews left, Delete Account, Sign Out, Add Account); AccountButton (signed out, before the main action button); AccountMenu (Avatar after the main action button: Account Settings, switch accounts, Add Account, Sign Out, Sign Out of All Accounts, Authorization Groups); NotificationBell; RuleList + describePenalty (public Rules); AuthorizationScreen (Sign In with an Application: Continue/Cancel)
+- Profile: AvatarCard, NameCard, IdentifierCard, AuthorizationGroupList. Authentication: EmailList, AuthenticatorApplicationList, QrCode. Access: AccessPanel, AccessCreationPanel. Notifications: NotificationInbox, CommunicationList. Applications: ApplicationList (ApplicationDetailPanel, ApplicationActionList, ApplicationAuthorizationGroupList, AuthorizationGroupActionList, AuthorizationGroupMemberList, ApplicationRuleList, ApplicationAddressList, ApplicationSecretCard, IdentifierList, useOptimisticList), PunishmentReviewList. Data: DownloadPanel, AccountDeletionCard. Pieces: EditablePanel, AccountAvatar({ name, avatarUrl }), formatAccountTime, AccountTheme
+- BanScreen (countdown or Permanent Ban, Punishment Reviews left, Delete Account, Sign Out, Add Account); AccountButton (signed out, before the main action button); AccountMenu (Avatar after the main action button: Account Settings, switch accounts, Add Account, Sign Out, Sign Out of All Accounts, Authorization Groups); NotificationBell; RuleList + describePunishment (public Rules); AuthorizationScreen (Sign In with an Application: Continue/Cancel)
 - Every prop in README.md "Screens".
 
 ## License

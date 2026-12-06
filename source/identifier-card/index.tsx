@@ -112,7 +112,7 @@ function LoadedIdentifier({ identifier, ...properties }: IdentifierCardPropertie
 
 /**
  * The account's Identifier, read-only with a copy button and Edit; while editing, what is typed is checked live
- * (available, taken, held by a Penalty); Save shows the new one at once, and a refusal (a Ban, say) brings the form
+ * (available, taken, held by a Punishment); Save shows the new one at once, and a refusal (a Ban, say) brings the form
  * back with its reason. The card shows at once; the Identifier streams in.
  *
  * @example

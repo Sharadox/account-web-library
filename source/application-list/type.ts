@@ -1,12 +1,12 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
-import type { KeyWords } from "@sharadox/account-web-library/key-words/type";
-import type { RulePenalty } from "@sharadox/account-web-library/penalty-description/type";
+import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
+import type { RulePunishment } from "@sharadox/account-web-library/rule/type";
 import type { ScreenAnswer, ScreenRefusal } from "@sharadox/account-web-library/screen-action/type";
 
 /** An Action an Application defines. */
 export interface ApplicationActionView {
   id: string;
-  key: string;
+  identifier: string;
   requiresAuthentication: boolean;
 }
 
@@ -18,25 +18,25 @@ export interface AuthorizationGroupMemberView {
   identifier: string;
 }
 
-/** An Application's Authorization Group, the keys of the Actions it grants, and its members (none listed for `index`). */
+/** An Application's Authorization Group, the identifiers of the Actions it grants, and its members (none listed for `index`). */
 export interface AuthorizationGroupView {
   id: string;
-  key: string;
-  actionKeys: string[];
+  identifier: string;
+  actionIdentifiers: string[];
   members: AuthorizationGroupMemberView[];
 }
 
-/** A Rule and its Penalty. */
+/** A Rule and its Punishment. */
 export interface ApplicationRuleView {
   id: string;
-  key: string;
-  ban: RulePenalty;
+  identifier: string;
+  punishments: RulePunishment[];
 }
 
 /** An Application its owner manages, with everything it defines (dates as ISO strings). */
 export interface ApplicationDetail {
   id: string;
-  key: string;
+  identifier: string;
   createdAt: string;
   actions: ApplicationActionView[];
   authorizationGroups: AuthorizationGroupView[];
@@ -49,20 +49,32 @@ export interface ApplicationDetail {
 export interface ApplicationActions {
   defineAction: (input: {
     applicationId: string;
-    key: string;
+    identifier: string;
     requiresAuthentication: boolean;
   }) => Promise<ScreenAnswer>;
-  deleteAction: (input: { applicationId: string; key: string }) => Promise<ScreenAnswer>;
-  createAuthorizationGroup: (input: { applicationId: string; key: string }) => Promise<ScreenAnswer>;
-  deleteAuthorizationGroup: (input: { applicationId: string; key: string }) => Promise<ScreenAnswer>;
-  grantAction: (input: { applicationId: string; groupKey: string; actionKey: string }) => Promise<ScreenAnswer>;
-  revokeAction: (input: { applicationId: string; groupKey: string; actionKey: string }) => Promise<ScreenAnswer>;
+  deleteAction: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
+  createAuthorizationGroup: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
+  deleteAuthorizationGroup: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
+  grantAction: (input: {
+    applicationId: string;
+    groupIdentifier: string;
+    actionIdentifier: string;
+  }) => Promise<ScreenAnswer>;
+  revokeAction: (input: {
+    applicationId: string;
+    groupIdentifier: string;
+    actionIdentifier: string;
+  }) => Promise<ScreenAnswer>;
   /** Adds the account with that Identifier (without the `@`). */
-  addMember: (input: { applicationId: string; groupKey: string; identifier: string }) => Promise<ScreenAnswer>;
-  removeMember: (input: { applicationId: string; groupKey: string; accountId: string }) => Promise<ScreenAnswer>;
+  addMember: (input: { applicationId: string; groupIdentifier: string; identifier: string }) => Promise<ScreenAnswer>;
+  removeMember: (input: { applicationId: string; groupIdentifier: string; accountId: string }) => Promise<ScreenAnswer>;
   /** `banSeconds` left out: no Ban; null: a permanent Ban; a number: a Ban that long. */
-  defineRule: (input: { applicationId: string; key: string; banSeconds?: number | null }) => Promise<ScreenAnswer>;
-  deleteRule: (input: { applicationId: string; key: string }) => Promise<ScreenAnswer>;
+  defineRule: (input: {
+    applicationId: string;
+    identifier: string;
+    punishments: RulePunishment[];
+  }) => Promise<ScreenAnswer>;
+  deleteRule: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
   addReturnAddress: (input: { applicationId: string; address: string }) => Promise<ScreenAnswer>;
   removeReturnAddress: (input: { applicationId: string; address: string }) => Promise<ScreenAnswer>;
   /** A new Secret, shown once (replacing any before it). */
@@ -73,17 +85,17 @@ export interface ApplicationActions {
 /** What every part of an Application's management gets. */
 export interface ApplicationPartProperties {
   locale: AccountLocale;
-  /** The Application: its id (for the actions) and key (for its words). */
-  application: { id: string; key: string };
-  /** The Application's words for its keys (`"<application key>.<key>"` or `"<key>"`). */
-  words: KeyWords;
+  /** The Application: its id (for the actions) and identifier (for its words). */
+  application: { id: string; identifier: string };
+  /** The Application's words for its identifiers (`"<application identifier>.<identifier>"` or `"<identifier>"`). */
+  words: IdentifierWords;
 }
 
 export interface ApplicationListProperties extends ApplicationActions {
   locale: AccountLocale;
   /** The Applications the account owns, with their details, on their way (not awaited: the list shows at once). */
   applications: Promise<ApplicationDetail[]>;
-  words: KeyWords;
-  createApplication: (key: string) => Promise<ScreenAnswer>;
+  words: IdentifierWords;
+  createApplication: (identifier: string) => Promise<ScreenAnswer>;
   deleteApplication: (applicationId: string) => Promise<ScreenAnswer>;
 }

@@ -1,5 +1,5 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
-import type { KeyWords } from "@sharadox/account-web-library/key-words/type";
+import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { NotificationView } from "@sharadox/account-web-library/notification-inbox/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
@@ -13,8 +13,8 @@ export interface NotificationBellProperties {
   locale: AccountLocale;
   /** How many Notifications are unread (the badge), on its way. */
   unread: Promise<number>;
-  /** The words of Notification keys. */
-  words: KeyWords;
+  /** The words of Notification identifiers. */
+  words: IdentifierWords;
   /** Reads the latest ones (a server action), when the bell opens. */
   load: () => Promise<BellPage>;
   /** Marks these as read, or all of them without ids (a server action around `markNotificationRead`). */

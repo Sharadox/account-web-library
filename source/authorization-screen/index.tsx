@@ -5,7 +5,7 @@ import { Button } from "@sharadox/interface-web-library/button";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import type {
   AuthorizationRequestView,
   AuthorizationScreenAnswer,
@@ -50,7 +50,11 @@ function AuthorizationView({ locale, request, words: keys, proceed, cancel, addA
       <h1 className={styles.title}>{say(words.title, locale)}</h1>
       <p className={styles.lead}>
         <strong className={styles.application}>
-          {request ? keyWord(keys, request.applicationKey) : <SkeletonValue width="10ch" label={loading} />}
+          {request ? (
+            identifierWord(keys, request.applicationIdentifier)
+          ) : (
+            <SkeletonValue width="10ch" label={loading} />
+          )}
         </strong>{" "}
         {say(words.asks, locale)}
       </p>

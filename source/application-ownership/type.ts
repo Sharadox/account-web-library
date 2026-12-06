@@ -1,5 +1,5 @@
-/** An Application, by id and key. */
+/** An Application, by id and identifier. */
 export interface ApplicationReference {
   id: string;
-  key: string;
+  identifier: string;
 }

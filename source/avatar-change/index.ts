@@ -1,11 +1,15 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
+import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AvatarChange, AvatarChangeResult } from "@sharadox/account-web-library/avatar-change/type";
 import { readAvatar } from "@sharadox/account-web-library/avatar-read";
 import { fileKey } from "@sharadox/account-web-library/file-key";
 import { checkImage } from "@sharadox/account-web-library/image-check";
 
 /** Where Avatars are kept in an Application. */
-const AREA = "account/avatar";
+const AREA = "account";
+
+/** The thing in the area: Avatars. */
+const THING = "avatar";
 
 /**
  * Sets an account's Avatar, stored exactly as uploaded once `checkImage` accepts it (any of PNG, JPEG, GIF, WebP,
@@ -24,7 +28,7 @@ export async function setAvatar(
   const application = await server.database
     .selectFrom("application")
     .select("id")
-    .where("key", "=", server.application.key)
+    .where(identifierIs("identifier", server.application.identifier))
     .executeTakeFirst();
   if (!application) return { changed: false, reason: "application" };
   const account = await server.database
@@ -37,7 +41,9 @@ export async function setAvatar(
     .insertInto("file")
     .values({
       application_id: application.id,
+      branch: server.application.branch,
       area: AREA,
+      thing: THING,
       extension: check.extension,
       content_type: check.contentType,
       byte_size: bytes.length,
@@ -46,8 +52,9 @@ export async function setAvatar(
     .returning("id")
     .executeTakeFirstOrThrow();
   const key = fileKey({
-    environment: server.application.environment,
+    branch: server.application.branch,
     area: AREA,
+    thing: THING,
     fileId: file.id,
     extension: check.extension,
   });

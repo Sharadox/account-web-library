@@ -1,11 +1,11 @@
 /** What creating a Notification came to (`disabled`: the account turned that Communication off). */
 export type NotificationCreation =
-  { created: true; notificationId: string } | { created: false; reason: "disabled" | "key-invalid" };
+  { created: true; notificationId: string } | { created: false; reason: "disabled" | "system-identifier-invalid" };
 
-/** A Notification of an account: unread while `readAt` is null. Its words come from internationalization, by key. */
+/** A Notification of an account: unread while `readAt` is null. Its words come from internationalization, by identifier. */
 export interface AccountNotification {
   id: string;
-  key: string;
+  identifier: string;
   createdAt: Date;
   readAt: Date | null;
 }

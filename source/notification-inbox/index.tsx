@@ -7,7 +7,7 @@ import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type {
@@ -70,7 +70,7 @@ function InboxView({ locale, notifications, words, markRead, deleteNotification 
           <div className={styles.body}>
             <span className={styles.text}>
               {notification ? (
-                keyWord(words, notification.key)
+                identifierWord(words, notification.identifier)
               ) : (
                 <SkeletonValue width="24ch" label={say(common.loading, locale)} />
               )}
@@ -113,7 +113,7 @@ function LoadedInbox({ notifications, ...properties }: NotificationInboxProperti
 }
 
 /**
- * The account's Notifications, one card each, worded by key, with when it came and whether it is read (unread ones
+ * The account's Notifications, one card each, worded by identifier, with when it came and whether it is read (unread ones
  * marked). Mark as Read shows at once with a loader and goes back if refused; Delete shows a loader on the card and
  * takes it away for good once done. The cards show at once; the Notifications stream in.
  *

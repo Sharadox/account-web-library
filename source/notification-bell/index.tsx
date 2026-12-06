@@ -7,7 +7,7 @@ import { Skeleton } from "@sharadox/interface-web-library/skeleton";
 import { useToast } from "@sharadox/interface-web-library/toast";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type { BellPage, NotificationBellProperties } from "@sharadox/account-web-library/notification-bell/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -36,15 +36,15 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, i
     const outside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
-    const key = (event: KeyboardEvent) => {
+    const identifier = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
     document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", key);
+    document.addEventListener("keydown", identifier);
     return () => {
       current = false;
       document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", key);
+      document.removeEventListener("keydown", identifier);
     };
   }, [open, load]);
 
@@ -117,7 +117,7 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, i
               {page.notifications.map((notification) => (
                 <li key={notification.id} className={classNames(styles.item, !notification.readAt && styles.unread)}>
                   <span className={styles.text}>
-                    <span>{keyWord(words, notification.key)}</span>
+                    <span>{identifierWord(words, notification.identifier)}</span>
                     <time dateTime={notification.createdAt}>{formatAccountTime(notification.createdAt, locale)}</time>
                   </span>
                   {!notification.readAt && (
@@ -158,7 +158,7 @@ function CountedBell({ unread, ...properties }: NotificationBellProperties) {
 
 /**
  * The bell beside the Avatar: a badge with how many Notifications are unread (it shows at once, the badge streams
- * in), opening the latest (loaded when it opens, with a skeleton meanwhile), each worded by its key, to mark as read
+ * in), opening the latest (loaded when it opens, with a skeleton meanwhile), each worded by its identifier, to mark as read
  * or delete, "Mark All as Read", and the inbox. Every change shows at once and goes back, saying why, if refused.
  *
  * @example

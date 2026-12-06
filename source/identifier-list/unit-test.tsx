@@ -1,0 +1,112 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
+import type { IdentifierListProperties } from "@sharadox/account-web-library/identifier-list/type";
+
+afterEach(cleanup);
+
+const list = (properties: Partial<IdentifierListProperties> = {}) =>
+  render(
+    <IdentifierList
+      locale="en"
+      title="Actions"
+      addLabel="Add Action"
+      fieldLabel="Identifier"
+      emptyLabel="None yet."
+      items={[
+        { id: "order-refund", name: "Refund an Order", detail: "Requires Authentication", pending: false },
+        { id: "index", name: "Everyone", pending: false, locked: true, children: <p>Inside</p> },
+        { id: "order-read", name: "See Orders", pending: true },
+      ]}
+      onAdd={vi.fn()}
+      onDelete={vi.fn()}
+      {...properties}
+    />,
+  );
+
+test("the items, each with Delete (unless locked) and a loader while pending; Add before any form", () => {
+  const onDelete = vi.fn();
+  list({ onDelete, description: "What it can do." });
+  expect(screen.getByRole("heading", { name: "Actions" })).toBeTruthy();
+  expect(screen.getByText("What it can do.")).toBeTruthy();
+  expect(screen.getByText("Requires Authentication")).toBeTruthy();
+  expect(screen.getByText("Inside")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete Everyone" })).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("Working…");
+  expect((screen.getByRole("button", { name: "Delete See Orders" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Delete Refund an Order" }));
+  expect(onDelete).toHaveBeenCalledWith("order-refund");
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+test("Add opens the form: the value checked as it's typed, sent when right, Cancel closes it", () => {
+  const onAdd = vi.fn();
+  list({
+    onAdd,
+    items: [],
+    validate: (value) => (value.includes(" ") ? "No spaces." : null),
+    extraFields: <input name="extra" aria-label="Extra" defaultValue="yes" />,
+  });
+  expect(screen.getByText("None yet.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Add Action" }));
+  const field = screen.getByRole("textbox", { name: "Identifier" });
+  fireEvent.change(field, { target: { value: "bad identifier" } });
+  expect(screen.getByRole("alert").textContent).toBe("No spaces.");
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(onAdd).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: " order-refund " } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(onAdd).toHaveBeenCalledWith("order-refund", expect.any(FormData));
+  expect(onAdd.mock.calls[0]![1].get("extra")).toBe("yes");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add Action" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  // Without a check, anything but nothing is sent; Escape closes too.
+  cleanup();
+  list({ onAdd, items: [], fieldTip: "A full address.", fieldType: "url" });
+  fireEvent.click(screen.getByRole("button", { name: "Add Action" }));
+  expect(screen.getByRole("button", { name: "What's this?" })).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Identifier" }).getAttribute("type")).toBe("url");
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(onAdd).toHaveBeenCalledOnce();
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Identifier" }), { key: "a" });
+  expect(screen.getByRole("textbox", { name: "Identifier" })).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Identifier" }), { key: "Escape" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+test("while the items are on their way: Add disabled, a skeleton row", () => {
+  list({ items: undefined });
+  expect((screen.getByRole("button", { name: "Add Action" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});
+
+test("without a title, only the description and Add; a deletion that can't be undone is confirmed in a dialog first", () => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
+  const onDelete = vi.fn();
+  list({
+    title: undefined,
+    onDelete,
+    confirmDeletion: { title: "Delete Application", text: "Deletes everything in it." },
+  });
+  expect(screen.queryByRole("heading", { name: "Actions" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Delete Refund an Order" }));
+  expect(screen.getByRole("heading", { name: "Delete Application" })).toBeTruthy();
+  expect(screen.getByText("Deletes everything in it.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onDelete).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Delete Refund an Order" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete Application" }));
+  expect(onDelete).toHaveBeenCalledWith("order-refund");
+  fireEvent.click(screen.getByRole("button", { name: "Delete Refund an Order" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(onDelete).toHaveBeenCalledOnce();
+});

@@ -1,3 +1,4 @@
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { signInByEmail } from "@sharadox/account-web-library/test-authentication";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -5,7 +6,11 @@ import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
 let test_: TestServer;
-beforeEach(async () => (test_ = await createTestServer()));
+beforeEach(async () => {
+  test_ = await createTestServer();
+  const owner = await createTestAccount(test_.server.database, "site-owner");
+  await setUpAccountApplication(test_.server, { ownerAccountId: owner.accountId });
+});
 afterEach(() => test_.close());
 
 test("signs an account in by its Email, for tests, and refuses when more is required", async () => {

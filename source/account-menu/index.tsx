@@ -8,7 +8,7 @@ import { CHOOSE_ACCOUNT } from "@sharadox/account-web-library/account-area";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { INDEX_AUTHORIZATION_GROUP } from "@sharadox/account-web-library/authorization-group";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type {
   AccountMenuProperties,
@@ -64,7 +64,9 @@ function Menu({
     await action(form);
     close();
   };
-  const groups = current.authorizationGroups.filter(({ groupKey }) => groupKey !== INDEX_AUTHORIZATION_GROUP);
+  const groups = current.authorizationGroups.filter(
+    ({ groupIdentifier }) => groupIdentifier !== INDEX_AUTHORIZATION_GROUP,
+  );
 
   // Sent to #choose-account (an account was just deleted): open on the other accounts, to pick one.
   const several = others.length > 0;
@@ -112,8 +114,10 @@ function Menu({
           </div>
           {groups.length > 0 && (
             <ul className={styles.chips} aria-label={say(text.authorizationGroups, locale)}>
-              {groups.map(({ applicationKey, groupKey }) => (
-                <li key={`${applicationKey}.${groupKey}`}>{keyWord(words, groupKey, applicationKey)}</li>
+              {groups.map(({ applicationIdentifier, groupIdentifier }) => (
+                <li key={`${applicationIdentifier}.${groupIdentifier}`}>
+                  {identifierWord(words, groupIdentifier, applicationIdentifier)}
+                </li>
               ))}
             </ul>
           )}

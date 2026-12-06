@@ -5,7 +5,7 @@ import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { Switch } from "@sharadox/interface-web-library/switch";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { AUTHENTICATION_CODE_COMMUNICATION } from "@sharadox/account-web-library/communication-disabled";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type {
@@ -18,21 +18,21 @@ type Shown = Omit<CommunicationListProperties, "communications"> & { communicati
 /** The card, with a switch per Communication or (still on their way) one disabled switch and a skeleton. */
 function CommunicationsView({ locale, communications, words, setCommunication }: Shown) {
   const run = useScreenAction(locale);
-  const change = (key: string) => (on: boolean) =>
-    run(() => setCommunication({ key, enabled: on }), ACCOUNT_WORDS.common.saved);
+  const change = (identifier: string) => (on: boolean) =>
+    run(() => setCommunication({ identifier, enabled: on }), ACCOUNT_WORDS.common.saved);
   return (
     <Card>
       <div className={styles.list}>
         {communications ? (
-          communications.map(({ key, enabled }) => {
-            const locked = key.startsWith(AUTHENTICATION_CODE_COMMUNICATION);
+          communications.map(({ identifier, enabled }) => {
+            const locked = identifier.startsWith(AUTHENTICATION_CODE_COMMUNICATION);
             return (
-              <div key={key} className={styles.row}>
+              <div key={identifier} className={styles.row}>
                 <Switch
-                  label={keyWord(words, key)}
+                  label={identifierWord(words, identifier)}
                   checked={locked || enabled}
                   disabled={locked}
-                  onChange={change(key)}
+                  onChange={change(identifier)}
                 />
                 {locked && <span className={styles.note}>{say(ACCOUNT_WORDS.notifications.locked, locale)}</span>}
               </div>

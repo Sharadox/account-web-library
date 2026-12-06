@@ -13,9 +13,9 @@ test("the group's members; one added by Identifier shows at once, and can be rem
     <ToastProvider label="Notifications" dismissLabel="Dismiss">
       <AuthorizationGroupMemberList
         locale="en"
-        application={{ id: "app", key: "shop" }}
+        application={{ id: "app", identifier: "shop" }}
         words={{}}
-        groupKey="staff"
+        groupIdentifier="staff"
         members={[{ accountId: "a", name: "Ana Silva", identifier: "Ana" }]}
         addMember={addMember}
         removeMember={removeMember}
@@ -30,10 +30,10 @@ test("the group's members; one added by Identifier shows at once, and can be rem
   expect(screen.getByRole("alert").textContent).toBe("Use letters and digits, with - _ or . between them, up to 50.");
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "@Bea" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
-  expect(addMember).toHaveBeenCalledWith({ applicationId: "app", groupKey: "staff", identifier: "Bea" });
+  expect(addMember).toHaveBeenCalledWith({ applicationId: "app", groupIdentifier: "staff", identifier: "Bea" });
   expect(screen.getByText("@Bea")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Delete @Bea" })).toBeNull();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Ana Silva" })));
-  expect(removeMember).toHaveBeenCalledWith({ applicationId: "app", groupKey: "staff", accountId: "a" });
+  expect(removeMember).toHaveBeenCalledWith({ applicationId: "app", groupIdentifier: "staff", accountId: "a" });
   expect(screen.queryByText("Ana Silva")).toBeNull();
 });

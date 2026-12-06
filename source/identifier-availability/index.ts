@@ -8,9 +8,9 @@ import type {
 } from "@sharadox/account-web-library/identifier-availability/type";
 
 /**
- * Who holds an Identifier: nobody, the asking account, another account, or nobody but a Penalty. An Identifier left
- * without an account may be taken by anyone, unless an active Penalty holds it: then only by the person it belongs
- * to, recognized by one of their Contacts carrying the same Penalty (deleting an account doesn't escape a Penalty,
+ * Who holds an Identifier: nobody, the asking account, another account, or nobody but a Punishment. An Identifier left
+ * without an account may be taken by anyone, unless an active Punishment holds it: then only by the person it belongs
+ * to, recognized by one of their Contacts carrying the same Punishment (deleting an account doesn't escape a Punishment,
  * and nobody else inherits it). `lock` locks the Identifier's row until the transaction ends.
  *
  * @example
@@ -32,24 +32,30 @@ export async function identifierStatus(
   if (row.account_id !== null)
     return row.account_id === accountId ? { status: "own", identifierId: row.id } : { status: "taken" };
   const unshared = await database
-    .selectFrom("penalty_identifier")
-    .innerJoin("penalty", "penalty.id", "penalty_identifier.penalty_id")
-    .select("penalty.id")
-    .where("penalty_identifier.identifier_id", "=", row.id)
+    .selectFrom("punishment_identifier")
+    .innerJoin("punishment", "punishment.id", "punishment_identifier.punishment_id")
+    .select("punishment.id")
+    .where("punishment_identifier.identifier_id", "=", row.id)
     .where((expression) =>
-      expression.or([expression("penalty.ends_at", "is", null), expression("penalty.ends_at", ">", new Date(now))]),
+      expression.or([
+        expression("punishment.ends_at", "is", null),
+        expression("punishment.ends_at", ">", new Date(now)),
+      ]),
     )
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(
-          selectFrom("penalty_contact")
-            .select("penalty_contact.id")
-            .whereRef("penalty_contact.penalty_id", "=", "penalty.id")
+          selectFrom("punishment_contact")
+            .select("punishment_contact.id")
+            .whereRef("punishment_contact.punishment_id", "=", "punishment.id")
             .where((expression) =>
               expression.or([
-                expression("penalty_contact.contact_id", "in", [...contactIds, "00000000-0000-7000-8000-000000000000"]),
+                expression("punishment_contact.contact_id", "in", [
+                  ...contactIds,
+                  "00000000-0000-7000-8000-000000000000",
+                ]),
                 expression(
-                  "penalty_contact.contact_id",
+                  "punishment_contact.contact_id",
                   "in",
                   expression
                     .selectFrom("account_contact")
@@ -62,7 +68,7 @@ export async function identifierStatus(
       ),
     )
     .executeTakeFirst();
-  return unshared ? { status: "penalty" } : { status: "orphan", identifierId: row.id };
+  return unshared ? { status: "punishment" } : { status: "orphan", identifierId: row.id };
 }
 
 /**

@@ -16,7 +16,7 @@ const application = async () => {
   const owner = await createTestAccount(test_.server.database, "owner");
   await test_.server.database
     .insertInto("application")
-    .values({ key: "example", owner_account_id: owner.accountId })
+    .values({ identifier: "example", owner_account_id: owner.accountId })
     .execute();
   return owner;
 };
@@ -30,7 +30,9 @@ test("stores the Avatar exactly as uploaded, with its file row, under the Applic
   const file = await test_.server.database.selectFrom("file").selectAll().executeTakeFirstOrThrow();
   expect(file).toMatchObject({
     id: result.fileId,
-    area: "account/avatar",
+    branch: "development",
+    area: "account",
+    thing: "avatar",
     extension: "svg",
     content_type: "image/svg+xml",
     byte_size: svg.length,
@@ -61,7 +63,7 @@ test("refuses what the check refuses, and without the server's Application or th
   });
   await test_.server.database
     .insertInto("application")
-    .values({ key: "example", owner_account_id: accountId })
+    .values({ identifier: "example", owner_account_id: accountId })
     .execute();
   expect(await setAvatar(test_.server, { accountId, bytes: png, contentType: "image/jpeg" })).toEqual({
     changed: false,

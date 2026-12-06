@@ -5,7 +5,7 @@ export interface AccountCreation {
   /** The proven Contact (its Authentication Code), the account's first Contact Authentication Method. */
   contactId: string;
   /** The Application whose Index Authorization Group the account joins (when it exists). */
-  applicationKey?: string;
+  applicationIdentifier?: string;
   now?: number;
 }
 
@@ -14,5 +14,5 @@ export type AccountCreationResult =
   | { created: true; accountId: string; identifierId: string; authenticationMethodId: string }
   | {
       created: false;
-      reason: "name" | "identifier-invalid" | "identifier-taken" | "identifier-penalty" | "contact-taken";
+      reason: "name" | "identifier-invalid" | "identifier-taken" | "identifier-punishment" | "contact-taken";
     };

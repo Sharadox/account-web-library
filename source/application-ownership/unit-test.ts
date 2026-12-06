@@ -14,12 +14,12 @@ test("an application the account owns, or nothing", async () => {
   const bea = await createTestAccount(database, "bea");
   const { id } = await database
     .insertInto("application")
-    .values({ key: "shop", owner_account_id: ana.accountId })
+    .values({ identifier: "shop", owner_account_id: ana.accountId })
     .returning("id")
     .executeTakeFirstOrThrow();
   expect(await ownedApplication(database, { accountId: ana.accountId, applicationId: id })).toEqual({
     id,
-    key: "shop",
+    identifier: "shop",
   });
   expect(await ownedApplication(database, { accountId: bea.accountId, applicationId: id })).toBeUndefined();
   expect(await ownedApplication(database, { accountId: ana.accountId, applicationId: "not-an-id" })).toBeUndefined();

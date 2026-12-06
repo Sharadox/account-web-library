@@ -3,9 +3,9 @@ import { Suspense, use } from "react";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { ApplicationDetailPanel } from "@sharadox/account-web-library/application-detail";
-import { isKey } from "@sharadox/account-web-library/key-check";
-import { KeyList } from "@sharadox/account-web-library/key-list";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
+import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { ApplicationDetail, ApplicationListProperties } from "@sharadox/account-web-library/application-list/type";
@@ -21,29 +21,31 @@ function ApplicationListView({
   deleteApplication,
   ...actions
 }: ViewProperties) {
-  const list = useOptimisticList(applications ?? [], (application) => application.key);
+  const list = useOptimisticList(applications ?? [], (application) => application.identifier);
   const run = useScreenAction(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   return (
-    <KeyList
+    <IdentifierList
       locale={locale}
       description={say(text.applicationsText, locale)}
       addLabel={say(text.createApplication, locale)}
-      fieldLabel={say(text.key, locale)}
-      fieldTip={say(text.keyTip, locale)}
-      validate={(value) => (isKey(value) ? null : explainRefusal({ reason: "key-invalid" }, locale))}
+      fieldLabel={say(text.identifier, locale)}
+      fieldTip={say(text.identifierTip, locale)}
+      validate={(value) =>
+        isDefinedIdentifier(value) ? null : explainRefusal({ reason: "defined-identifier-invalid" }, locale)
+      }
       emptyLabel={say(text.noApplications, locale)}
       confirmDeletion={{ title: say(text.deleteApplication, locale), text: say(text.deleteText, locale) }}
       items={
         applications &&
         list.items.map(({ item, pending }) => {
-          const name = keyWord(words, item.key);
+          const name = identifierWord(words, item.identifier);
           const created = `${say(text.created, locale)} ${formatAccountTime(item.createdAt, locale)}`;
           return {
-            id: item.key,
+            id: item.identifier,
             name,
-            detail: name === item.key ? created : `${item.key} · ${created}`,
+            detail: name === item.identifier ? created : `${item.identifier} · ${created}`,
             pending,
             children: item.id && !pending && (
               <ApplicationDetailPanel locale={locale} application={item} words={words} {...actions} />
@@ -51,11 +53,11 @@ function ApplicationListView({
           };
         })
       }
-      onAdd={(key) =>
+      onAdd={(identifier) =>
         void list.add(
           {
             id: "",
-            key,
+            identifier,
             createdAt: new Date().toISOString(),
             actions: [],
             authorizationGroups: [],
@@ -63,12 +65,12 @@ function ApplicationListView({
             returnAddresses: [],
             hasSecret: false,
           },
-          () => run(() => createApplication(key), common.created),
+          () => run(() => createApplication(identifier), common.created),
         )
       }
-      onDelete={(key) => {
-        const { id } = list.items.find(({ item }) => item.key === key)!.item;
-        void list.remove(key, () => run(() => deleteApplication(id), common.deleted));
+      onDelete={(identifier) => {
+        const { id } = list.items.find(({ item }) => item.identifier === identifier)!.item;
+        void list.remove(identifier, () => run(() => deleteApplication(id), common.deleted));
       }}
     />
   );
@@ -81,8 +83,8 @@ function LoadedApplications({ applications, ...properties }: ApplicationListProp
 
 /**
  * The Applications an account owns, to use this Account system (Sign In with…): Create Application first, then one
- * card per Application with its key and creation date, and everything it defines (Actions, Authorization Groups with
- * their Actions and members, Rules and their Penalties, return addresses, Secret). Deleting one asks first. Every
+ * card per Application with its identifier and creation date, and everything it defines (Actions, Authorization Groups with
+ * their Actions and members, Rules and their Punishments, return addresses, Secret). Deleting one asks first. Every
  * change shows at once with a loader and goes back if refused; the list shows at once, the Applications stream in.
  *
  * @example

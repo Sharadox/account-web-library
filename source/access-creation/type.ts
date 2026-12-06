@@ -5,8 +5,8 @@ export interface AccessCreation {
   expiresAt?: Date | null;
   /** Its specific Authorizations: with any, it may do only these Actions; without, whatever the account may. */
   actionIds?: string[];
-  /** The Application it was given to (Sign In with…). */
-  applicationId?: string;
+  /** The one Application it works for (the site's own for a Sign In there; another for Sign In with…). */
+  applicationId: string;
   /** When an Authentication completed for it (signing in). */
   authenticatedAt?: Date | null;
   now?: number;

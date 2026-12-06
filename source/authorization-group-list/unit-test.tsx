@@ -18,9 +18,9 @@ test("one card per group, worded by the Application, never the Index one", async
       <AuthorizationGroupList
         locale="en"
         groups={Promise.resolve([
-          { applicationKey: "shop", groupKey: "staff" },
-          { applicationKey: "shop", groupKey: "index" },
-          { applicationKey: "forum", groupKey: "moderator" },
+          { applicationIdentifier: "shop", groupIdentifier: "staff" },
+          { applicationIdentifier: "shop", groupIdentifier: "index" },
+          { applicationIdentifier: "forum", groupIdentifier: "moderator" },
         ])}
         words={words}
       />,
@@ -35,7 +35,7 @@ test("in no group: says so", async () => {
     render(
       <AuthorizationGroupList
         locale="pt"
-        groups={Promise.resolve([{ applicationKey: "shop", groupKey: "index" }])}
+        groups={Promise.resolve([{ applicationIdentifier: "shop", groupIdentifier: "index" }])}
         words={{}}
       />,
     ),

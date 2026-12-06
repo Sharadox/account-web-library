@@ -1,4 +1,5 @@
 import type { Kysely } from "kysely";
+import { identifierConflict } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type {
@@ -9,31 +10,32 @@ import type {
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { fileKey } from "@sharadox/account-web-library/file-key";
-import { isKey } from "@sharadox/account-web-library/key-check";
+import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 
 /**
- * Creates an Application owned by an account, with its Index Authorization Group (key `index`, which every account
+ * Creates an Application owned by an account, with its Index Authorization Group (identifier `index`, which every account
  * using the Application joins), the owner in it.
  *
  * @example
- * const result = await createApplication(database, { ownerAccountId: accountId, key: "shop" });
+ * const result = await createApplication(database, { ownerAccountId: accountId, identifier: "shop" });
  */
 export function createApplication(
   database: Kysely<AccountDatabase>,
-  { ownerAccountId, key, now = Date.now() }: { ownerAccountId: string; key: string; now?: number },
+  { ownerAccountId, identifier, now = Date.now() }: { ownerAccountId: string; identifier: string; now?: number },
 ): Promise<ApplicationCreation> {
-  if (!isKey(key)) return Promise.resolve({ created: false, reason: "key-invalid" });
+  if (!isDefinedIdentifier(identifier))
+    return Promise.resolve({ created: false, reason: "defined-identifier-invalid" });
   return inTransaction(database, async (transaction): Promise<ApplicationCreation> => {
     const application = await transaction
       .insertInto("application")
-      .values({ key, owner_account_id: ownerAccountId, created_at: new Date(now) })
-      .onConflict((conflict) => conflict.column("key").doNothing())
+      .values({ identifier, owner_account_id: ownerAccountId, created_at: new Date(now) })
+      .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
       .returning("id")
       .executeTakeFirst();
-    if (!application) return { created: false, reason: "key-taken" };
+    if (!application) return { created: false, reason: "defined-identifier-taken" };
     const group = await transaction
       .insertInto("authorization_group")
-      .values({ application_id: application.id, key: "index" })
+      .values({ application_id: application.id, identifier: "index" })
       .returning("id")
       .executeTakeFirstOrThrow();
     await transaction
@@ -45,7 +47,7 @@ export function createApplication(
 }
 
 /**
- * The Applications an account owns, by key.
+ * The Applications an account owns, by identifier.
  *
  * @example
  * const applications = await listOwnedApplications(database, { accountId });
@@ -56,17 +58,17 @@ export async function listOwnedApplications(
 ): Promise<OwnedApplication[]> {
   const rows = await database
     .selectFrom("application")
-    .select(["id", "key", "created_at"])
+    .select(["id", "identifier", "created_at"])
     .where("owner_account_id", "=", accountId)
-    .orderBy("key")
+    .orderBy("identifier")
     .execute();
-  return rows.map(({ id, key, created_at }) => ({ id, key, createdAt: created_at }));
+  return rows.map(({ id, identifier, created_at }) => ({ id, identifier, createdAt: created_at }));
 }
 
 /**
  * Deletes an Application, only for its owner: first every stored object of its files (no object is ever left
  * behind), then the Avatars and files that point to them, then the Application, which takes its Actions,
- * Authorization Groups, Rules, Penalties, addresses, secret and Accesses with it.
+ * Authorization Groups, Rules, Punishments, addresses, secret and Accesses with it.
  *
  * @example
  * await deleteApplication(server, { actorAccountId: accountId, applicationId });
@@ -79,14 +81,15 @@ export async function deleteApplication(
   if (!application) return { deleted: false, reason: "owner" };
   const files = await server.database
     .selectFrom("file")
-    .select(["id", "area", "extension"])
+    .select(["id", "branch", "area", "thing", "extension"])
     .where("application_id", "=", application.id)
     .execute();
   for (const file of files)
     await server.fileStorage.remove(
       fileKey({
-        environment: server.application.environment,
+        branch: file.branch,
         area: file.area,
+        thing: file.thing,
         fileId: file.id,
         extension: file.extension,
       }),

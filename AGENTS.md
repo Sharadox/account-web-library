@@ -4,7 +4,7 @@ The guide for any agent (or person) working in this repository. It is vendor-neu
 
 ## What it is for
 
-Passwordless Accounts, Authentication and Authorization for web applications, in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications, Accesses, Applications with their Actions and Authorization Groups, Rules and Penalties, Sign In with an Application (OAuth 2.0 with PKCE), Avatars in S3, and the generic screens of every company's account site. The specification is the workspace plan `tool/plan/2026-12-06-systems-refactor.md` ("The account model", "Database rules", "Tables").
+Passwordless Accounts, Authentication and Authorization for web applications, in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications, Accesses, Applications with their Actions and Authorization Groups, Rules and Punishments, Sign In with an Application (OAuth 2.0 with PKCE), Avatars in S3, and the generic screens of every company's account site. The specification is the workspace plan `tool/plan/2026-12-06-systems-refactor.md` ("The account model", "Database rules", "Tables").
 
 ## Layout
 
@@ -49,8 +49,8 @@ Read the [workspace guide](https://github.com/Sharadox/sharadox-tool/blob/index/
 - 100% coverage (statements, branches, functions, lines) is enforced; Vitest uses `test()`, not `it()`.
 - Every export has JSDoc with an example, and is in the README and `llms.txt`; every version has its `CHANGELOG.md` entry.
 - Server functions take the `AccountServer` (or a Kysely database) and `now`, so tests control time; nothing reads the environment except `amazonS3FileStorageFromEnvironment` and `fileStorageEnvironment`.
-- Words follow the specification exactly, in Title Case (Access, Authorization Group, Penalty Review); every word shown is in `ACCOUNT_WORDS`, in English and European Portuguese.
-- Screens: data props are unawaited Promises read with `use()` inside their own `Suspense`, whose fallback is the same card disabled with value skeletons; server actions come as props answering `ScreenAnswer`; changes are optimistic with rollback and a notification (`useScreenAction`); keys are worded by the site's `KeyWords`. Tests render Suspense content inside `await act(async () => render(…))`.
+- Words follow the specification exactly, in Title Case (Access, Authorization Group, Punishment Review); every word shown is in `ACCOUNT_WORDS`, in English and European Portuguese.
+- Screens: data props are unawaited Promises read with `use()` inside their own `Suspense`, whose fallback is the same card disabled with value skeletons; server actions come as props answering `ScreenAnswer`; changes are optimistic with rollback and a notification (`useScreenAction`); keys are worded by the site's `IdentifierWords`. Tests render Suspense content inside `await act(async () => render(…))`.
 - Never reveal whether an account exists: unknown Identifiers take the same path as known ones (see the README's Authentication).
 - Component defaults sit in `:where()` so a passed `className` wins; never import global CSS.
 - Each `<feature>.development` push publishes a prerelease (`<version>-<feature>.<run>`, npm tag `<feature>`); sites see it on their own preview through `sharadox chain`. Releases happen only when the owner asks.

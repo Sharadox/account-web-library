@@ -12,9 +12,9 @@ const ana = {
   identifier: "ana",
   avatarUrl: null,
   authorizationGroups: [
-    { applicationKey: "shop", groupKey: "index" },
-    { applicationKey: "shop", groupKey: "staff" },
-    { applicationKey: "blog", groupKey: "editor" },
+    { applicationIdentifier: "shop", groupIdentifier: "index" },
+    { applicationIdentifier: "shop", groupIdentifier: "staff" },
+    { applicationIdentifier: "blog", groupIdentifier: "editor" },
   ],
 };
 const bea = { accountId: "b", name: "Bea", identifier: "bea", avatarUrl: "/avatar/b.svg" };

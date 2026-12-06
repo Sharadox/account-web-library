@@ -17,7 +17,7 @@ test("every phrase is in both languages, never empty", () => {
 test("explains refusals, waits and anything unknown", () => {
   expect(explainRefusal({ reason: "identifier-taken" }, "en")).toBe("That identifier is taken. Try another.");
   expect(explainRefusal({ reason: "banned" }, "en")).toBe(
-    "While your Account is under a Ban, you can only see the Ban, ask for a Penalty Review, delete the Account, sign out or add another Account.",
+    "While your Account is under a Ban, you can only see the Ban, ask for a Punishment Review, delete the Account, sign out or add another Account.",
   );
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 30 }, "en")).toBe("Too many tries. Wait 1 minute.");
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 150 }, "pt")).toBe(
@@ -29,7 +29,7 @@ test("explains refusals, waits and anything unknown", () => {
 
 test("every Action of the account system has its words", async () => {
   const { ACCOUNT_ACTIONS } = await import("@sharadox/account-web-library/account-application");
-  for (const { key } of ACCOUNT_ACTIONS) expect(ACCOUNT_WORDS.action).toHaveProperty([key]);
+  for (const { identifier } of ACCOUNT_ACTIONS) expect(ACCOUNT_WORDS.action).toHaveProperty([identifier]);
 });
 
 test("the specification's words, exactly, in Title Case", () => {
@@ -47,9 +47,9 @@ test("the specification's words, exactly, in Title Case", () => {
       words.authenticationMethod,
       words.authenticatorApplication,
       words.required,
-      words.penalty,
+      words.punishment,
       words.ban,
-      words.penaltyReview,
+      words.punishmentReview,
       words.communication,
       words.notification,
       words.avatar,
@@ -67,9 +67,9 @@ test("the specification's words, exactly, in Title Case", () => {
     "Authentication Method",
     "Authenticator Application",
     "Required",
-    "Penalty",
+    "Punishment",
     "Ban",
-    "Penalty Review",
+    "Punishment Review",
     "Communication",
     "Notification",
     "Avatar",
@@ -79,8 +79,10 @@ test("the specification's words, exactly, in Title Case", () => {
   expect(ACCOUNT_WORDS.menu.signOutAll.pt).toBe("Terminar Sessão em Todas as Contas");
 });
 
-test("explains the refusals of Applications, Rules and Penalty Reviews", () => {
-  expect(explainRefusal({ reason: "key-taken" }, "en")).toBe("That key is taken. Try another.");
+test("explains the refusals of Applications, Rules and Punishment Reviews", () => {
+  expect(explainRefusal({ reason: "defined-identifier-taken" }, "en")).toBe(
+    "That identifier is taken (capitals don't count). Try another.",
+  );
   expect(explainRefusal({ reason: "owner" }, "pt")).toBe("Só o dono da Aplicação pode fazer isso.");
   expect(explainRefusal({ reason: "incomplete" }, "en")).toBe("Prove every Authentication Method first.");
 });

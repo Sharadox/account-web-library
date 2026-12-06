@@ -21,7 +21,7 @@ beforeEach(async () => {
   const { database } = context.server;
   owner = (await createTestAccount(database, "owner")).accountId;
   ana = (await createTestAccount(database, "ana")).accountId;
-  const created = await createApplication(database, { ownerAccountId: owner, key: "shop" });
+  const created = await createApplication(database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   applicationId = created.applicationId;
   await addApplicationAddress(database, { actorAccountId: owner, applicationId, address: RETURN });
@@ -31,7 +31,7 @@ afterEach(() => context.close());
 const issue = (overrides: Partial<Parameters<typeof issueAuthorizationCode>[1]> = {}) =>
   issueAuthorizationCode(context.server.database, {
     accountId: ana,
-    applicationKey: "shop",
+    applicationIdentifier: "shop",
     returnAddress: RETURN,
     codeChallenge: codeChallenge(VERIFIER),
     codeChallengeMethod: "S256",
@@ -40,7 +40,7 @@ const issue = (overrides: Partial<Parameters<typeof issueAuthorizationCode>[1]> 
   });
 const exchange = (code: string, overrides: Partial<Parameters<typeof exchangeAuthorizationCode>[1]> = {}) =>
   exchangeAuthorizationCode(context.server, {
-    applicationKey: "shop",
+    applicationIdentifier: "shop",
     code,
     codeVerifier: VERIFIER,
     clientAddress: "203.0.113.7",
@@ -53,19 +53,25 @@ test("a code for a registered return address, exchanged once with its PKCE verif
   if (!issued.issued) throw new Error(issued.reason);
   expect(issued.expiresAt).toEqual(new Date(60_000));
   expect(await listAccountAuthorizationGroups(context.server.database, { accountId: ana, includeIndex: true })).toEqual(
-    [{ applicationKey: "shop", groupKey: "index" }],
+    [{ applicationIdentifier: "shop", groupIdentifier: "index" }],
   );
   expect((await issue()).issued).toBe(true);
   const exchanged = await exchange(issued.code);
   if (!exchanged.exchanged) throw new Error(exchanged.reason);
-  expect(exchanged.expiresAt).toEqual(new Date(1_000 + 90 * 86_400_000));
-  const access = await readAccess(context.server.database, { token: exchanged.token, now: 2_000 });
-  expect(access).toMatchObject({ id: exchanged.accessId, accountId: ana, applicationId });
+  const access = await readAccess(context.server.database, {
+    applicationIdentifier: "shop",
+    token: exchanged.token,
+    now: 2_000,
+  });
+  expect(access).toMatchObject({ id: exchanged.accessId, accountId: ana, applicationId, expiresAt: null });
+  expect(
+    await readAccess(context.server.database, { applicationIdentifier: "example", token: exchanged.token }),
+  ).toBeUndefined();
   expect(await exchange(issued.code)).toEqual({ exchanged: false, reason: "code" });
 });
 
 test("refuses unknown applications, unregistered addresses and challenges that aren't S256", async () => {
-  expect(await issue({ applicationKey: "none" })).toEqual({ issued: false, reason: "application" });
+  expect(await issue({ applicationIdentifier: "none" })).toEqual({ issued: false, reason: "application" });
   expect(await issue({ returnAddress: "https://shop.example.com/other" })).toEqual({
     issued: false,
     reason: "address",
@@ -82,7 +88,10 @@ test("a code is refused once expired, with a wrong verifier (and then spent), or
   if (!wrong.issued) throw new Error(wrong.reason);
   expect(await exchange(wrong.code, { codeVerifier: "x".repeat(43) })).toEqual({ exchanged: false, reason: "code" });
   expect(await exchange(wrong.code)).toEqual({ exchanged: false, reason: "code" });
-  expect(await exchange("anything", { applicationKey: "none" })).toEqual({ exchanged: false, reason: "application" });
+  expect(await exchange("anything", { applicationIdentifier: "none" })).toEqual({
+    exchanged: false,
+    reason: "application",
+  });
 });
 
 test("an application with a secret must give it", async () => {

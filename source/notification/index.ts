@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { isCommunicationEnabled } from "@sharadox/account-web-library/communication-disabled";
-import { isKey } from "@sharadox/account-web-library/key-check";
+import { isSystemIdentifier } from "@sharadox/account-web-library/system-identifier-check";
 import type {
   AccountNotification,
   NotificationCreation,
@@ -11,20 +11,21 @@ import type {
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
 /**
- * Gives an account a Notification (a key and when), unless it turned that Communication off.
+ * Gives an account a Notification (a identifier and when), unless it turned that Communication off.
  *
  * @example
- * await createNotification(database, { accountId, key: "penalty-issued" });
+ * await createNotification(database, { accountId, identifier: "punishment-issued" });
  */
 export async function createNotification(
   database: Kysely<AccountDatabase>,
-  { accountId, key, now = Date.now() }: { accountId: string; key: string; now?: number },
+  { accountId, identifier, now = Date.now() }: { accountId: string; identifier: string; now?: number },
 ): Promise<NotificationCreation> {
-  if (!isKey(key)) return { created: false, reason: "key-invalid" };
-  if (!(await isCommunicationEnabled(database, { accountId, key }))) return { created: false, reason: "disabled" };
+  if (!isSystemIdentifier(identifier)) return { created: false, reason: "system-identifier-invalid" };
+  if (!(await isCommunicationEnabled(database, { accountId, identifier })))
+    return { created: false, reason: "disabled" };
   const notification = await database
     .insertInto("notification")
-    .values({ account_id: accountId, key, created_at: new Date(now) })
+    .values({ account_id: accountId, identifier, created_at: new Date(now) })
     .returning("id")
     .executeTakeFirstOrThrow();
   return { created: true, notificationId: notification.id };
@@ -43,12 +44,17 @@ export async function listNotifications(
   const rows = await database
     .selectFrom("notification")
     .leftJoin("notification_read", "notification_read.notification_id", "notification.id")
-    .select(["notification.id", "notification.key", "notification.created_at", "notification_read.read_at"])
+    .select(["notification.id", "notification.identifier", "notification.created_at", "notification_read.read_at"])
     .where("notification.account_id", "=", accountId)
     .orderBy("notification.created_at", "desc")
     .orderBy("notification.id", "desc")
     .execute();
-  return rows.map(({ id, key, created_at, read_at }) => ({ id, key, createdAt: created_at, readAt: read_at }));
+  return rows.map(({ id, identifier, created_at, read_at }) => ({
+    id,
+    identifier,
+    createdAt: created_at,
+    readAt: read_at,
+  }));
 }
 
 const owned = async (database: Kysely<AccountDatabase>, accountId: string, notificationId: string) =>

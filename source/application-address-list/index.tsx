@@ -1,6 +1,6 @@
 "use client";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
-import { KeyList } from "@sharadox/account-web-library/key-list";
+import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { isReturnAddress } from "@sharadox/account-web-library/return-address-check";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -26,7 +26,7 @@ export function ApplicationAddressList({
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
   return (
-    <KeyList
+    <IdentifierList
       locale={locale}
       title={say(text.returnAddresses, locale)}
       addLabel={say(text.addReturnAddress, locale)}

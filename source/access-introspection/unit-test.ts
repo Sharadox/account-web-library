@@ -5,6 +5,7 @@ import { defineAction } from "@sharadox/account-web-library/action";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { createApplicationSecret } from "@sharadox/account-web-library/application-secret";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -16,7 +17,7 @@ beforeEach(async () => {
   context = await createTestServer();
   const { database } = context.server;
   owner = (await createTestAccount(database, "owner")).accountId;
-  const created = await createApplication(database, { ownerAccountId: owner, key: "shop" });
+  const created = await createApplication(database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   applicationId = created.applicationId;
   const made = await createApplicationSecret(database, { actorAccountId: owner, applicationId });
@@ -41,7 +42,7 @@ const introspect = (
 
 test("an Access given to the Application is active, with its account, times and Actions", async () => {
   const { database } = context.server;
-  const order = await defineAction(database, { actorAccountId: owner, applicationId, key: "order" });
+  const order = await defineAction(database, { actorAccountId: owner, applicationId, identifier: "order" });
   if (!order.defined) throw new Error(order.reason);
   const limited = await createAccess(database, {
     accountId: owner,
@@ -72,7 +73,10 @@ test("an Access given to the Application is active, with its account, times and 
 });
 
 test("any other token is inactive: unknown, expired, or not given to this Application", async () => {
-  const own = await createAccess(context.server.database, { accountId: owner });
+  const own = await createAccess(context.server.database, {
+    accountId: owner,
+    applicationId: await createTestApplication(context.server.database, owner),
+  });
   expect(await (await introspect(own.token)).json()).toEqual({ active: false });
   expect(await (await introspect("unknown")).json()).toEqual({ active: false });
 });

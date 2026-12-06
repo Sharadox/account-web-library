@@ -3,38 +3,39 @@ import type { MemoryDatabase } from "@sharadox/database-web-library/memory-datab
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { banState } from "@sharadox/account-web-library/ban-state";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
 beforeEach(async () => (memory = await createTestAccountDatabase()));
 afterEach(() => memory.close());
 
-const banned = async (ownerId: string, contactId: string, key: string, endsAt: Date | null, ban: boolean) => {
+const banned = async (ownerId: string, contactId: string, identifier: string, endsAt: Date | null, ban: boolean) => {
   let application = await memory.database.selectFrom("application").select("id").executeTakeFirst();
   application ??= await memory.database
     .insertInto("application")
-    .values({ key: "shop", owner_account_id: ownerId })
+    .values({ identifier: "shop", owner_account_id: ownerId })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const rule = await memory.database
-    .insertInto("rule")
-    .values({ application_id: application.id, key })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  if (ban) await memory.database.insertInto("rule_ban").values({ rule_id: rule.id, duration_seconds: 60 }).execute();
-  const penalty = await memory.database
-    .insertInto("penalty")
-    .values({ rule_id: rule.id, created_at: new Date(0), ends_at: endsAt })
+  const rule = await createTestRule(memory.database, {
+    applicationId: application.id,
+    identifier,
+    type: ban ? "ban" : "warning",
+    seconds: 60,
+  });
+  const punishment = await memory.database
+    .insertInto("punishment")
+    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, created_at: new Date(0), ends_at: endsAt })
     .returning("id")
     .executeTakeFirstOrThrow();
   await memory.database
-    .insertInto("penalty_contact")
-    .values({ penalty_id: penalty.id, contact_id: contactId })
+    .insertInto("punishment_contact")
+    .values({ punishment_id: punishment.id, contact_id: contactId })
     .execute();
-  return penalty.id;
+  return punishment.id;
 };
 
-test("not banned without an active Ban; a non-ban Penalty doesn't ban", async () => {
+test("not banned without an active Ban; a non-ban Punishment doesn't ban", async () => {
   const owner = await createTestAccount(memory.database, "owner");
   const ana = await createTestAccount(memory.database, "ana");
   expect(await banState(memory.database, { accountId: ana.accountId })).toEqual({ banned: false });
@@ -50,12 +51,12 @@ test("banned until the latest end; a permanent Ban wins", async () => {
   expect(await banState(memory.database, { accountId: ana.accountId, now: 5_000 })).toEqual({
     banned: true,
     endsAt: new Date(20_000),
-    penaltyIds: [long, short],
+    punishmentIds: [long, short],
   });
   const forever = await banned(owner.accountId, ana.contactId, "c", null, true);
   expect(await banState(memory.database, { accountId: ana.accountId, now: 15_000 })).toEqual({
     banned: true,
     endsAt: null,
-    penaltyIds: [forever, long],
+    punishmentIds: [forever, long],
   });
 });

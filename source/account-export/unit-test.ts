@@ -3,6 +3,8 @@ import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
 import { setAvatar } from "@sharadox/account-web-library/avatar-change";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -28,7 +30,7 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
     notifications: [],
     disabledCommunications: [],
     avatar: null,
-    penalties: [],
+    punishments: [],
   });
   expect(JSON.parse(JSON.stringify(exported))).toEqual(exported);
   expect(
@@ -41,24 +43,28 @@ test("everything the model keeps about the account, never a secret or a token", 
   const database = test_.server.database;
   const application = await database
     .insertInto("application")
-    .values({ key: "example", owner_account_id: ana.accountId, created_at: new Date(3_000) })
+    .values({ identifier: "example", owner_account_id: ana.accountId, created_at: new Date(3_000) })
     .returning("id")
     .executeTakeFirstOrThrow();
   const action = await database
     .insertInto("action")
-    .values({ application_id: application.id, key: "order" })
+    .values({ application_id: application.id, identifier: "order" })
     .returning("id")
     .executeTakeFirstOrThrow();
   const group = await database
     .insertInto("authorization_group")
-    .values({ application_id: application.id, key: "index" })
+    .values({ application_id: application.id, identifier: "index" })
     .returning("id")
     .executeTakeFirstOrThrow();
   await database
     .insertInto("account_authorization_group")
     .values({ account_id: ana.accountId, authorization_group_id: group.id })
     .execute();
-  await createAccess(database, { accountId: ana.accountId, now: 4_000 });
+  await createAccess(database, {
+    accountId: ana.accountId,
+    applicationId: await createTestApplication(database, ana.accountId),
+    now: 4_000,
+  });
   await createAccess(database, {
     accountId: ana.accountId,
     now: 5_000,
@@ -88,8 +94,8 @@ test("everything the model keeps about the account, never a secret or a token", 
   const [unread, read] = await database
     .insertInto("notification")
     .values([
-      { account_id: ana.accountId, key: "welcome", created_at: new Date(7_000) },
-      { account_id: ana.accountId, key: "contact-added", created_at: new Date(8_000) },
+      { account_id: ana.accountId, identifier: "welcome", created_at: new Date(7_000) },
+      { account_id: ana.accountId, identifier: "contact-added", created_at: new Date(8_000) },
     ])
     .returning("id")
     .execute();
@@ -100,32 +106,40 @@ test("everything the model keeps about the account, never a secret or a token", 
     .execute();
   await database
     .insertInto("communication_disabled")
-    .values({ account_id: ana.accountId, key: "contact-added" })
+    .values({ account_id: ana.accountId, identifier: "contact-added" })
     .execute();
   await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png", now: 9_000 });
-  const rule = await database
-    .insertInto("rule")
-    .values({ application_id: application.id, key: "spam" })
+  const rule = await createTestRule(database, {
+    applicationId: application.id,
+    identifier: "spam",
+    type: "ban",
+    seconds: null,
+  });
+  const punishment = await database
+    .insertInto("punishment")
+    .values({
+      rule_id: rule.id,
+      punishment_type_id: rule.punishment_type_id,
+      created_at: new Date(10_000),
+      ends_at: null,
+    })
     .returning("id")
     .executeTakeFirstOrThrow();
-  await database.insertInto("rule_ban").values({ rule_id: rule.id, duration_seconds: null }).execute();
-  const penalty = await database
-    .insertInto("penalty")
-    .values({ rule_id: rule.id, created_at: new Date(10_000), ends_at: null })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await database.insertInto("penalty_contact").values({ penalty_id: penalty.id, contact_id: ana.contactId }).execute();
+  await database
+    .insertInto("punishment_contact")
+    .values({ punishment_id: punishment.id, contact_id: ana.contactId })
+    .execute();
   const [first] = await database
-    .insertInto("penalty_review")
+    .insertInto("punishment_review")
     .values([
-      { penalty_id: penalty.id, statement: "It wasn't me.", created_at: new Date(11_000) },
-      { penalty_id: penalty.id, statement: "Really.", created_at: new Date(12_000) },
+      { punishment_id: punishment.id, statement: "It wasn't me.", created_at: new Date(11_000) },
+      { punishment_id: punishment.id, statement: "Really.", created_at: new Date(12_000) },
     ])
     .returning("id")
     .execute();
   await database
-    .insertInto("penalty_review_decision")
-    .values({ penalty_review_id: first!.id, outcome: "upheld", decided_at: new Date(11_500) })
+    .insertInto("punishment_review_decision")
+    .values({ punishment_review_id: first!.id, outcome: "upheld", decided_at: new Date(11_500) })
     .execute();
 
   const exported = await exportAccount(database, { accountId: ana.accountId, now: 20_000 });
@@ -135,28 +149,28 @@ test("everything the model keeps about the account, never a secret or a token", 
       { kind: "authenticator-application", required: true, createdAt: expect.any(String) },
     ],
     accesses: [
-      { createdAt: at(4_000), expiresAt: null, authenticatedAt: null, applicationKey: null, actions: [] },
+      { createdAt: at(4_000), expiresAt: null, authenticatedAt: null, applicationIdentifier: "example", actions: [] },
       {
         createdAt: at(5_000),
         expiresAt: at(9_000_000_000_000),
         authenticatedAt: at(5_000),
-        applicationKey: "example",
-        actions: [{ applicationKey: "example", actionKey: "order" }],
+        applicationIdentifier: "example",
+        actions: [{ applicationIdentifier: "example", actionIdentifier: "order" }],
       },
     ],
-    authorizationGroups: [{ applicationKey: "example", groupKey: "index" }],
-    applications: [{ key: "example", createdAt: at(3_000) }],
+    authorizationGroups: [{ applicationIdentifier: "example", groupIdentifier: "index" }],
+    applications: [{ identifier: "example", createdAt: at(3_000) }],
     notifications: [
-      { key: "welcome", createdAt: at(7_000), readAt: null },
-      { key: "contact-added", createdAt: at(8_000), readAt: at(8_500) },
+      { identifier: "welcome", createdAt: at(7_000), readAt: null },
+      { identifier: "contact-added", createdAt: at(8_000), readAt: at(8_500) },
     ],
     disabledCommunications: ["contact-added"],
     avatar: { contentType: "image/png", byteSize: png.length, createdAt: at(9_000) },
-    penalties: [
+    punishments: [
       {
-        applicationKey: "example",
-        ruleKey: "spam",
-        ban: true,
+        applicationIdentifier: "example",
+        ruleIdentifier: "spam",
+        type: "ban",
         createdAt: at(10_000),
         endsAt: null,
         reviews: [

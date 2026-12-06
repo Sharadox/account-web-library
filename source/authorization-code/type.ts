@@ -1,7 +1,7 @@
 /** What asking for an authorization code takes (the account is signed in and chose to sign in with the Application). */
 export interface AuthorizationCodeRequest {
   accountId: string;
-  applicationKey: string;
+  applicationIdentifier: string;
   /** One of the Application's registered return addresses, exactly. */
   returnAddress: string;
   /** The PKCE challenge (RFC 7636). */
@@ -17,7 +17,7 @@ export type AuthorizationCodeIssue =
 
 /** What exchanging an authorization code takes. */
 export interface AuthorizationCodeExchange {
-  applicationKey: string;
+  applicationIdentifier: string;
   code: string;
   /** The PKCE verifier behind the challenge. */
   codeVerifier: string;
@@ -30,6 +30,6 @@ export interface AuthorizationCodeExchange {
 
 /** What exchanging an authorization code came to: an Access for the Application. */
 export type AuthorizationCodeExchangeResult =
-  | { exchanged: true; token: string; accessId: string; expiresAt: Date }
+  | { exchanged: true; token: string; accessId: string }
   | { exchanged: false; reason: "application" | "secret" | "code" }
   | { exchanged: false; reason: "rate-limit"; retryAfterSeconds: number };

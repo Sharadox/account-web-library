@@ -2,21 +2,21 @@
 import { Suspense, use } from "react";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
-import { describePenalty } from "@sharadox/account-web-library/penalty-description";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
+import { describePunishments } from "@sharadox/account-web-library/punishment-description";
 import styles from "./index.module.scss";
 import type { RuleListProperties } from "@sharadox/account-web-library/rule-list/type";
 
 /** The Rules once they are there. */
-function LoadedRules({ locale, applicationKey, rules, words }: RuleListProperties) {
+function LoadedRules({ locale, applicationIdentifier, rules, words }: RuleListProperties) {
   const list = use(rules);
   if (list.length === 0) return <p className={styles.empty}>{say(ACCOUNT_WORDS.rules.empty, locale)}</p>;
   return (
     <ul className={styles.list}>
       {list.map((rule) => (
         <li key={rule.id} className={styles.rule}>
-          <span className={styles.name}>{keyWord(words, rule.key, applicationKey)}</span>
-          <span className={styles.penalty}>{describePenalty(rule.ban, locale)}</span>
+          <span className={styles.name}>{identifierWord(words, rule.identifier, applicationIdentifier)}</span>
+          <span className={styles.punishment}>{describePunishments(rule.punishments, locale)}</span>
         </li>
       ))}
     </ul>
@@ -24,12 +24,12 @@ function LoadedRules({ locale, applicationKey, rules, words }: RuleListPropertie
 }
 
 /**
- * An Application's public Rules page: each Rule in the Application's own words, with its Penalty (no Ban, a Ban of
+ * An Application's public Rules page: each Rule in the Application's own words, with its Punishment (no Ban, a Ban of
  * days or hours, or a permanent Ban). The heading shows at once; while the Rules are on their way, each row's values
  * show as skeletons.
  *
  * @example
- * <RuleList locale="en" applicationKey="luis-pires-decor" rules={listRules(…)} words={ruleWords} />
+ * <RuleList locale="en" applicationIdentifier="luis-pires-decor" rules={listRules(…)} words={ruleWords} />
  */
 export function RuleList(properties: RuleListProperties) {
   const { locale } = properties;

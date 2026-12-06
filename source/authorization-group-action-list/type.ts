@@ -6,10 +6,10 @@ import type {
 
 export interface AuthorizationGroupActionListProperties
   extends ApplicationPartProperties, Pick<ApplicationActions, "grantAction" | "revokeAction"> {
-  /** The Authorization Group's key. */
-  groupKey: string;
+  /** The Authorization Group's identifier. */
+  groupIdentifier: string;
   /** Every Action of the Application. */
   actions: ApplicationActionView[];
-  /** The keys of the Actions the group grants now. */
+  /** The identifiers of the Actions the group grants now. */
   grantedActionKeys: string[];
 }

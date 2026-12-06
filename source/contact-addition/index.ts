@@ -1,4 +1,5 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
+import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { verifyAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-sending";
 import type {
@@ -87,7 +88,7 @@ export async function confirmContactAddition(
     .selectFrom("communication_disabled")
     .select("id")
     .where("account_id", "=", accountId)
-    .where("key", "=", "contact-added")
+    .where(identifierIs("identifier", "contact-added"))
     .executeTakeFirst();
   return {
     added: true,

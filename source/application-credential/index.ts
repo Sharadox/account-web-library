@@ -5,7 +5,7 @@ const decode = (part: string) => decodeURIComponent(part.replace(/\+/g, " "));
 
 /**
  * Who an OAuth request comes from: HTTP Basic (`Authorization: Basic base64(key:secret)`, each part form-encoded) or
- * the form's `client_id` and `client_secret`; undefined without a key or with a malformed header.
+ * the form's `client_id` and `client_secret`; undefined without an identifier or with a malformed header.
  *
  * @example
  * const credential = readApplicationCredential(request.headers, form);
@@ -17,13 +17,13 @@ export function readApplicationCredential(headers: Headers, form: URLSearchParam
     const colon = text.indexOf(":");
     if (colon < 0) return undefined;
     try {
-      return { applicationKey: decode(text.slice(0, colon)), applicationSecret: decode(text.slice(colon + 1)) };
+      return { applicationIdentifier: decode(text.slice(0, colon)), applicationSecret: decode(text.slice(colon + 1)) };
     } catch {
       return undefined;
     }
   }
-  const applicationKey = form.get("client_id");
-  if (!applicationKey) return undefined;
+  const applicationIdentifier = form.get("client_id");
+  if (!applicationIdentifier) return undefined;
   const applicationSecret = form.get("client_secret");
-  return applicationSecret === null ? { applicationKey } : { applicationKey, applicationSecret };
+  return applicationSecret === null ? { applicationIdentifier } : { applicationIdentifier, applicationSecret };
 }

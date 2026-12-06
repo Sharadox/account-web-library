@@ -56,7 +56,7 @@ export const ACCOUNT_AREAS: readonly {
     path: "applications",
     sections: [
       ["applications", S.applications],
-      ["penalty-reviews", S.penaltyReviews],
+      ["punishment-reviews", S.punishmentReviews],
     ],
   },
   {

@@ -26,7 +26,7 @@ export async function createTestServer(): Promise<TestServer> {
       },
       fileStorage: createMemoryFileStorage(),
       secret: TEST_SECRET,
-      application: { key: "example", environment: "development" },
+      application: { identifier: "example", branch: "development" },
       limits: { difficulty: 1 },
     },
     codes,

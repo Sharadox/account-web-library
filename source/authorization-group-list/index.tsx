@@ -4,13 +4,13 @@ import { Card } from "@sharadox/interface-web-library/card";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { INDEX_AUTHORIZATION_GROUP } from "@sharadox/account-web-library/authorization-group";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type { AuthorizationGroupListProperties } from "@sharadox/account-web-library/authorization-group-list/type";
 
 /** The list once the groups are there: one card each (never the Index one), or a line saying there are none. */
 function LoadedGroups({ locale, groups, words }: AuthorizationGroupListProperties) {
-  const shown = use(groups).filter(({ groupKey }) => groupKey !== INDEX_AUTHORIZATION_GROUP);
+  const shown = use(groups).filter(({ groupIdentifier }) => groupIdentifier !== INDEX_AUTHORIZATION_GROUP);
   if (shown.length === 0)
     return (
       <Card>
@@ -19,12 +19,12 @@ function LoadedGroups({ locale, groups, words }: AuthorizationGroupListPropertie
     );
   return (
     <ul className={styles.list}>
-      {shown.map(({ applicationKey, groupKey }) => (
-        <li key={`${applicationKey}.${groupKey}`}>
+      {shown.map(({ applicationIdentifier, groupIdentifier }) => (
+        <li key={`${applicationIdentifier}.${groupIdentifier}`}>
           <Card>
             <div className={styles.group}>
-              <strong>{keyWord(words, groupKey, applicationKey)}</strong>
-              <span>{keyWord(words, applicationKey)}</span>
+              <strong>{identifierWord(words, groupIdentifier, applicationIdentifier)}</strong>
+              <span>{identifierWord(words, applicationIdentifier)}</span>
             </div>
           </Card>
         </li>

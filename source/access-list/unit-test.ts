@@ -4,6 +4,7 @@ import type { AccountServerDatabase } from "@sharadox/account-web-library/accoun
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { listAccesses } from "@sharadox/account-web-library/access-list";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -15,16 +16,17 @@ test("an account's Accesses in force, newest first, with which is current, their
   const bea = await createTestAccount(memory.database, "bea");
   const application = await memory.database
     .insertInto("application")
-    .values({ key: "shop", owner_account_id: ana.accountId })
+    .values({ identifier: "shop", owner_account_id: ana.accountId })
     .returning("id")
     .executeTakeFirstOrThrow();
   const action = await memory.database
     .insertInto("action")
-    .values({ application_id: application.id, key: "order" })
+    .values({ application_id: application.id, identifier: "order" })
     .returning("id")
     .executeTakeFirstOrThrow();
   const current = await createAccess(memory.database, {
     accountId: ana.accountId,
+    applicationId: application.id,
     now: 1_000,
     expiresAt: new Date(100_000),
   });
@@ -34,8 +36,17 @@ test("an account's Accesses in force, newest first, with which is current, their
     actionIds: [action.id],
     applicationId: application.id,
   });
-  await createAccess(memory.database, { accountId: ana.accountId, now: 500, expiresAt: new Date(3_000) });
-  await createAccess(memory.database, { accountId: bea.accountId, now: 2_000 });
+  await createAccess(memory.database, {
+    accountId: ana.accountId,
+    applicationId: await createTestApplication(memory.database, ana.accountId),
+    now: 500,
+    expiresAt: new Date(3_000),
+  });
+  await createAccess(memory.database, {
+    accountId: bea.accountId,
+    applicationId: await createTestApplication(memory.database, bea.accountId),
+    now: 2_000,
+  });
   expect(
     await listAccesses(memory.database, { accountId: ana.accountId, currentAccessId: current.accessId, now: 5_000 }),
   ).toEqual([
@@ -44,15 +55,15 @@ test("an account's Accesses in force, newest first, with which is current, their
       createdAt: new Date(2_000),
       expiresAt: null,
       current: false,
-      applicationKey: "shop",
-      actions: [{ applicationKey: "shop", actionKey: "order" }],
+      applicationIdentifier: "shop",
+      actions: [{ applicationIdentifier: "shop", actionIdentifier: "order" }],
     },
     {
       id: current.accessId,
       createdAt: new Date(1_000),
       expiresAt: new Date(100_000),
       current: true,
-      applicationKey: null,
+      applicationIdentifier: "shop",
       actions: [],
     },
   ]);

@@ -32,7 +32,7 @@ test("Account Settings: six areas under /<locale>/account, each one page with it
   expect(areas[1]!.sections.map(({ key }) => key)).toEqual(["emails", "authenticator-applications"]);
   expect(areas[2]!.sections.map(({ key }) => key)).toEqual(["accesses", "create-access"]);
   expect(areas[3]!.sections.map(({ key }) => key)).toEqual(["inbox", "communications"]);
-  expect(areas[4]!.sections.map(({ key }) => key)).toEqual(["applications", "penalty-reviews"]);
+  expect(areas[4]!.sections.map(({ key }) => key)).toEqual(["applications", "punishment-reviews"]);
   expect(areas[5]!.sections.map(({ key }) => key)).toEqual(["download", "deletion"]);
   expect(accountAreas({ locale: "pt" })[0]!.label).toBe("Perfil");
 });

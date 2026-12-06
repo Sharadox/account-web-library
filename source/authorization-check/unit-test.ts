@@ -8,6 +8,7 @@ import { AUTHENTICATION_FRESHNESS_SECONDS } from "@sharadox/account-web-library/
 import { may } from "@sharadox/account-web-library/authorization-check";
 import { grantAuthorizationGroupAction } from "@sharadox/account-web-library/authorization-group";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -20,72 +21,92 @@ beforeEach(async () => {
   const { database } = context.server;
   owner = (await createTestAccount(database, "owner")).accountId;
   await setUpAccountApplication(context.server, { ownerAccountId: owner });
-  const shop = await createApplication(database, { ownerAccountId: owner, key: "shop" });
+  const shop = await createApplication(database, { ownerAccountId: owner, identifier: "shop" });
   if (!shop.created) throw new Error(shop.reason);
   shopId = shop.applicationId;
   const order = await defineAction(database, {
     actorAccountId: owner,
     applicationId: shopId,
-    key: "order",
+    identifier: "order",
     requiresAuthentication: true,
   });
   if (!order.defined) throw new Error(order.reason);
   orderId = order.actionId;
-  await defineAction(database, { actorAccountId: owner, applicationId: shopId, key: "browse" });
+  await defineAction(database, { actorAccountId: owner, applicationId: shopId, identifier: "browse" });
   await grantAuthorizationGroupAction(database, {
     actorAccountId: owner,
     applicationId: shopId,
-    groupKey: "index",
-    actionKey: "order",
+    groupIdentifier: "index",
+    actionIdentifier: "order",
   });
   await grantAuthorizationGroupAction(database, {
     actorAccountId: owner,
     applicationId: shopId,
-    groupKey: "index",
-    actionKey: "browse",
+    groupIdentifier: "index",
+    actionIdentifier: "browse",
   });
 });
 afterEach(() => context.close());
 
+/** An Access of an account in an Application (`shop` unless said), as `readAccess` gives it there. */
 const accessOf = async (
   accountId: string,
-  options: Parameters<typeof createAccess>[1] extends infer O ? Partial<O> : never = {},
+  { application = "shop", ...options }: { application?: string; actionIds?: string[]; authenticatedAt?: Date } = {},
 ) => {
-  const { token } = await createAccess(context.server.database, { accountId, ...options });
-  return (await readAccess(context.server.database, { token }))!;
+  const applicationId = (
+    await context.server.database
+      .selectFrom("application")
+      .select("id")
+      .where("identifier", "=", application)
+      .executeTakeFirstOrThrow()
+  ).id;
+  const { token } = await createAccess(context.server.database, { accountId, applicationId, ...options });
+  return (await readAccess(context.server.database, { applicationIdentifier: application, token }))!;
 };
 
 test("allowed what the account's groups grant; a fresh Authentication for Actions that require it", async () => {
   const { database } = context.server;
   expect(AUTHENTICATION_FRESHNESS_SECONDS).toBe(600);
   const access = await accessOf(owner, { authenticatedAt: new Date(0) });
-  expect(await may(database, { access, applicationKey: "shop", actionKey: "browse" })).toEqual({ allowed: true });
-  expect(await may(database, { access, applicationKey: "shop", actionKey: "order", now: 600_000 })).toEqual({
+  expect(await may(database, { access, applicationIdentifier: "shop", actionIdentifier: "browse" })).toEqual({
     allowed: true,
   });
-  expect(await may(database, { access, applicationKey: "shop", actionKey: "order", now: 600_001 })).toEqual({
+  expect(
+    await may(database, { access, applicationIdentifier: "shop", actionIdentifier: "order", now: 600_000 }),
+  ).toEqual({
+    allowed: true,
+  });
+  expect(
+    await may(database, { access, applicationIdentifier: "shop", actionIdentifier: "order", now: 600_001 }),
+  ).toEqual({
     allowed: false,
     reason: "authentication",
   });
   const never = await accessOf(owner);
-  expect(await may(database, { access: never, applicationKey: "shop", actionKey: "order" })).toEqual({
+  expect(await may(database, { access: never, applicationIdentifier: "shop", actionIdentifier: "order" })).toEqual({
     allowed: false,
     reason: "authentication",
   });
-  expect(await may(database, { access, applicationKey: "shop", actionKey: "unknown" })).toEqual({
+  expect(await may(database, { access, applicationIdentifier: "shop", actionIdentifier: "unknown" })).toEqual({
     allowed: false,
     reason: "action",
   });
-  expect(await may(database, { access, applicationKey: "example", actionKey: "account-read" })).toEqual({
-    allowed: true,
+  // An Access works only in its own Application.
+  expect(await may(database, { access, applicationIdentifier: "example", actionIdentifier: "account-read" })).toEqual({
+    allowed: false,
+    reason: "authorization",
   });
+  const home = await accessOf(owner, { application: "example" });
+  expect(
+    await may(database, { access: home, applicationIdentifier: "example", actionIdentifier: "account-read" }),
+  ).toEqual({ allowed: true });
 });
 
 test("an account not in a group granting the Action is refused", async () => {
   const { database } = context.server;
   const outsider = await createTestAccount(database, "outsider");
   const access = await accessOf(outsider.accountId);
-  expect(await may(database, { access, applicationKey: "shop", actionKey: "browse" })).toEqual({
+  expect(await may(database, { access, applicationIdentifier: "shop", actionIdentifier: "browse" })).toEqual({
     allowed: false,
     reason: "authorization",
   });
@@ -94,18 +115,20 @@ test("an account not in a group granting the Action is refused", async () => {
 test("an Access with specific Authorizations may do only those; one given to an Application, only its Actions", async () => {
   const { database } = context.server;
   const limited = await accessOf(owner, { actionIds: [orderId], authenticatedAt: new Date() });
-  expect(await may(database, { access: limited, applicationKey: "shop", actionKey: "order" })).toEqual({
+  expect(await may(database, { access: limited, applicationIdentifier: "shop", actionIdentifier: "order" })).toEqual({
     allowed: true,
   });
-  expect(await may(database, { access: limited, applicationKey: "shop", actionKey: "browse" })).toEqual({
+  expect(await may(database, { access: limited, applicationIdentifier: "shop", actionIdentifier: "browse" })).toEqual({
     allowed: false,
     reason: "authorization",
   });
-  const given = await accessOf(owner, { applicationId: shopId });
-  expect(await may(database, { access: given, applicationKey: "shop", actionKey: "browse" })).toEqual({
+  const given = await accessOf(owner);
+  expect(await may(database, { access: given, applicationIdentifier: "shop", actionIdentifier: "browse" })).toEqual({
     allowed: true,
   });
-  expect(await may(database, { access: given, applicationKey: "example", actionKey: "account-read" })).toEqual({
+  expect(
+    await may(database, { access: given, applicationIdentifier: "example", actionIdentifier: "account-read" }),
+  ).toEqual({
     allowed: false,
     reason: "authorization",
   });
@@ -113,29 +136,33 @@ test("an Access with specific Authorizations may do only those; one given to an 
 
 test("a banned account may only do the Actions of its one screen", async () => {
   const { database } = context.server;
-  const ana = await createTestAccount(database, "ana", { applicationKey: "example" });
-  const rule = await database
-    .insertInto("rule")
-    .values({ application_id: shopId, key: "spam" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await database.insertInto("rule_ban").values({ rule_id: rule.id, duration_seconds: null }).execute();
-  const penalty = await database
-    .insertInto("penalty")
-    .values({ rule_id: rule.id, ends_at: null })
+  const ana = await createTestAccount(database, "ana", { applicationIdentifier: "example" });
+  const rule = await createTestRule(database, {
+    applicationId: shopId,
+    identifier: "spam",
+    type: "ban",
+    seconds: null,
+  });
+  const punishment = await database
+    .insertInto("punishment")
+    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, ends_at: null })
     .returning("id")
     .executeTakeFirstOrThrow();
   await database
-    .insertInto("penalty_identifier")
-    .values({ penalty_id: penalty.id, identifier_id: ana.identifierId })
+    .insertInto("punishment_identifier")
+    .values({ punishment_id: punishment.id, identifier_id: ana.identifierId })
     .execute();
-  const access = await accessOf(ana.accountId, { authenticatedAt: new Date() });
-  expect(await may(database, { access, applicationKey: "example", actionKey: "account-read" })).toEqual({
+  const access = await accessOf(ana.accountId, { application: "example", authenticatedAt: new Date() });
+  expect(await may(database, { access, applicationIdentifier: "example", actionIdentifier: "account-read" })).toEqual({
     allowed: false,
     reason: "ban",
   });
-  expect(await may(database, { access, applicationKey: "example", actionKey: "ban-read" })).toEqual({ allowed: true });
-  expect(await may(database, { access, applicationKey: "example", actionKey: "account-deletion" })).toEqual({
+  expect(await may(database, { access, applicationIdentifier: "example", actionIdentifier: "ban-read" })).toEqual({
+    allowed: true,
+  });
+  expect(
+    await may(database, { access, applicationIdentifier: "example", actionIdentifier: "account-deletion" }),
+  ).toEqual({
     allowed: true,
   });
 });

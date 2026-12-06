@@ -9,13 +9,13 @@ import type { ApplicationDetailPanelProperties } from "@sharadox/account-web-lib
 
 /**
  * Everything one Application defines, one part under another: its Actions, its Authorization Groups (with the Actions
- * they grant and their members), its Rules and their Penalties, its return addresses and its Secret.
+ * they grant and their members), its Rules and their Punishments, its return addresses and its Secret.
  *
  * @example
  * <ApplicationDetailPanel locale="en" application={application} words={words} {...applicationActions} />
  */
 export function ApplicationDetailPanel({ locale, application, words, ...actions }: ApplicationDetailPanelProperties) {
-  const part = { locale, words, application: { id: application.id, key: application.key } };
+  const part = { locale, words, application: { id: application.id, identifier: application.identifier } };
   return (
     <div className={styles.detail}>
       <ApplicationActionList
