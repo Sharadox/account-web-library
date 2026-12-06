@@ -6,7 +6,8 @@ import type { CodeSendingRefusal } from "@sharadox/account-web-library/authentic
 export interface AuthenticationCodeRequest {
   ticket: string;
   reference: string;
-  language: string;
+  /** The language the person is using (BCP 47), for an Email without an account (see `sendAuthenticationCode`). */
+  language?: string;
   clientAddress: string;
   solution: Solution;
   now?: number;

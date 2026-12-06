@@ -55,6 +55,7 @@ export const ACCOUNT_WORDS = {
     avatar: { en: "Avatar", pt: "Avatar" },
     name: { en: "Name", pt: "Nome" },
     identifier: { en: "Identifier", pt: "Identificador" },
+    language: { en: "Language", pt: "Idioma" },
     authorizationGroups: { en: "Authorization Groups", pt: "Grupos de Autorização" },
     emails: { en: "Emails", pt: "Emails" },
     authenticatorApplications: { en: "Authenticator Applications", pt: "Aplicações de Autenticação" },
@@ -192,6 +193,11 @@ export const ACCOUNT_WORDS = {
       pt: "Os Grupos de Autorização em que a sua Conta está, e o que lhe permitem fazer.",
     },
     noGroups: { en: "Not in any Authorization Group.", pt: "Em nenhum Grupo de Autorização." },
+    language: { en: "Language", pt: "Idioma" },
+    languageText: {
+      en: "The language of the Emails and Notifications we send you.",
+      pt: "O idioma dos Emails e Notificações que lhe enviamos.",
+    },
   },
   methods: {
     emailsText: {
@@ -255,8 +261,8 @@ export const ACCOUNT_WORDS = {
     markRead: { en: "Mark as Read", pt: "Marcar como Lida" },
     empty: { en: "No Notifications.", pt: "Nenhuma Notificação." },
     communicationsText: {
-      en: "What we may send your Account and your Emails. Authentication Codes are always sent.",
-      pt: "O que podemos enviar à sua Conta e aos seus Emails. Os Códigos de Autenticação são sempre enviados.",
+      en: "What we may send your Account and your Emails. Authentication Codes, and the notice that an Email was added, are always sent.",
+      pt: "O que podemos enviar à sua Conta e aos seus Emails. Os Códigos de Autenticação, e o aviso de que foi adicionado um Email, são sempre enviados.",
     },
     locked: { en: "Always on.", pt: "Sempre ligado." },
   },
@@ -429,6 +435,7 @@ export const ACCOUNT_WORDS = {
   action: {
     "account-read": { en: "See the Account", pt: "Ver a Conta" },
     "account-name-change": { en: "Change the Name", pt: "Mudar o Nome" },
+    "account-language-change": { en: "Change the Language", pt: "Mudar o Idioma" },
     "identifier-change": { en: "Change the Identifier", pt: "Mudar o Identificador" },
     "contact-addition": { en: "Add an Email", pt: "Adicionar um Email" },
     "contact-removal": { en: "Remove an Email", pt: "Remover um Email" },
@@ -509,9 +516,13 @@ export const ACCOUNT_WORDS = {
       en: "A Punishment can be reviewed at most twice.",
       pt: "Uma Punição pode ser revista no máximo duas vezes.",
     },
+    languageUnsupported: {
+      en: "This Application doesn't speak that language.",
+      pt: "Esta Aplicação não fala esse idioma.",
+    },
     requiredCommunication: {
-      en: "Authentication Codes can't be turned off.",
-      pt: "Os Códigos de Autenticação não podem ser desligados.",
+      en: "This Communication can't be turned off.",
+      pt: "Esta Comunicação não pode ser desligada.",
     },
     mismatch: { en: "That file isn't the type it says it is.", pt: "Esse ficheiro não é do tipo que diz ser." },
     empty: { en: "That file is empty.", pt: "Esse ficheiro está vazio." },
@@ -610,6 +621,7 @@ const REASONS: Record<string, Words> = {
   action: ACCOUNT_WORDS.error.notAllowed,
   limit: ACCOUNT_WORDS.error.reviewLimit,
   required: ACCOUNT_WORDS.error.requiredCommunication,
+  "language-unsupported": ACCOUNT_WORDS.error.languageUnsupported,
   "defined-identifier-invalid": ACCOUNT_WORDS.error.definedIdentifierInvalid,
   "defined-identifier-taken": ACCOUNT_WORDS.error.definedIdentifierTaken,
   "system-identifier-invalid": ACCOUNT_WORDS.error.systemIdentifierInvalid,

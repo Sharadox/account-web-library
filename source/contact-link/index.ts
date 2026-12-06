@@ -31,9 +31,14 @@ export function linkContact(
     }
     const method = await transaction
       .insertInto("authentication_method")
-      .values({ account_id: accountId, required })
+      .values({ account_id: accountId })
       .returning("id")
       .executeTakeFirstOrThrow();
+    if (required)
+      await transaction
+        .insertInto("required_authentication_method")
+        .values({ authentication_method_id: method.id })
+        .execute();
     await transaction
       .insertInto("contact_authentication_method")
       .values({ authentication_method_id: method.id, account_contact_id: link.id })

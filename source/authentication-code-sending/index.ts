@@ -3,6 +3,7 @@ import { limitRate } from "@sharadox/protection-web-library/rate-limit";
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { spendFromCap } from "@sharadox/protection-web-library/spending-cap";
 import { accountLimits } from "@sharadox/account-web-library/account-server";
+import { contactLanguage } from "@sharadox/account-web-library/account-language";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { AUTHENTICATION_CODE_RESEND_SECONDS } from "@sharadox/account-web-library/authentication-code-timing";
 import { createAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
@@ -70,7 +71,7 @@ export async function checkCodeSending(
 /**
  * Sends an Authentication Code to a Contact, only when asked (never automatically): `checkCodeSending`, then the
  * daily Email cap (past it, sending pauses: it never spends), then a new code (replacing any before it), sent by
- * `deliver` after answering. Answers when the code expires and when another may be sent, for the page's countdowns.
+ * `deliver` after answering, in the Contact's language (`contactLanguage`). Answers when the code expires and when another may be sent, for the page's countdowns.
  *
  * @example
  * const result = await sendAuthenticationCode(server, { contactId, address, language, clientAddress, solution });
@@ -97,6 +98,12 @@ export async function sendAuthenticationCode(
     status: "sent",
     expiresAt,
     resendAt: new Date(now + AUTHENTICATION_CODE_RESEND_SECONDS * 1000),
-    deliver: () => server.emailChannel.send({ address, code, language, expiresAt }),
+    deliver: async () =>
+      server.emailChannel.send({
+        address,
+        code,
+        language: await contactLanguage(server, { contactId, requested: language }),
+        expiresAt,
+      }),
   };
 }

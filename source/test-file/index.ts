@@ -1,5 +1,5 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { fileKey } from "@sharadox/account-web-library/file-key";
+import { insertFile } from "@sharadox/account-web-library/file-record";
 
 /**
  * For tests: a 3-byte PNG file of an Application, its row and its object, under `account/avatar` on the server's
@@ -16,22 +16,17 @@ export async function createTestFile(
     accountId,
   }: { applicationId: string; branch?: string; accountId?: string },
 ): Promise<{ fileId: string; key: string }> {
-  const { id } = await server.database
-    .insertInto("file")
-    .values({
-      application_id: applicationId,
-      branch,
-      area: "account",
-      thing: "avatar",
-      extension: "png",
-      content_type: "image/png",
-      byte_size: 3,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const { fileId: id, key } = await insertFile(server.database, {
+    applicationId,
+    branch,
+    area: "account",
+    thing: "avatar",
+    contentType: "image/png",
+    extension: "png",
+    byteSize: 3,
+  });
   if (accountId)
     await server.database.insertInto("account_avatar").values({ account_id: accountId, file_id: id }).execute();
-  const key = fileKey({ branch, area: "account", thing: "avatar", fileId: id, extension: "png" });
   await server.fileStorage.put(key, new Uint8Array([1, 2, 3]), "image/png");
   return { fileId: id, key };
 }

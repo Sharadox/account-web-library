@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { isCommunicationEnabled } from "@sharadox/account-web-library/communication-disabled";
+import { kindId } from "@sharadox/account-web-library/kind";
 import { isSystemIdentifier } from "@sharadox/account-web-library/system-identifier-check";
 import type {
   AccountNotification,
@@ -11,7 +12,8 @@ import type {
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
 /**
- * Gives an account a Notification (a identifier and when), unless it turned that Communication off.
+ * Gives an account a Notification (its type, a `notification_type` row added the first time, and when), unless it
+ * turned that Communication off.
  *
  * @example
  * await createNotification(database, { accountId, identifier: "punishment-issued" });
@@ -23,9 +25,10 @@ export async function createNotification(
   if (!isSystemIdentifier(identifier)) return { created: false, reason: "system-identifier-invalid" };
   if (!(await isCommunicationEnabled(database, { accountId, identifier })))
     return { created: false, reason: "disabled" };
+  const notificationTypeId = await kindId(database, "notification_type", identifier);
   const notification = await database
     .insertInto("notification")
-    .values({ account_id: accountId, identifier, created_at: new Date(now) })
+    .values({ account_id: accountId, notification_type_id: notificationTypeId, created_at: new Date(now) })
     .returning("id")
     .executeTakeFirstOrThrow();
   return { created: true, notificationId: notification.id };
@@ -43,8 +46,9 @@ export async function listNotifications(
 ): Promise<AccountNotification[]> {
   const rows = await database
     .selectFrom("notification")
+    .innerJoin("notification_type", "notification_type.id", "notification.notification_type_id")
     .leftJoin("notification_read", "notification_read.notification_id", "notification.id")
-    .select(["notification.id", "notification.identifier", "notification.created_at", "notification_read.read_at"])
+    .select(["notification.id", "notification_type.identifier", "notification.created_at", "notification_read.read_at"])
     .where("notification.account_id", "=", accountId)
     .orderBy("notification.created_at", "desc")
     .orderBy("notification.id", "desc")

@@ -1,3 +1,4 @@
+import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { createAccount } from "@sharadox/account-web-library/account-creation";
@@ -37,12 +38,13 @@ export async function authenticationIdentifierAvailability(
 /**
  * Creates the account at the end of an Authentication by an Email that had none, only now that a valid Name and
  * Identifier are given (nothing was stored before): the Email becomes its Contact and Contact Authentication
- * Method, it joins the server's Application's Index Authorization Group, and it is signed in (a new Access for the server's Application, never expiring or for 30 days when
+ * Method, it joins the server's Application's Index Authorization Group, it keeps the language the person was using
+ * (`language`, when the Application speaks it), and it is signed in (a new Access for the server's Application, never expiring or for 30 days when
  * `deleteAfterThirtyDays`). Like every Authentication step, it first spends the page's single-use proof of work
  * (refused `proof` when it is missing, invalid or reused).
  *
  * @example
- * const result = await createAccountFromAuthentication(server, { ticket, name: "Ana", identifier: "ana", solution });
+ * const result = await createAccountFromAuthentication(server, { ticket, name: "Ana", identifier: "ana", solution, language: "pt-PT" });
  */
 export async function createAccountFromAuthentication(
   server: AccountServer,
@@ -52,11 +54,17 @@ export async function createAccountFromAuthentication(
     identifier,
     solution,
     deleteAfterThirtyDays = false,
+    language,
     now = Date.now(),
   }: {
     ticket: string;
     name: string;
     identifier: string;
+    /**
+     * The language the person was using (BCP 47: the page's), kept as the account's when the server's Application
+     * speaks it; without one, or with one it doesn't, the account is written to in English.
+     */
+    language?: string;
     /** The page's solved proof of work. */
     solution: Solution;
     deleteAfterThirtyDays?: boolean;
@@ -85,5 +93,6 @@ export async function createAccountFromAuthentication(
     now,
   });
   await recordActivity(server.database, { accountId: created.accountId, now });
+  if (language !== undefined) await setAccountLanguage(server, { accountId: created.accountId, language });
   return { status: "created", accountId: created.accountId, accessId, token, expiresAt };
 }

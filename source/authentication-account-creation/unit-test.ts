@@ -1,6 +1,7 @@
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { readAccess } from "@sharadox/account-web-library/access-read";
+import { readAccountLanguage } from "@sharadox/account-web-library/account-language";
 import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import {
   authenticationIdentifierAvailability,
@@ -127,6 +128,38 @@ test("joins the server's Application's Index Authorization Group", async () => {
       .where("account_id", "=", created.accountId)
       .execute(),
   ).toEqual([{ account_id: created.accountId }]);
+});
+
+test("keeps the language the person was using when the Application speaks it, else English", async () => {
+  const owner = await test_.server.database
+    .selectFrom("application")
+    .select("owner_account_id")
+    .executeTakeFirstOrThrow();
+  test_.server.application = { ...test_.server.application, languages: ["pt-PT"] };
+  await setUpAccountApplication(test_.server, { ownerAccountId: owner.owner_account_id });
+  const accounts = [];
+  for (const [identifier, language] of [
+    ["portuguese", "pt-PT"],
+    ["french", "fr"],
+    ["unknown", undefined],
+  ] as const) {
+    const { ticket } = await provenEmail(`${identifier}@example.com`);
+    const created = await createAccountFromAuthentication(test_.server, {
+      solution: await solve(),
+      ticket,
+      name: "Someone",
+      identifier,
+      language,
+      now: 0,
+    });
+    if (created.status !== "created") throw new Error(created.reason);
+    accounts.push(await readAccountLanguage(test_.server, { accountId: created.accountId }));
+  }
+  expect(accounts).toEqual([
+    { chosen: "pt-PT", language: "pt-PT" },
+    { chosen: null, language: "en" },
+    { chosen: null, language: "en" },
+  ]);
 });
 
 test("refuses without a proven Email without an account, or a bad ticket", async () => {

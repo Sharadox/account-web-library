@@ -2,7 +2,7 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AvatarChange, AvatarChangeResult, AvatarRemoval } from "@sharadox/account-web-library/avatar-change/type";
 import { readAvatar } from "@sharadox/account-web-library/avatar-read";
-import { fileKey } from "@sharadox/account-web-library/file-key";
+import { insertFile } from "@sharadox/account-web-library/file-record";
 import { removeFiles } from "@sharadox/account-web-library/file-removal";
 import { checkUpload } from "@sharadox/account-web-library/upload-check";
 
@@ -46,40 +46,29 @@ export async function setAvatar(
     .where("id", "=", accountId)
     .executeTakeFirst();
   if (!account) return { changed: false, reason: "account" };
-  const file = await server.database
-    .insertInto("file")
-    .values({
-      application_id: application.id,
-      branch: server.application.branch,
-      area: AREA,
-      thing: THING,
-      extension: check.extension,
-      content_type: check.contentType,
-      byte_size: bytes.length,
-      created_at: new Date(now),
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const key = fileKey({
+  const { fileId, key } = await insertFile(server.database, {
+    applicationId: application.id,
     branch: server.application.branch,
     area: AREA,
     thing: THING,
-    fileId: file.id,
+    contentType: check.contentType,
     extension: check.extension,
+    byteSize: bytes.length,
+    now,
   });
   try {
     await server.fileStorage.put(key, bytes, check.contentType);
   } catch (error) {
-    await server.database.deleteFrom("file").where("id", "=", file.id).execute();
+    await server.database.deleteFrom("file").where("id", "=", fileId).execute();
     throw error;
   }
   const previous = await readAvatar(server, { accountId });
   if (previous && !(await removeFiles(server, { fileIds: [previous.fileId] })).removed) {
-    await removeFiles(server, { fileIds: [file.id] });
+    await removeFiles(server, { fileIds: [fileId] });
     return { changed: false, reason: "file-storage" };
   }
-  await server.database.insertInto("account_avatar").values({ account_id: accountId, file_id: file.id }).execute();
-  return { changed: true, fileId: file.id, key };
+  await server.database.insertInto("account_avatar").values({ account_id: accountId, file_id: fileId }).execute();
+  return { changed: true, fileId: fileId, key };
 }
 
 /**

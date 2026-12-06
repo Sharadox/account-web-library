@@ -1,3 +1,4 @@
+import { findKindId } from "@sharadox/account-web-library/kind";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
@@ -43,7 +44,11 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
   if (!first.requested) throw new Error(first.reason);
   await database
     .insertInto("punishment_review_decision")
-    .values({ punishment_review_id: first.punishmentReviewId, outcome: "upheld", decided_at: new Date(1_500) })
+    .values({
+      punishment_review_id: first.punishmentReviewId,
+      punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
+      decided_at: new Date(1_500),
+    })
     .execute();
   const second = await requestPunishmentReview(database, {
     accountId: ana,

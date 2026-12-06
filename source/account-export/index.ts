@@ -40,8 +40,13 @@ export async function exportAccount(
     .leftJoin("account_contact", "account_contact.id", "contact_authentication_method.account_contact_id")
     .leftJoin("email", "email.contact_id", "account_contact.contact_id")
     .leftJoin("contact", "contact.id", "account_contact.contact_id")
-    .select([
-      "authentication_method.required",
+    .leftJoin(
+      "required_authentication_method",
+      "required_authentication_method.authentication_method_id",
+      "authentication_method.id",
+    )
+    .select((expression) => [
+      expression("required_authentication_method.id", "is not", null).$castTo<boolean>().as("required"),
       "authentication_method.created_at",
       "email.address",
       "contact.created_at as contact_created_at",
@@ -95,22 +100,31 @@ export async function exportAccount(
     .execute();
   const notifications = await database
     .selectFrom("notification")
+    .innerJoin("notification_type", "notification_type.id", "notification.notification_type_id")
     .leftJoin("notification_read", "notification_read.notification_id", "notification.id")
-    .select(["notification.identifier", "notification.created_at", "notification_read.read_at"])
+    .select(["notification_type.identifier", "notification.created_at", "notification_read.read_at"])
     .where("notification.account_id", "=", accountId)
     .orderBy("notification.created_at")
     .orderBy("notification.id")
     .execute();
   const disabled = await database
     .selectFrom("communication_disabled")
-    .select("identifier")
-    .where("account_id", "=", accountId)
-    .orderBy("identifier")
+    .innerJoin("communication", "communication.id", "communication_disabled.communication_id")
+    .select("communication.identifier")
+    .where("communication_disabled.account_id", "=", accountId)
+    .orderBy("communication.identifier")
     .execute();
+  const language = await database
+    .selectFrom("account_language")
+    .innerJoin("language", "language.id", "account_language.language_id")
+    .select("language.identifier")
+    .where("account_language.account_id", "=", accountId)
+    .executeTakeFirst();
   const avatar = await database
     .selectFrom("account_avatar")
     .innerJoin("file", "file.id", "account_avatar.file_id")
-    .select(["file.content_type", "file.byte_size", "file.created_at"])
+    .innerJoin("file_type", "file_type.id", "file.file_type_id")
+    .select(["file_type.content_type", "file.byte_size", "file.created_at"])
     .where("account_avatar.account_id", "=", accountId)
     .executeTakeFirst();
   const punishments = await activePunishments(database, { accountId, now });
@@ -124,11 +138,16 @@ export async function exportAccount(
             "punishment_review_decision.punishment_review_id",
             "punishment_review.id",
           )
+          .leftJoin(
+            "punishment_review_outcome",
+            "punishment_review_outcome.id",
+            "punishment_review_decision.punishment_review_outcome_id",
+          )
           .select([
             "punishment_review.punishment_id",
             "punishment_review.statement",
             "punishment_review.created_at",
-            "punishment_review_decision.outcome",
+            "punishment_review_outcome.identifier as outcome",
             "punishment_review_decision.decided_at",
           ])
           .where(
@@ -181,6 +200,7 @@ export async function exportAccount(
       readAt: isoOrNull(notification.read_at),
     })),
     disabledCommunications: disabled.map(({ identifier }) => identifier),
+    language: language?.identifier ?? null,
     avatar: avatar
       ? { contentType: avatar.content_type, byteSize: avatar.byte_size, createdAt: iso(avatar.created_at) }
       : null,
@@ -195,7 +215,10 @@ export async function exportAccount(
         .map((review) => ({
           statement: review.statement,
           createdAt: iso(review.created_at),
-          decision: review.outcome === null ? null : { outcome: review.outcome, decidedAt: iso(review.decided_at!) },
+          decision:
+            review.outcome === null
+              ? null
+              : { outcome: review.outcome as "upheld", decidedAt: iso(review.decided_at!) },
         })),
     })),
   };

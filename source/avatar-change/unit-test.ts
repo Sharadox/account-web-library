@@ -1,3 +1,4 @@
+import { readFiles } from "@sharadox/account-web-library/file-record";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { removeAvatar, setAvatar } from "@sharadox/account-web-library/avatar-change";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -34,17 +35,18 @@ test("stores the Avatar exactly as uploaded, with its file row, under the Applic
   if (!result.changed) throw new Error(result.reason);
   expect(result.key).toBe(`development/account/avatar/${result.fileId}.svg`);
   expect(test_.server.fileStorage.objects.get(result.key)).toEqual({ bytes: svg, contentType: "image/svg+xml" });
-  const file = await test_.server.database.selectFrom("file").selectAll().executeTakeFirstOrThrow();
-  expect(file).toMatchObject({
-    id: result.fileId,
-    branch: "development",
-    area: "account",
-    thing: "avatar",
-    extension: "svg",
-    content_type: "image/svg+xml",
-    byte_size: svg.length,
-    created_at: new Date(1_000),
-  });
+  expect(await readFiles(test_.server.database, { fileIds: [result.fileId] })).toMatchObject([
+    {
+      fileId: result.fileId,
+      branch: "development",
+      area: "account",
+      thing: "avatar",
+      extension: "svg",
+      contentType: "image/svg+xml",
+      byteSize: svg.length,
+      createdAt: new Date(1_000),
+    },
+  ]);
   expect(await test_.server.database.selectFrom("account_avatar").select(["account_id", "file_id"]).execute()).toEqual([
     { account_id: accountId, file_id: result.fileId },
   ]);

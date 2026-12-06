@@ -2,6 +2,7 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import { isBranchName } from "@sharadox/account-web-library/branch-check";
 import type { BranchFileDeletion } from "@sharadox/account-web-library/branch-file-deletion/type";
 import { fileKeyPrefix } from "@sharadox/account-web-library/file-key";
+import { deleteBranchRow, readFiles } from "@sharadox/account-web-library/file-record";
 import { removeFiles } from "@sharadox/account-web-library/file-removal";
 
 /** The branches whose files are never deleted this way. */
@@ -23,12 +24,13 @@ export async function deleteBranchFiles(
   if (!isBranchName(branch)) return { deleted: false, reason: "branch-invalid" };
   if (PROTECTED_BRANCHES.has(branch) || branch === server.application.branch)
     return { deleted: false, reason: "branch-protected" };
-  const files = await server.database.selectFrom("file").select("id").where("branch", "=", branch).execute();
-  const removal = await removeFiles(server, { fileIds: files.map(({ id }) => id) });
+  const files = await readFiles(server.database, { branch });
+  const removal = await removeFiles(server, { fileIds: files.map(({ fileId }) => fileId) });
   if (!removal.removed) return { deleted: false, reason: removal.reason };
   const prefix = fileKeyPrefix(branch);
   const left = await server.fileStorage.list(prefix);
   for (const { key } of left) await server.fileStorage.remove(key);
   if ((await server.fileStorage.list(prefix)).length > 0) return { deleted: false, reason: "file-storage" };
+  await deleteBranchRow(server.database, branch);
   return { deleted: true, files: removal.count, objects: left.length };
 }

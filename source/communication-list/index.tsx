@@ -4,7 +4,6 @@ import { Card } from "@sharadox/interface-web-library/card";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { Switch } from "@sharadox/interface-web-library/switch";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { AUTHENTICATION_CODE_COMMUNICATION } from "@sharadox/account-web-library/communication-disabled";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
@@ -24,8 +23,7 @@ function CommunicationsView({ locale, communications, words, setCommunication }:
     <Card>
       <div className={styles.list}>
         {communications ? (
-          communications.map(({ identifier, enabled }) => {
-            const locked = identifier.startsWith(AUTHENTICATION_CODE_COMMUNICATION);
+          communications.map(({ identifier, required: locked, enabled }) => {
             return (
               <div key={identifier} className={styles.row}>
                 <Switch
@@ -56,7 +54,7 @@ function LoadedCommunications({ communications, ...properties }: CommunicationLi
 
 /**
  * The Communications the account may get, a switch each (it flips at once with a loader, and back if refused);
- * Authentication Codes are always on, so their switch is locked on. The card shows at once; the switches stream in.
+ * required ones (Authentication Codes, an Email added) are always on, so their switch is locked on. The card shows at once; the switches stream in.
  *
  * @example
  * <CommunicationList locale="en" communications={readCommunications()} words={words} setCommunication={setCommunication} />

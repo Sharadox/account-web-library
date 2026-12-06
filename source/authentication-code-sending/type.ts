@@ -5,8 +5,11 @@ export interface AuthenticationCodeSending {
   contactId: string;
   /** The Contact's Email. */
   address: string;
-  /** The reader's language. */
-  language: string;
+  /**
+   * The language the person is using (BCP 47), for a Contact without an account; a Contact of an account is written
+   * to in the account's language (`contactLanguage`), and English is used when the Application doesn't speak it.
+   */
+  language?: string;
   /** The visitor's IP address (for the address group's limit). */
   clientAddress: string;
   /** The page's solved proof of work. */

@@ -71,7 +71,11 @@ const account = (value: string) =>
 
 test("applies once, tracked in its own table, creating exactly the model's tables", async () => {
   expect(await migrateAccount(memory.database)).toEqual([]);
-  expect(accountMigrations.map(({ name }) => name)).toEqual(["0001-account-model", "0002-punishment-and-identifier"]);
+  expect(accountMigrations.map(({ name }) => name)).toEqual([
+    "0001-account-model",
+    "0002-punishment-and-identifier",
+    "0003-language-and-kind",
+  ]);
   const tables = await sql<{
     name: string;
   }>`select table_name as name from information_schema.tables where table_schema = 'public' order by 1`.execute(
@@ -86,39 +90,97 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "account_avatar",
     "account_contact",
     "account_identifier",
+    "account_language",
     "account_migration",
     "action",
     "application",
     "application_address",
+    "application_language",
     "application_secret",
     "authentication_code",
     "authentication_method",
+    "authentication_required_action",
     "authenticator_application",
     "authorization_code",
     "authorization_group",
     "authorization_group_action",
+    "branch",
+    "communication",
     "communication_disabled",
     "contact",
     "contact_authentication_method",
     "device_authentication_method",
     "email",
     "file",
+    "file_area",
+    "file_thing",
+    "file_type",
     "identifier",
     "inactivity_warning",
+    "inactivity_warning_stage",
+    "language",
     "notification",
     "notification_read",
+    "notification_type",
     "protection_migration",
     "punishment",
     "punishment_contact",
     "punishment_identifier",
     "punishment_review",
     "punishment_review_decision",
+    "punishment_review_outcome",
     "punishment_type",
     "rate_limit_bucket",
+    "required_authentication_method",
+    "required_communication",
     "rule",
     "rule_punishment",
     "spending_cap_usage",
     "used_challenge",
+  ]);
+  const identifiers = (table: "language" | "communication" | "punishment_review_outcome" | "notification_type") =>
+    memory.database
+      .selectFrom(table)
+      .select("identifier")
+      .orderBy("identifier")
+      .execute()
+      .then((rows) => rows.map(({ identifier }) => identifier));
+  expect(await identifiers("language")).toEqual(["en"]);
+  expect(await identifiers("communication")).toEqual(["authentication-code", "contact-added", "inactivity-warning"]);
+  expect(await identifiers("punishment_review_outcome")).toEqual(["upheld"]);
+  expect(await identifiers("notification_type")).toEqual([]);
+  expect(
+    await memory.database
+      .selectFrom("required_communication")
+      .innerJoin("communication", "communication.id", "required_communication.communication_id")
+      .select("communication.identifier")
+      .orderBy("communication.identifier")
+      .execute(),
+  ).toEqual([{ identifier: "authentication-code" }, { identifier: "contact-added" }]);
+  expect(
+    await memory.database
+      .selectFrom("inactivity_warning_stage")
+      .select(["identifier", "months_before_deletion"])
+      .orderBy("months_before_deletion", "desc")
+      .execute(),
+  ).toEqual([
+    { identifier: "six-months", months_before_deletion: 6 },
+    { identifier: "three-months", months_before_deletion: 3 },
+    { identifier: "one-month", months_before_deletion: 1 },
+  ]);
+  expect(
+    await memory.database
+      .selectFrom("file_type")
+      .select(["identifier", "content_type", "extension"])
+      .orderBy("identifier")
+      .execute(),
+  ).toEqual([
+    { identifier: "avif", content_type: "image/avif", extension: "avif" },
+    { identifier: "gif", content_type: "image/gif", extension: "gif" },
+    { identifier: "jpeg", content_type: "image/jpeg", extension: "jpg" },
+    { identifier: "png", content_type: "image/png", extension: "png" },
+    { identifier: "svg", content_type: "image/svg+xml", extension: "svg" },
+    { identifier: "webp", content_type: "image/webp", extension: "webp" },
   ]);
   expect(await memory.database.selectFrom("punishment_type").select("identifier").execute()).toEqual([
     { identifier: "ban" },
@@ -228,7 +290,7 @@ test("a method goes with its contact or device, and a contact method stays withi
   const device = await memory.database.transaction().execute(async (transaction) => {
     const method = await transaction
       .insertInto("authentication_method")
-      .values({ account_id: ana.accountId, required: true })
+      .values({ account_id: ana.accountId })
       .returning("id")
       .executeTakeFirstOrThrow();
     const part = await transaction
@@ -251,6 +313,27 @@ test("a method goes with its contact or device, and a contact method stays withi
     .execute();
   expect(methods).toEqual([{ id: ana.methodId }]);
 });
+
+/** The id of a kind's row, by its identifier. */
+const kind = (
+  table:
+    | "language"
+    | "communication"
+    | "notification_type"
+    | "punishment_review_outcome"
+    | "inactivity_warning_stage"
+    | "branch"
+    | "file_area"
+    | "file_thing"
+    | "file_type",
+  identifier: string,
+) =>
+  memory.database
+    .selectFrom(table)
+    .select("id")
+    .where("identifier", "=", identifier)
+    .executeTakeFirstOrThrow()
+    .then(({ id }) => id);
 
 /** An application owned by an account, with a Rule carrying a Ban of the given length. */
 const application = async (ownerAccountId: string, identifier = "shop") => {
@@ -338,7 +421,10 @@ test("a punishment keeps its identifier and contacts, has a type its rule carrie
   ).toMatch(/at most two reviews/);
   await memory.database
     .insertInto("punishment_review_decision")
-    .values({ punishment_review_id: second.id, outcome: "upheld" })
+    .values({
+      punishment_review_id: second.id,
+      punishment_review_outcome_id: await kind("punishment_review_outcome", "upheld"),
+    })
     .execute();
   expect(
     await failure(() =>
@@ -380,36 +466,193 @@ test("identifiers are unique without regard to case in their scope; system ones 
     ).toBe(`${table}_identifier_check`);
   }
   expect(
-    await failure(() =>
-      memory.database.insertInto("notification").values({ account_id: ana.accountId, identifier: "Hello" }).execute(),
-    ),
-  ).toBe("notification_identifier_check");
-  expect(
     await failure(() => memory.database.insertInto("punishment_type").values({ identifier: "Ban" }).execute()),
   ).toBe("punishment_type_identifier_check");
   expect(
     await failure(() => memory.database.insertInto("punishment_type").values({ identifier: "ban" }).execute()),
   ).toBe("punishment_type_identifier_key");
+});
+
+test("every kind is a table of identifiers unique without regard to case; languages are BCP 47", async () => {
+  for (const table of [
+    "notification_type",
+    "communication",
+    "punishment_review_outcome",
+    "file_area",
+    "file_thing",
+  ] as const) {
+    await memory.database.insertInto(table).values({ identifier: "some-kind" }).execute();
+    expect(await failure(() => memory.database.insertInto(table).values({ identifier: "some-kind" }).execute())).toBe(
+      `${table}_identifier_key`,
+    );
+    expect(await failure(() => memory.database.insertInto(table).values({ identifier: "Some Kind" }).execute())).toBe(
+      `${table}_identifier_check`,
+    );
+  }
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("inactivity_warning_stage")
+        .values({ identifier: "Two-Months", months_before_deletion: 2 })
+        .execute(),
+    ),
+  ).toBe("inactivity_warning_stage_identifier_check");
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("inactivity_warning_stage")
+        .values({ identifier: "two-months", months_before_deletion: 24 })
+        .execute(),
+    ),
+  ).toBe("inactivity_warning_stage_months_before_deletion_check");
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("inactivity_warning_stage")
+        .values({ identifier: "half-year", months_before_deletion: 6 })
+        .execute(),
+    ),
+  ).toBe("inactivity_warning_stage_months_before_deletion_key");
+  await memory.database.insertInto("language").values({ identifier: "pt-PT" }).execute();
+  expect(await failure(() => memory.database.insertInto("language").values({ identifier: "PT-pt" }).execute())).toBe(
+    "language_identifier_key",
+  );
+  for (const identifier of ["portuguese", "pt_PT", "p", "pt-", "x".repeat(36)])
+    expect(await failure(() => memory.database.insertInto("language").values({ identifier }).execute())).toBe(
+      "language_identifier_check",
+    );
+  await memory.database.insertInto("language").values({ identifier: "zh-Hant-TW" }).execute();
+  await memory.database.insertInto("branch").values({ identifier: "feature.development" }).execute();
+  for (const identifier of ["Index", "a..b", "x".repeat(101)])
+    expect(await failure(() => memory.database.insertInto("branch").values({ identifier }).execute())).toBe(
+      "branch_identifier_check",
+    );
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("file_type")
+        .values({ identifier: "portable", content_type: "IMAGE/PNG", extension: "png" })
+        .execute(),
+    ),
+  ).toBe("file_type_content_type_check");
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("file_type")
+        .values({ identifier: "portable", content_type: "image/png", extension: "png" })
+        .execute(),
+    ),
+  ).toBe("file_type_content_type_key");
+});
+
+test("notifications have a type; a required communication can't be turned off", async () => {
+  const ana = await account("ana");
+  const welcome = await memory.database
+    .insertInto("notification_type")
+    .values({ identifier: "welcome" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("notification")
+    .values({ account_id: ana.accountId, notification_type_id: welcome.id })
+    .execute();
+  const inactivity = await kind("communication", "inactivity-warning");
   await memory.database
     .insertInto("communication_disabled")
-    .values({ account_id: ana.accountId, identifier: "contact-added" })
+    .values({ account_id: ana.accountId, communication_id: inactivity })
     .execute();
   expect(
     await failure(() =>
       memory.database
         .insertInto("communication_disabled")
-        .values({ account_id: ana.accountId, identifier: "contact-added" })
+        .values({ account_id: ana.accountId, communication_id: inactivity })
         .execute(),
     ),
-  ).toBe("communication_disabled_identifier_key");
+  ).toBe("communication_disabled_account_id_communication_id_key");
+  for (const identifier of ["authentication-code", "contact-added"]) {
+    const communicationId = await kind("communication", identifier);
+    expect(
+      await failure(() =>
+        memory.database
+          .insertInto("communication_disabled")
+          .values({ account_id: ana.accountId, communication_id: communicationId })
+          .execute(),
+      ),
+    ).toMatch(/a required communication can't be turned off/);
+  }
+  // Making a communication required turns it back on for everyone.
+  await memory.database.insertInto("required_communication").values({ communication_id: inactivity }).execute();
+  expect(await memory.database.selectFrom("communication_disabled").selectAll().execute()).toEqual([]);
+  await memory.database.deleteFrom("notification_type").execute();
+  expect(await memory.database.selectFrom("notification").selectAll().execute()).toEqual([]);
+  await memory.database.deleteFrom("communication").execute();
+  expect(await memory.database.selectFrom("required_communication").selectAll().execute()).toEqual([]);
+});
+
+test("a required method, an action needing authentication and an account's language are rows of their own", async () => {
+  const ana = await account("ana");
+  await memory.database
+    .insertInto("required_authentication_method")
+    .values({ authentication_method_id: ana.methodId })
+    .execute();
   expect(
     await failure(() =>
       memory.database
-        .insertInto("communication_disabled")
-        .values({ account_id: ana.accountId, identifier: "authentication-code" })
+        .insertInto("required_authentication_method")
+        .values({ authentication_method_id: ana.methodId })
         .execute(),
     ),
-  ).toBe("communication_disabled_identifier_check");
+  ).toBe("required_authentication_method_authentication_method_id_key");
+  const shop = await application(ana.accountId);
+  const action = await memory.database
+    .insertInto("action")
+    .values({ application_id: shop, identifier: "order-refund" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database.insertInto("authentication_required_action").values({ action_id: action.id }).execute();
+  const english = await kind("language", "en");
+  const { id: portuguese } = await memory.database
+    .insertInto("language")
+    .values({ identifier: "pt-PT" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("application_language")
+    .values([
+      { application_id: shop, language_id: english },
+      { application_id: shop, language_id: portuguese },
+    ])
+    .execute();
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("application_language")
+        .values({ application_id: shop, language_id: english })
+        .execute(),
+    ),
+  ).toBe("application_language_application_id_language_id_key");
+  await memory.database
+    .insertInto("account_language")
+    .values({ account_id: ana.accountId, language_id: portuguese })
+    .execute();
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("account_language")
+        .values({ account_id: ana.accountId, language_id: english })
+        .execute(),
+    ),
+  ).toBe("account_language_account_id_key");
+  // A language that goes takes its choices with it (English is used then).
+  await memory.database.deleteFrom("language").where("id", "=", portuguese).execute();
+  expect(await memory.database.selectFrom("account_language").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("application_language").select("language_id").execute()).toEqual([
+    { language_id: english },
+  ]);
+  await memory.database.deleteFrom("action").execute();
+  expect(await memory.database.selectFrom("authentication_required_action").selectAll().execute()).toEqual([]);
+  await memory.database.deleteFrom("account").execute();
+  expect(await memory.database.selectFrom("required_authentication_method").selectAll().execute()).toEqual([]);
 });
 
 test("groups and accesses stay within one application; every access belongs to one", async () => {
@@ -467,23 +710,19 @@ test("an account has one activity day and each inactivity warning once", async (
         .execute(),
     ),
   ).toBe("account_activity_account_id_key");
+  const six = await kind("inactivity_warning_stage", "six-months");
   await memory.database
     .insertInto("inactivity_warning")
-    .values({ account_id: ana.accountId, months_left: 6 })
+    .values({ account_id: ana.accountId, inactivity_warning_stage_id: six })
     .execute();
-  expect(
-    await failure(() =>
-      memory.database.insertInto("inactivity_warning").values({ account_id: ana.accountId, months_left: 6 }).execute(),
-    ),
-  ).toBe("inactivity_warning_account_id_months_left_key");
   expect(
     await failure(() =>
       memory.database
         .insertInto("inactivity_warning")
-        .values({ account_id: ana.accountId, months_left: 2 as 1 })
+        .values({ account_id: ana.accountId, inactivity_warning_stage_id: six })
         .execute(),
     ),
-  ).toBe("inactivity_warning_months_left_check");
+  ).toBe("inactivity_warning_account_id_inactivity_warning_stage_id_key");
   await memory.database.deleteFrom("account").execute();
   expect(await memory.database.selectFrom("inactivity_warning").selectAll().execute()).toEqual([]);
   expect(await memory.database.selectFrom("account_activity").selectAll().execute()).toEqual([]);
@@ -492,56 +731,50 @@ test("an account has one activity day and each inactivity warning once", async (
 test("an avatar's file and account can't go before the avatar row; files keep their application and branch", async () => {
   const ana = await account("ana");
   const applicationId = await application(ana.accountId);
-  const values = {
-    application_id: applicationId,
-    branch: "feature.development",
-    area: "account",
-    thing: "avatar",
-    extension: "png",
-    content_type: "image/png",
-    byte_size: 10,
-  };
-  expect(
-    await failure(() =>
-      memory.database
-        .insertInto("file")
-        .values({ ...values, branch: "Index" })
-        .execute(),
-    ),
-  ).toBe("file_branch_check");
-  expect(
-    await failure(() =>
-      memory.database
-        .insertInto("file")
-        .values({ ...values, branch: "a..b" })
-        .execute(),
-    ),
-  ).toBe("file_branch_check");
-  expect(
-    await failure(() =>
-      memory.database
-        .insertInto("file")
-        .values({ ...values, area: "account/avatar" })
-        .execute(),
-    ),
-  ).toBe("file_area_check");
-  expect(
-    await failure(() =>
-      memory.database
-        .insertInto("file")
-        .values({ ...values, thing: "Avatar" })
-        .execute(),
-    ),
-  ).toBe("file_thing_check");
-  const file = await memory.database.insertInto("file").values(values).returning("id").executeTakeFirstOrThrow();
+  const { id: branchId } = await memory.database
+    .insertInto("branch")
+    .values({ identifier: "feature.development" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const { id: areaId } = await memory.database
+    .insertInto("file_area")
+    .values({ identifier: "account" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const { id: thingId } = await memory.database
+    .insertInto("file_thing")
+    .values({ identifier: "avatar" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const file = await memory.database
+    .insertInto("file")
+    .values({
+      application_id: applicationId,
+      branch_id: branchId,
+      file_area_id: areaId,
+      file_thing_id: thingId,
+      file_type_id: await kind("file_type", "png"),
+      byte_size: 10,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
   await memory.database.insertInto("account_avatar").values({ account_id: ana.accountId, file_id: file.id }).execute();
   expect(await failure(() => memory.database.deleteFrom("file").execute())).toBe("account_avatar_file_id_fkey");
   expect(await failure(() => memory.database.deleteFrom("application").execute())).toBe("file_application_id_fkey");
   expect(await failure(() => memory.database.deleteFrom("account").execute())).toMatch(
     /account_avatar_account_id_fkey|file_application_id_fkey/,
   );
+  // A file's kinds stay while it does: its object must go first.
+  for (const [table, constraint] of [
+    ["branch", "file_branch_id_fkey"],
+    ["file_area", "file_file_area_id_fkey"],
+    ["file_thing", "file_file_thing_id_fkey"],
+    ["file_type", "file_file_type_id_fkey"],
+  ] as const)
+    expect(await failure(() => memory.database.deleteFrom(table).execute())).toBe(constraint);
   await memory.database.deleteFrom("account_avatar").execute();
   await memory.database.deleteFrom("file").execute();
+  await memory.database.deleteFrom("branch").execute();
   await memory.database.deleteFrom("account").execute();
   expect(await memory.database.selectFrom("application").selectAll().execute()).toEqual([]);
 });
@@ -608,7 +841,10 @@ test("0002 carries a database made by 0001 over: penalties become ban punishment
     await run(sql`insert into notification (account_id, key) values (${accountId}, 'contact-added')`);
     await run(sql`insert into communication_disabled (account_id, key) values (${accountId}, 'contact-added')`);
 
-    expect(await migrateAccount(old.database)).toEqual(["0002-punishment-and-identifier"]);
+    expect(await migrate(old.database, accountMigrations.slice(0, 2), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
+      "0002-punishment-and-identifier",
+    ]);
+    const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     const database = old.database;
     expect(await database.selectFrom("action").select("identifier").orderBy("identifier").execute()).toEqual([
       { identifier: "post-write" },
@@ -638,21 +874,15 @@ test("0002 carries a database made by 0001 over: penalties become ban punishment
     expect(await database.selectFrom("punishment_review").select("punishment_id").execute()).toEqual([
       { punishment_id: punishmentId },
     ]);
-    expect(await database.selectFrom("punishment_review_decision").select("outcome").execute()).toEqual([
-      { outcome: "upheld" },
-    ]);
+    expect(await rows(sql`select outcome from punishment_review_decision`)).toEqual([{ outcome: "upheld" }]);
     expect(await database.selectFrom("access").select(["id", "application_id"]).execute()).toEqual([
       { id: bound.id, application_id: applicationId },
     ]);
-    expect(await database.selectFrom("file").select(["branch", "area", "thing"]).execute()).toEqual([
+    expect(await rows(sql`select branch, area, thing from file`)).toEqual([
       { branch: "development", area: "account", thing: "avatar" },
     ]);
-    expect(await database.selectFrom("notification").select("identifier").execute()).toEqual([
-      { identifier: "contact-added" },
-    ]);
-    expect(await database.selectFrom("communication_disabled").select("identifier").execute()).toEqual([
-      { identifier: "contact-added" },
-    ]);
+    expect(await rows(sql`select identifier from notification`)).toEqual([{ identifier: "contact-added" }]);
+    expect(await rows(sql`select identifier from communication_disabled`)).toEqual([{ identifier: "contact-added" }]);
     // The review limit still holds on the renamed table.
     await database
       .insertInto("punishment_review")
@@ -663,6 +893,160 @@ test("0002 carries a database made by 0001 over: penalties become ban punishment
         database.insertInto("punishment_review").values({ punishment_id: punishmentId, statement: "Third" }).execute(),
       ),
     ).toMatch(/at most two reviews/);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0003 carries a database made by 0002 over: every kind becomes rows of its own table", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 2), { table: ACCOUNT_MIGRATION_TABLE });
+    const run = (query: ReturnType<typeof sql>) => query.execute(old.database);
+    const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
+    const { accountId, methodId } = await old.database.transaction().execute(async (transaction) => {
+      const created = (
+        await sql<{ id: string }>`insert into account (name) values ('Ana') returning id`.execute(transaction)
+      ).rows[0]!;
+      await sql`with identifier_row as (insert into identifier (value) values ('ana') returning id)
+        insert into account_identifier (account_id, identifier_id) select ${created.id}, id from identifier_row`.execute(
+        transaction,
+      );
+      const method = (
+        await sql<{ id: string }>`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, 'ana@example.com' from contact_row),
+        link as (insert into account_contact (account_id, contact_id) select ${created.id}, id from contact_row returning id),
+        method as (insert into authentication_method (account_id, required) values (${created.id}, true) returning id)
+        insert into contact_authentication_method (authentication_method_id, account_contact_id)
+        select method.id, link.id from method, link returning authentication_method_id as id`.execute(transaction)
+      ).rows[0]!;
+      return { accountId: created.id, methodId: method.id };
+    });
+    const [application] = await rows<{ id: string }>(
+      sql`insert into application (identifier, owner_account_id) values ('shop', ${accountId}) returning id`,
+    );
+    const applicationId = application!.id;
+    await run(sql`insert into action (application_id, identifier, requires_authentication)
+      values (${applicationId}, 'order-refund', true), (${applicationId}, 'order-read', false)`);
+    const [rule] = await rows<{ id: string }>(
+      sql`insert into rule (application_id, identifier) values (${applicationId}, 'spam') returning id`,
+    );
+    await run(sql`insert into rule_punishment (rule_id, punishment_type_id)
+      select ${rule!.id}, id from punishment_type where identifier = 'ban'`);
+    const [punishment] = await rows<{ id: string }>(sql`insert into punishment (rule_id, punishment_type_id)
+      select rule_id, punishment_type_id from rule_punishment returning id`);
+    const [review] = await rows<{ id: string }>(
+      sql`insert into punishment_review (punishment_id, statement) values (${punishment!.id}, 'Please') returning id`,
+    );
+    await run(
+      sql`insert into punishment_review_decision (punishment_review_id, outcome) values (${review!.id}, 'upheld')`,
+    );
+    await run(sql`insert into notification (account_id, identifier)
+      values (${accountId}, 'contact-added'), (${accountId}, 'punishment-issued'), (${accountId}, 'punishment-issued')`);
+    await run(sql`insert into communication_disabled (account_id, identifier)
+      values (${accountId}, 'contact-added'), (${accountId}, 'inactivity-warning'), (${accountId}, 'newsletter')`);
+    await run(
+      sql`insert into inactivity_warning (account_id, months_left) values (${accountId}, 6), (${accountId}, 3)`,
+    );
+    await run(sql`insert into file (application_id, branch, area, thing, extension, content_type, byte_size)
+      values (${applicationId}, 'development', 'account', 'avatar', 'png', 'image/png', 10),
+        (${applicationId}, 'feature.development', 'account', 'avatar', 'pdf', 'application/pdf', 20)`);
+
+    expect(await migrateAccount(old.database)).toEqual(["0003-language-and-kind"]);
+    const database = old.database;
+    expect(
+      await database.selectFrom("required_authentication_method").select("authentication_method_id").execute(),
+    ).toEqual([{ authentication_method_id: methodId }]);
+    expect(
+      await database
+        .selectFrom("authentication_required_action")
+        .innerJoin("action", "action.id", "authentication_required_action.action_id")
+        .select("action.identifier")
+        .execute(),
+    ).toEqual([{ identifier: "order-refund" }]);
+    expect(
+      await database
+        .selectFrom("punishment_review_decision")
+        .innerJoin(
+          "punishment_review_outcome",
+          "punishment_review_outcome.id",
+          "punishment_review_decision.punishment_review_outcome_id",
+        )
+        .select("punishment_review_outcome.identifier")
+        .execute(),
+    ).toEqual([{ identifier: "upheld" }]);
+    expect(
+      await database
+        .selectFrom("notification")
+        .innerJoin("notification_type", "notification_type.id", "notification.notification_type_id")
+        .select("notification_type.identifier")
+        .orderBy("notification_type.identifier")
+        .execute(),
+    ).toEqual([
+      { identifier: "contact-added" },
+      { identifier: "punishment-issued" },
+      { identifier: "punishment-issued" },
+    ]);
+    // contact-added is now required: turning it off is gone; the others stay off.
+    expect(
+      await database
+        .selectFrom("communication_disabled")
+        .innerJoin("communication", "communication.id", "communication_disabled.communication_id")
+        .select("communication.identifier")
+        .orderBy("communication.identifier")
+        .execute(),
+    ).toEqual([{ identifier: "inactivity-warning" }, { identifier: "newsletter" }]);
+    expect(
+      await database
+        .selectFrom("inactivity_warning")
+        .innerJoin(
+          "inactivity_warning_stage",
+          "inactivity_warning_stage.id",
+          "inactivity_warning.inactivity_warning_stage_id",
+        )
+        .select("inactivity_warning_stage.months_before_deletion")
+        .orderBy("inactivity_warning_stage.months_before_deletion")
+        .execute(),
+    ).toEqual([{ months_before_deletion: 3 }, { months_before_deletion: 6 }]);
+    expect(
+      await database
+        .selectFrom("file")
+        .innerJoin("branch", "branch.id", "file.branch_id")
+        .innerJoin("file_area", "file_area.id", "file.file_area_id")
+        .innerJoin("file_thing", "file_thing.id", "file.file_thing_id")
+        .innerJoin("file_type", "file_type.id", "file.file_type_id")
+        .select([
+          "branch.identifier as branch",
+          "file_area.identifier as area",
+          "file_thing.identifier as thing",
+          "file_type.identifier as type",
+          "file_type.content_type",
+          "file_type.extension",
+          "file.byte_size",
+        ])
+        .orderBy("file.byte_size")
+        .execute(),
+    ).toEqual([
+      {
+        branch: "development",
+        area: "account",
+        thing: "avatar",
+        type: "png",
+        content_type: "image/png",
+        extension: "png",
+        byte_size: 10,
+      },
+      {
+        branch: "feature.development",
+        area: "account",
+        thing: "avatar",
+        type: "file-pdf",
+        content_type: "application/pdf",
+        extension: "pdf",
+        byte_size: 20,
+      },
+    ]);
   } finally {
     await old.close();
   }

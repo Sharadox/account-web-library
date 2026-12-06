@@ -15,9 +15,12 @@ authentication framework, in Postgres (Kysely):
 - **Sign In with an Application:** OAuth 2.0 authorization codes with PKCE, a token endpoint and introspection.
 - **Avatars** in any S3 bucket (or memory, for tests), every upload checked in code; Notifications and Communications.
 - **Inactivity:** an account with no activity for 2 years is deleted, after warnings 6, 3 and 1 months before.
+- **Languages:** each Application declares the languages it speaks; each account keeps one (set at Create Account,
+  changeable on the Account page), and every Email to it uses that language. English is the default everywhere.
 
 The database stores no display text: things are named by identifiers, unique without regard to case; the words come
-from the library (`ACCOUNT_WORDS`, `accountIdentifierWords`) and the Application (`IdentifierWords`).
+from the library (`ACCOUNT_WORDS`, `accountIdentifierWords`) and the Application (`IdentifierWords`). Every kind is
+a table of its own and every flag a table whose row means yes, so a new type is a new row or table, never a column.
 
 One deployment per company. Everything company-specific is configuration.
 
@@ -47,7 +50,8 @@ const server: AccountServer = {
   emailChannel: createEmailChannel({ sender, from, design, siteAddress: "https://account.example.com", logos }),
   fileStorage: amazonS3FileStorageFromEnvironment(),
   secret: process.env.ACCOUNT_SECRET!, // 32 characters or more; every key is derived from it
-  application: { identifier: "luis-pires-decor", branch: fileStorageBranch() },
+  // languages: the ones it speaks besides English (BCP 47), which accounts may choose
+  application: { identifier: "luis-pires-decor", branch: fileStorageBranch(), languages: ["pt-PT"] },
   limits: {}, // any of DEFAULT_ACCOUNT_LIMITS
 };
 
@@ -79,28 +83,38 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
 ## Storage
 
 `migrateAccount(database)` runs `accountMigrations` (forward only, checksummed, table `account_migration`):
-`0001-account-model` and `0002-punishment-and-identifier`. Every id is a UUIDv7; foreign keys cascade unless they
-protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`, `account_contact`,
-`authentication_method`, `contact_authentication_method`, `device_authentication_method`, `authenticator_application`,
-`authentication_code`, `access` (with its one `application_id`), `access_action`, `application`,
-`application_address`, `application_secret`, `action`, `authorization_group`, `authorization_group_action`,
-`account_authorization_group`, `rule`, `punishment_type` (`ban`), `rule_punishment`, `punishment`,
-`punishment_identifier`, `punishment_contact`, `punishment_review`, `punishment_review_decision`, `authorization_code`,
-`notification`, `notification_read`, `communication_disabled`, `account_activity`, `inactivity_warning`, `file` (with
-its `branch`, `area`, `thing`), `account_avatar`.
+`0001-account-model`, `0002-punishment-and-identifier` and `0003-language-and-kind`. Every id is a UUIDv7; foreign keys
+cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
+`account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),
+`contact_authentication_method`, `device_authentication_method`, `authenticator_application`, `authentication_code`,
+`access` (with its one `application_id`), `access_action`, `application`, `application_address`, `application_secret`,
+`application_language`, `action`, `authentication_required_action` (a row: the Action requires an Authentication),
+`authorization_group`, `authorization_group_action`, `account_authorization_group`, `rule`, `punishment_type` (`ban`),
+`rule_punishment`, `punishment`, `punishment_identifier`, `punishment_contact`, `punishment_review`,
+`punishment_review_outcome` (`upheld`), `punishment_review_decision`, `authorization_code`, `notification_type`,
+`notification`, `notification_read`, `communication` (`authentication-code`, `contact-added`, `inactivity-warning`),
+`required_communication` (`authentication-code`, `contact-added`), `communication_disabled`, `language` (BCP 47,
+`en`), `account_language`, `account_activity`, `inactivity_warning_stage` (`six-months`, `three-months`,
+`one-month`), `inactivity_warning`, `branch`, `file_area`, `file_thing`, `file_type` (PNG, JPEG, GIF, WebP, AVIF, SVG),
+`file`, `account_avatar`.
 
 Things are named by an `identifier` column, never by display text: unique without regard to case in their scope
 (`lower(identifier)` unique indexes; code compares with `identifierIs` and upserts with `identifierConflict` from
 `/identifier-match`). The library's own identifiers are kebab-case (`/system-identifier-check` `isSystemIdentifier`);
 the ones an account defines for its Applications (Applications, Actions, Authorization Groups, Rules) take any form, 1
 to 100 characters without spaces at either end (`/defined-identifier-check` `isDefinedIdentifier`). Data a Punishment
-type needs goes in its own tables, never new nullable columns.
+type needs goes in its own tables, never new nullable columns. Kinds are tables of identifiers (`/kind`
+`kindId(database, table, identifier)` adds a Notification type, Communication, branch, file area or thing, or language
+the first time it is used; `findKindId` only looks); languages are BCP 47 (`/language` `DEFAULT_LANGUAGE` `"en"`,
+`canonicalLanguage`, `isLanguageIdentifier`).
 
 The database itself keeps the rules: every account has exactly one Identifier and at least one Email Authentication
 Method (deferred checks, so a transaction can swap them); removing a Contact or a Device removes its Authentication
 Method; links stay within one account and one Application (an Access is authorized only for its own Application's Actions); a
 Punishment's type is one its Rule carries; a Punishment keeps its Identifier and Contacts from being
-deleted; a Punishment has at most two reviews; a file row can't go before its object (deleted first and confirmed). Types:
+deleted; a Punishment has at most two reviews; a file row can't go before its object (deleted first and confirmed),
+and a file's branch, area, thing and type can't go before the file; a required Communication can't be turned off
+(making one required turns it back on for everyone). Types:
 `AccountDatabase`, `AccountServerDatabase` at `/account-database/type`.
 
 ## Authentication
@@ -119,7 +133,8 @@ Every step takes a single-use proof-of-work `solution` and is refused with `proo
    an Action that requires Authentication.
 3. A view is `{ ticket, step: "methods" | "create-account" | "complete", rule: "all" | "any", methods }`; each method
    `{ reference, kind: "email" | "authenticator-application", hint, required, proven, sentAt?, expiresAt?, resendAt? }`.
-4. `requestAuthenticationCode(server, { ticket, reference, language, clientAddress, solution })` → `{ status: "sent",
+4. `requestAuthenticationCode(server, { ticket, reference, language?, clientAddress, solution })` (`language`: the
+   page's, used only for an Email without an account; an account's Email gets its account's language) → `{ status: "sent",
 view, expiresAt, resendAt, deliver }` (call `deliver()` after answering) or refused (`ticket`, `method`,
    `too-soon`, `proof`, `rate-limit` with `retryAfterSeconds`, `unavailable`).
 5. `proveAuthenticationMethod(server, { ticket, reference, code, clientAddress, solution })` → `{ status: "proven",
@@ -131,8 +146,9 @@ accessId, token, expiresAt }` (a new Access for the server's Application, its to
    Access is marked authenticated for 10 minutes) or refused (`proof`, `ticket`, `incomplete`, `create-account`). A
    Sign In is activity.
 7. An Email with no account: `authenticationIdentifierAvailability(server, { ticket, value, solution })`, then
-   `createAccountFromAuthentication(server, { ticket, name, identifier, solution, deleteAfterThirtyDays? })` → `{
-status: "created", accountId, accessId, token, expiresAt }`. Nothing is saved before.
+   `createAccountFromAuthentication(server, { ticket, name, identifier, solution, deleteAfterThirtyDays?, language? })`
+   → `{ status: "created", accountId, accessId, token, expiresAt }` (`language`: the page's, kept as the account's
+   when the Application speaks it). Nothing is saved before.
 
 Codes: 6 digits, 10 minutes (`AUTHENTICATION_CODE_LIFETIME_SECONDS`), a new one after 60 seconds
 (`AUTHENTICATION_CODE_RESEND_SECONDS`), 5 tries (`AUTHENTICATION_CODE_ATTEMPTS`), all from `/authentication-code-timing`
@@ -143,7 +159,7 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
 `checkProofOfWork`;
 `/authentication-code` `createAuthenticationCode(database, { contactId, secret })`,
 `verifyAuthenticationCode(database, { contactId, code, secret })`; `/authentication-code-sending`
-`sendAuthenticationCode(server, { contactId, address, language, clientAddress, solution })`, `checkCodeSending`,
+`sendAuthenticationCode(server, { contactId, address, language?, clientAddress, solution })` (in `contactLanguage`), `checkCodeSending`,
 `limitCodeSending`; `/verification-limit` `limitVerification(server, { clientAddress })`; `/sealed-ticket`
 `sealTicket(data, { secret, purpose, lifetimeSeconds })`, `openTicket(ticket, { secret, purpose })` (AES-256-GCM).
 
@@ -169,14 +185,18 @@ accountId })`, `deleteApplication(server, { actorAccountId, applicationId })` (i
   `listApplicationAddresses`. `/application-secret`: `createApplicationSecret` (shown once), `removeApplicationSecret`,
   `verifyApplicationSecret`.
 - `/action`: `defineAction(database, { actorAccountId, applicationId, identifier, requiresAuthentication? })`, `deleteAction`,
-  `listActions`.
+  `listActions`, `setAuthenticationRequired(database, actionIds, required)`.
 - `/authorization-group`: `INDEX_AUTHORIZATION_GROUP` (`index`), `createAuthorizationGroup`,
   `deleteAuthorizationGroup`, `grantAuthorizationGroupAction`, `revokeAuthorizationGroupAction`,
   `addAuthorizationGroupMember`, `removeAuthorizationGroupMember` (each `{ actorAccountId, applicationId, … }`),
   `listAccountAuthorizationGroups(database, { accountId, includeIndex? })`, `listApplicationAuthorizationGroups`.
-- `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, with `requiresAuthentication`),
+- `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, with `requiresAuthentication`;
+  `account-language-change` for the account's language),
   `BANNED_ACCOUNT_ACTIONS`, `setUpAccountApplication(server, { ownerAccountId })` (the account system's own
-  Application, its Actions and Index Authorization Group), `serverApplicationId(server)`.
+  Application, its Actions, Index Authorization Group and languages), `serverApplicationId(server)`.
+- `/application-language`: `listApplicationLanguages(database, { applicationId })` (English first, always),
+  `setApplicationLanguages(database, { applicationId, languages })` → `{ set: true, languages }` or refused
+  `language-invalid` (replaces the declared ones).
 - `/system-identifier-check` `isSystemIdentifier(text)` (lowercase words joined by `-`); `/defined-identifier-check`
   `isDefinedIdentifier(text)`; `/identifier-match` `identifierIs(column, value)`, `identifierConflict(scope?)`;
   `/branch-check` `isBranchName(text)`; `/uuid-check` `isUuid(text)`; `/return-address-check` `isReturnAddress(address)` (browser-safe).
@@ -211,9 +231,13 @@ value })` (not during a Ban; the old Identifier goes unless a Punishment holds i
 - `/email-address` `normalizeEmail(address)`; `/email-hint` `hintEmail(address)` (`a•••@g•••.com`);
   `/email-contact` `findEmailContact`, `findOrCreateEmailContact`; `/contact-link` `linkContact(database, { accountId,
 contactId, required? })`.
-- `/contact-addition`: `requestContactAddition(server, { accountId, address, language, clientAddress, solution })`,
-  `confirmContactAddition(server, { accountId, contactId, code, required?, language, clientAddress })` (the account's
-  other Emails get the "contact-added" notice). `/contact-removal`: `removeContact(database, { accountId, contactId })`
+- `/contact-addition`: `requestContactAddition(server, { accountId, address, clientAddress, solution })`,
+  `confirmContactAddition(server, { accountId, contactId, code, required?, clientAddress })` (the code and the account's
+  other Emails' "contact-added" notice, a required Communication, go in the account's language).
+- `/account-language`: `serverLanguages(server)`, `supportedLanguage(server, requested?)` (the requested one when the
+  server's Application speaks it, else `"en"`), `readAccountLanguage(server, { accountId })` → `{ chosen, language }`,
+  `accountLanguage(server, { accountId })`, `setAccountLanguage(server, { accountId, language })` → `{ changed: true }`
+  or refused `language-unsupported`, `contactLanguage(server, { contactId, requested? })`. `/contact-removal`: `removeContact(database, { accountId, contactId })`
   (never the last Email).
 - `/authentication-method`: `listAuthenticationMethods(database, { accountId })`. `/authentication-method-requirement`:
   `setAuthenticationMethodRequired(database, { accountId, authenticationMethodId, required })`.
@@ -235,23 +259,27 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   `foreignObject`, entities or a DOCTYPE, `javascript:` or `data:` addresses are refused. No paid scanner. Pieces:
   `/image-type` `sniffImageType`, `/image-end` `findImageEnd`, `/foreign-signature` `findForeignSignature`,
   `/svg-check` `checkSvg`.
+- `/file-record`: `insertFile(database, { applicationId, branch, area, thing, contentType, extension, byteSize })` →
+  `{ fileId, key }` (the kinds become rows), `readFiles(database, { fileIds } | { branch } | { applicationId })` →
+  `StoredFile[]` with their keys, `deleteBranchRow(database, branch)`.
 - `/file-removal`: `removeFiles(server, { fileIds })` → objects deleted and confirmed gone first, then the rows that
   point to them and the `file` rows (refused `file-storage` when an object stays). `/file-sweep`:
   `sweepOrphanFiles(server, { now? })` deletes objects under the server's branch with no `file` row, older than a day.
   `/branch-file-deletion`: `deleteBranchFiles(server, { branch })` → for a deleted branch, its file rows through
-  `removeFiles`, then any objects left under its prefix (refuses `index`, `development` and the server's own branch:
+  `removeFiles`, then any objects left under its prefix, then the branch's row (refuses `index`, `development` and the server's own branch:
   `branch-invalid`, `branch-protected`, `file-storage`).
 - `/account-export`: `exportAccount(database, { accountId })` → everything the account holds, as JSON (with
-  `lastActiveOn`).
+  `lastActiveOn` and `language`, null when none was chosen).
 - `/account-deletion`: `deleteAccount(server, { accountId })`: every Application the account owns goes too
   (`deleteApplication`, other accounts' Avatars in it included), then its Avatar, then the account; external files
   first and confirmed (refused `account`, `file-storage`). Deleting the owner of the site's own Application deletes
   that Application.
 - `/account-activity`: `recordActivity(database, { accountId, now? })` (at most one write per account per day; Sign Ins
   and the first use of an Access each day), `readLastActiveDay`, `activityDay(now)`. `/account-inactivity`:
-  `handleInactiveAccounts(server, { now?, language? })`, `INACTIVITY_WARNING_COMMUNICATION` (`inactivity-warning`): 2
-  years without activity deletes the account (Application owners too); warnings by email 6, 3 and 1 months before,
-  each sent once (a long gap sends only the most urgent), not sent when the account turned them off.
+  `handleInactiveAccounts(server, { now? })`, `INACTIVITY_WARNING_COMMUNICATION` (`inactivity-warning`): 2
+  years without activity deletes the account (Application owners too); warnings by email at each
+  `inactivity_warning_stage` (6, 3 and 1 months before), each sent once (a long gap sends only the most urgent), in
+  the account's language, not sent when the account turned them off.
 - `/communication-disabling-link`: `COMMUNICATION_DISABLING_PATH` (`/communication-disabling`),
   `sealCommunicationDisabling(server, { accountId, identifier })` (a sealed ticket, 60 days),
   `communicationDisablingLink(siteAddress, ticket)`, `disableCommunicationFromLink(server, { ticket })` → `{ disabled:
@@ -260,9 +288,11 @@ true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-
   the query or the form, so a one-click POST works too).
 - `/notification`: `createNotification`, `listNotifications`, `markNotificationRead`, `deleteNotification`.
   `/communication-disabled`: `disableCommunication`, `enableCommunication`, `listDisabledCommunications`,
-  `isCommunicationEnabled` (`AUTHENTICATION_CODE_COMMUNICATION` can't be turned off).
-- `/account-maintenance`: `runAccountMaintenance(server, { now?, language? })` daily, idempotent: inactive accounts
-  (`language` for the warnings, `"en"` by default), expired codes, Accesses, authorization codes, ended Punishments,
+  `listCommunications(database, { accountId })` → `{ identifier, required, enabled }[]`, `isCommunicationEnabled`,
+  `isCommunicationRequired`, `AUTHENTICATION_CODE_COMMUNICATION`, `CONTACT_ADDED_COMMUNICATION` (both required: never
+  turned off).
+- `/account-maintenance`: `runAccountMaintenance(server, { now? })` daily, idempotent: inactive accounts (each
+  warned in its language), expired codes, Accesses, authorization codes, ended Punishments,
   rate limits, used challenges, orphan objects. The report: `authenticationCodes`, `accesses`, `authorizationCodes`,
   `punishments`, `contacts`, `identifiers`, `rateLimitBuckets`, `usedChallenges`, `inactiveAccountsDeleted`,
   `inactivityWarnings`, `inactivityWarningsFailed`, `orphanObjects`.
@@ -357,7 +387,9 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
 removeAvatar() })` (PNG, JPEG, GIF, WebP, AVIF or SVG, shown as uploaded; the site's `changeAvatar` passes the file's
   `name` as `fileName` and its `type` as `contentType` to `setAvatar`); `NameCard({ locale, name: Promise<string>,
 changeName(name) })`; `IdentifierCard({ locale, identifier: Promise<string>, identifierAvailability(value),
-changeIdentifier(value) })` (copy button, live availability); `AuthorizationGroupList({ locale, groups:
+changeIdentifier(value) })` (copy button, live availability); `LanguageCard({ locale, language: Promise<{ language,
+languages }>, changeLanguage(language) })` (the account's one language for its Emails and Notifications, chosen among
+  the current Application's; `languageName(identifier, locale)`); `AuthorizationGroupList({ locale, groups:
 Promise<{ applicationIdentifier, groupIdentifier }[]>, words })` (never the Index one).
 - **Authentication:** `EmailList({ locale, emails: Promise<ListedEmail[]>, challenge, requestEmail({ address, solution
 }) → { status: "sent", contactId, expiresAt, resendAt } | refusal, confirmEmail({ contactId, code, required }),
@@ -375,8 +407,8 @@ actionIdentifiers, expiresAt: string | null }) → { status: "created", token } 
   a copy button).
 - **Notifications:** `NotificationInbox({ locale, notifications: Promise<{ id, identifier, createdAt, readAt }[]>,
 words, markRead(ids), deleteNotification(id) })`; `CommunicationList({ locale, communications: Promise<{ identifier,
-enabled }[]>, words, setCommunication({ identifier, enabled }) })` (Authentication Codes locked on; the site lists
-  `inactivity-warning` among its Communications).
+required, enabled }[]>, words, setCommunication({ identifier, enabled }) })` (required ones locked on: Authentication
+  Codes and the notice that an Email was added; the site passes `listCommunications`).
 - **Applications:** `ApplicationList({ locale, applications: Promise<ApplicationDetail[]>, words, createApplication(identifier),
 deleteApplication(applicationId), …ApplicationActions })` (`/application-list/type`: Actions, Authorization Groups
   with their Actions and members, Rules with their Punishments, return addresses, the secret shown once), built from

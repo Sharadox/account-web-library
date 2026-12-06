@@ -3,7 +3,7 @@ export interface CodeDelivery {
   /** The Email it goes to (lowercase). */
   address: string;
   code: string;
-  /** The reader's language (`en`, `pt-PT`…); channels fall back to English. */
+  /** The reader's language (`en`, `pt-PT`…: the account's, see `contactLanguage`); channels fall back to English. */
   language: string;
   expiresAt: Date;
 }
@@ -16,12 +16,12 @@ export type Notice =
    * The account will be deleted for inactivity in `monthsLeft` months, on `deletionOn` (`yyyy-mm-dd`, UTC), unless it
    * signs in; `ticket` (`sealCommunicationDisabling`) makes the link that turns these warnings off.
    */
-  | { kind: "inactivity-warning"; monthsLeft: 6 | 3 | 1; deletionOn: string; ticket: string };
+  | { kind: "inactivity-warning"; monthsLeft: number; deletionOn: string; ticket: string };
 
 /** A Notice to deliver to a Contact. */
 export interface NoticeDelivery {
   address: string;
-  /** The reader's language; channels fall back to English. */
+  /** The reader's language (the account's, see `accountLanguage`); channels fall back to English. */
   language: string;
   notice: Notice;
 }

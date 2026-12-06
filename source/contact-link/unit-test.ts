@@ -17,10 +17,15 @@ test("links a free Contact to an account as a Contact Authentication Method, Req
   expect(linked).toEqual({ linked: true, authenticationMethodId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   const method = await memory.database
     .selectFrom("authentication_method")
-    .select(["required", "account_id"])
-    .where("id", "=", linked.linked ? linked.authenticationMethodId : "")
+    .innerJoin(
+      "required_authentication_method",
+      "required_authentication_method.authentication_method_id",
+      "authentication_method.id",
+    )
+    .select("authentication_method.account_id")
+    .where("authentication_method.id", "=", linked.linked ? linked.authenticationMethodId : "")
     .executeTakeFirstOrThrow();
-  expect(method).toEqual({ required: true, account_id: ana.accountId });
+  expect(method).toEqual({ account_id: ana.accountId });
   expect(await linkContact(memory.database, { accountId: ana.accountId, contactId })).toEqual({
     linked: false,
     reason: "already",

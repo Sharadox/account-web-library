@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { defineAction, deleteAction, listActions } from "@sharadox/account-web-library/action";
+import {
+  defineAction,
+  deleteAction,
+  listActions,
+  setAuthenticationRequired,
+} from "@sharadox/account-web-library/action";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -58,4 +63,9 @@ test("refuses anyone but the owner, and identifiers that aren't identifiers", as
     deleted: false,
     reason: "owner",
   });
+});
+
+test("making no Actions require Authentication changes nothing", async () => {
+  await expect(setAuthenticationRequired(context.server.database, [], true)).resolves.toBeUndefined();
+  expect(await context.server.database.selectFrom("authentication_required_action").selectAll().execute()).toEqual([]);
 });

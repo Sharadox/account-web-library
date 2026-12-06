@@ -1,3 +1,4 @@
+import { findKindId } from "@sharadox/account-web-library/kind";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { sql } from "kysely";
 import { activityDay, readLastActiveDay, recordActivity } from "@sharadox/account-web-library/account-activity";
@@ -25,14 +26,26 @@ test("records the day once, moves it forward only, and starts a new idle period 
   await database
     .insertInto("inactivity_warning")
     .values([
-      { account_id: accountId, months_left: 6 },
-      { account_id: accountId, months_left: 3 },
+      {
+        account_id: accountId,
+        inactivity_warning_stage_id: (await findKindId(database, "inactivity_warning_stage", "six-months"))!,
+      },
+      {
+        account_id: accountId,
+        inactivity_warning_stage_id: (await findKindId(database, "inactivity_warning_stage", "three-months"))!,
+      },
     ])
     .execute();
   await recordActivity(database, { accountId, now: DECEMBER_SIXTH });
   expect(await readLastActiveDay(database, { accountId })).toBe("2026-12-06");
   expect(await database.selectFrom("inactivity_warning").select("id").execute()).toEqual([]);
-  await database.insertInto("inactivity_warning").values({ account_id: accountId, months_left: 6 }).execute();
+  await database
+    .insertInto("inactivity_warning")
+    .values({
+      account_id: accountId,
+      inactivity_warning_stage_id: (await findKindId(database, "inactivity_warning_stage", "six-months"))!,
+    })
+    .execute();
   // The same day and an earlier one change nothing, warnings included.
   await recordActivity(database, { accountId, now: DECEMBER_SIXTH - 60_000 });
   await recordActivity(database, { accountId, now: DECEMBER_SIXTH - 2 * DAY });

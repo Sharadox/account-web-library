@@ -1,3 +1,4 @@
+import { insertFile } from "@sharadox/account-web-library/file-record";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication, deleteApplication, listOwnedApplications } from "@sharadox/account-web-library/application";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -57,21 +58,17 @@ test("only the owner deletes it, its file objects first, then the files' rows an
   const bea = await createTestAccount(database, "bea");
   const created = await createApplication(database, { ownerAccountId: ana.accountId, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
-  const file = await database
-    .insertInto("file")
-    .values({
-      application_id: created.applicationId,
-      branch: "x.development",
-      area: "account",
-      thing: "avatar",
-      extension: "png",
-      content_type: "image/png",
-      byte_size: 3,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const { fileId, key: identifier } = await insertFile(database, {
+    applicationId: created.applicationId,
+    branch: "x.development",
+    area: "account",
+    thing: "avatar",
+    contentType: "image/png",
+    extension: "png",
+    byteSize: 3,
+  });
+  const file = { id: fileId };
   await database.insertInto("account_avatar").values({ account_id: bea.accountId, file_id: file.id }).execute();
-  const identifier = `x.development/account/avatar/${file.id}.png`;
   await fileStorage.put(identifier, new Uint8Array([1, 2, 3]), "image/png");
   expect(
     await deleteApplication(context.server, { actorAccountId: bea.accountId, applicationId: created.applicationId }),

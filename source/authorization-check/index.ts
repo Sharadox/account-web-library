@@ -32,7 +32,14 @@ export async function may(
     .select((expression) => [
       "action.id",
       "action.application_id",
-      "action.requires_authentication",
+      expression
+        .exists(
+          expression
+            .selectFrom("authentication_required_action")
+            .select("authentication_required_action.id")
+            .whereRef("authentication_required_action.action_id", "=", "action.id"),
+        )
+        .as("requires_authentication"),
       expression
         .exists(
           expression

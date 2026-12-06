@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { confirmContactAddition, requestContactAddition } from "@sharadox/account-web-library/contact-addition";
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
+import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
+import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
 import { listAuthenticationMethods } from "@sharadox/account-web-library/authentication-method";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -14,7 +17,6 @@ const request = async (accountId: string, address: string, now = 0) =>
   requestContactAddition(test_.server, {
     accountId,
     address,
-    language: "en",
     clientAddress: "203.0.113.7",
     solution: await createTestSolution(test_.server, now),
     now,
@@ -31,7 +33,6 @@ test("an Email joins the account once its code is proven, and the account's othe
     accountId: ana.accountId,
     contactId: sent.contactId,
     code: code === "000000" ? "111111" : "000000",
-    language: "en",
     clientAddress: "203.0.113.7",
     now: 1,
   });
@@ -41,7 +42,6 @@ test("an Email joins the account once its code is proven, and the account's othe
     contactId: sent.contactId,
     code,
     required: true,
-    language: "en",
     clientAddress: "203.0.113.7",
     now: 1,
   });
@@ -57,12 +57,17 @@ test("an Email joins the account once its code is proven, and the account's othe
   ]);
 });
 
-test("an account that disabled the notice isn't told", async () => {
+test("the notice can't be turned off, and goes in the account's language, as does the new Email's code", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  await test_.server.database
-    .insertInto("communication_disabled")
-    .values({ account_id: ana.accountId, identifier: "contact-added" })
-    .execute();
+  expect(
+    await disableCommunication(test_.server.database, { accountId: ana.accountId, identifier: "contact-added" }),
+  ).toEqual({
+    disabled: false,
+    reason: "required",
+  });
+  test_.server.application = { ...test_.server.application, languages: ["pt-PT"] };
+  await setUpAccountApplication(test_.server, { ownerAccountId: ana.accountId });
+  await setAccountLanguage(test_.server, { accountId: ana.accountId, language: "pt-PT" });
   const sent = await request(ana.accountId, "new@example.com");
   if (sent.status !== "sent") throw new Error(sent.reason);
   await sent.deliver();
@@ -70,13 +75,15 @@ test("an account that disabled the notice isn't told", async () => {
     accountId: ana.accountId,
     contactId: sent.contactId,
     code: test_.codes[0]!.code,
-    language: "en",
     clientAddress: "203.0.113.7",
     now: 1,
   });
   if (!added.added) throw new Error(added.reason);
   await added.deliver();
-  expect(test_.notices).toEqual([]);
+  expect(test_.codes.map(({ language }) => language)).toEqual(["pt-PT"]);
+  expect(test_.notices).toEqual([
+    { address: "ana@example.com", language: "pt-PT", notice: { kind: "contact-added", address: "new@example.com" } },
+  ]);
 });
 
 test("refuses an invalid address, one already the account's, and (once proven) one of another account", async () => {
@@ -92,7 +99,6 @@ test("refuses an invalid address, one already the account's, and (once proven) o
       accountId: ana.accountId,
       contactId: sent.contactId,
       code: test_.codes[0]!.code,
-      language: "en",
       clientAddress: "203.0.113.7",
       now: 1,
     }),
@@ -102,7 +108,6 @@ test("refuses an invalid address, one already the account's, and (once proven) o
     accountId: ana.accountId,
     contactId: sent.contactId,
     code: "1",
-    language: "en",
     clientAddress: "198.51.100.1",
     now: 0,
   });
@@ -111,7 +116,6 @@ test("refuses an invalid address, one already the account's, and (once proven) o
       accountId: ana.accountId,
       contactId: sent.contactId,
       code: "1",
-      language: "en",
       clientAddress: "198.51.100.1",
       now: 0,
     }),
@@ -122,4 +126,23 @@ test("refuses an invalid address, one already the account's, and (once proven) o
     status: "refused",
     reason: "too-soon",
   });
+});
+
+test("were the notice no longer required, an account that turned it off isn't told", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  await test_.server.database.deleteFrom("required_communication").execute();
+  await disableCommunication(test_.server.database, { accountId: ana.accountId, identifier: "contact-added" });
+  const sent = await request(ana.accountId, "new@example.com");
+  if (sent.status !== "sent") throw new Error(sent.reason);
+  await sent.deliver();
+  const added = await confirmContactAddition(test_.server, {
+    accountId: ana.accountId,
+    contactId: sent.contactId,
+    code: test_.codes[0]!.code,
+    clientAddress: "203.0.113.7",
+    now: 1,
+  });
+  if (!added.added) throw new Error(added.reason);
+  await added.deliver();
+  expect(test_.notices).toEqual([]);
 });

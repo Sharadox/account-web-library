@@ -26,7 +26,20 @@ test("makes one of the account's methods Required or not; another account's is l
       required: true,
     }),
   ).toEqual({ changed: false });
-  const rows = await memory.database.selectFrom("authentication_method").select(["id", "required"]).execute();
-  expect(rows.find(({ id }) => id === ana.authenticationMethodId)?.required).toBe(true);
-  expect(rows.find(({ id }) => id === bea.authenticationMethodId)?.required).toBe(false);
+  const rows = await memory.database
+    .selectFrom("required_authentication_method")
+    .select("authentication_method_id")
+    .execute();
+  expect(rows).toEqual([{ authentication_method_id: ana.authenticationMethodId }]);
+});
+
+test("a Required method made not Required again loses its row", async () => {
+  const ana = await createTestAccount(memory.database, "ana");
+  const change = { accountId: ana.accountId, authenticationMethodId: ana.authenticationMethodId };
+  await setAuthenticationMethodRequired(memory.database, { ...change, required: true });
+  await setAuthenticationMethodRequired(memory.database, { ...change, required: true });
+  expect(await setAuthenticationMethodRequired(memory.database, { ...change, required: false })).toEqual({
+    changed: true,
+  });
+  expect(await memory.database.selectFrom("required_authentication_method").selectAll().execute()).toEqual([]);
 });

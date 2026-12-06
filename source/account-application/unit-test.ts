@@ -6,6 +6,7 @@ import {
   setUpAccountApplication,
 } from "@sharadox/account-web-library/account-application";
 import { listActions } from "@sharadox/account-web-library/action";
+import { listApplicationLanguages } from "@sharadox/account-web-library/application-language";
 import { listApplicationAuthorizationGroups } from "@sharadox/account-web-library/authorization-group";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -23,6 +24,9 @@ test("the account system's own Actions, those requiring Authentication, and thos
     true,
   );
   expect(ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "sign-out")?.requiresAuthentication).toBe(false);
+  expect(
+    ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "account-language-change")?.requiresAuthentication,
+  ).toBe(false);
 });
 
 test("sets up the server's Application once: its Actions, all granted to its Index group, every account in it", async () => {
@@ -58,5 +62,17 @@ test("the server's Application id, once set up; before, an error says what to do
   const { applicationId } = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
   expect(await serverApplicationId({ ...server, application: { ...server.application, identifier: "EXAMPLE" } })).toBe(
     applicationId,
+  );
+});
+
+test("stores the languages the server's Application speaks, and refuses one that isn't BCP 47", async () => {
+  const { server } = context;
+  const owner = await createTestAccount(server.database, "owner");
+  server.application = { ...server.application, languages: ["pt-PT"] };
+  const { applicationId } = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
+  expect(await listApplicationLanguages(server.database, { applicationId })).toEqual(["en", "pt-PT"]);
+  server.application = { ...server.application, languages: ["Portuguese"] };
+  await expect(setUpAccountApplication(server, { ownerAccountId: owner.accountId })).rejects.toThrow(
+    `the Application "example" declares a language that isn't BCP 47`,
   );
 });
