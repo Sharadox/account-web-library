@@ -29,15 +29,19 @@ const byApplication = (actions: ActionReference[]) => {
 function CreationView({ locale, actions, words, createAccess }: Shown) {
   const [stage, setStage] = useState<"closed" | "form" | "token">("closed");
   const [dated, setDated] = useState(false);
+  const [chosenApplication, setChosenApplication] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState("");
   const { notify } = useToast();
   const text = ACCOUNT_WORDS.access;
   const common = ACCOUNT_WORDS.common;
+  const applications = actions ? byApplication(actions) : [];
+  const shown = applications.find(([identifier]) => identifier === chosenApplication)?.[1] ?? [];
 
   const open = () => {
     setStage("form");
+    setChosenApplication(applications[0]![0]);
     setDated(false);
     setError(null);
   };
@@ -45,7 +49,7 @@ function CreationView({ locale, actions, words, createAccess }: Shown) {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const chosen = form.getAll("action").map((value) => JSON.parse(String(value)) as ActionReference);
+    const actionIdentifiers = form.getAll("action").map(String);
     let expiresAt: string | null = null;
     if (dated) {
       const moment = new Date(String(form.get("expiresAt")));
@@ -55,7 +59,7 @@ function CreationView({ locale, actions, words, createAccess }: Shown) {
     }
     setPending(true);
     setError(null);
-    const answer = await createAccess({ actions: chosen, expiresAt });
+    const answer = await createAccess({ applicationIdentifier: chosenApplication, actionIdentifiers, expiresAt });
     setPending(false);
     if ("token" in answer) {
       setToken(answer.token);
@@ -69,7 +73,7 @@ function CreationView({ locale, actions, words, createAccess }: Shown) {
       description={say(text.createText, locale)}
       action={
         stage === "closed" && (
-          <Button icon="plus" disabled={!actions} onClick={open}>
+          <Button icon="plus" disabled={applications.length === 0} onClick={open}>
             {say(ACCOUNT_WORDS.section.createAccess, locale)}
           </Button>
         )
@@ -77,24 +81,26 @@ function CreationView({ locale, actions, words, createAccess }: Shown) {
     >
       {stage === "form" && (
         <form className={styles.form} onSubmit={(event) => void submit(event)}>
-          {actions!.length > 0 && (
-            <div className={styles.actions}>
-              <p className={styles.label}>{say(text.specificActions, locale)}</p>
-              {byApplication(actions!).map(([applicationIdentifier, list]) => (
-                <fieldset key={applicationIdentifier} className={styles.group}>
-                  <legend>{identifierWord(words, applicationIdentifier)}</legend>
-                  {list.map((action) => (
-                    <Checkbox
-                      key={action.actionIdentifier}
-                      name="action"
-                      value={JSON.stringify(action)}
-                      label={identifierWord(words, action.actionIdentifier, applicationIdentifier)}
-                    />
-                  ))}
-                </fieldset>
-              ))}
-            </div>
-          )}
+          <Select
+            label={say(text.application, locale)}
+            value={chosenApplication}
+            onChange={setChosenApplication}
+            options={applications.map(([identifier]) => ({
+              value: identifier,
+              label: identifierWord(words, identifier),
+            }))}
+          />
+          <fieldset className={styles.group}>
+            <legend>{say(text.specificActions, locale)}</legend>
+            {shown.map((action) => (
+              <Checkbox
+                key={`${chosenApplication}.${action.actionIdentifier}`}
+                name="action"
+                value={action.actionIdentifier}
+                label={identifierWord(words, action.actionIdentifier, chosenApplication)}
+              />
+            ))}
+          </fieldset>
           <Select
             label={say(text.expiration, locale)}
             value={dated ? "date" : "never"}
@@ -145,8 +151,9 @@ function LoadedCreation({ actions, ...properties }: AccessCreationPanelPropertie
 }
 
 /**
- * Creating an Access for a program or an agent: Create Access opens the form, with its specific Actions to choose
- * (grouped by Application; none chosen: whatever the account may) and its expiration (No Expiration, or a date and
+ * Creating an Access for a program or an agent: Create Access opens the form, with its one Application (an Access is
+ * valid in one Application only; the first is chosen) and that Application's specific Actions to choose (none
+ * chosen: whatever the account may there) and its expiration (No Expiration, or a date and
  * time, which must be in the future). The token is shown once, with a copy button, until closed. The card shows at
  * once; the Actions stream in.
  *

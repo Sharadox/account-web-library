@@ -230,8 +230,8 @@ export const ACCOUNT_WORDS = {
     },
     signOutAll: { en: "Sign Out of All", pt: "Terminar Sessão em Todos" },
     createText: {
-      en: "An Access for a program or an agent: it can do what your Account may, or only the Actions you choose, until the date you choose or without expiration.",
-      pt: "Um Acesso para um programa ou um agente: pode fazer o que a sua Conta pode, ou só as Ações que escolher, até à data que escolher ou sem expiração.",
+      en: "An Access for a program or an agent, valid in one Application: there it can do what your Account may, or only the Actions you choose, until the date you choose or without expiration.",
+      pt: "Um Acesso para um programa ou um agente, válido numa Aplicação: aí pode fazer o que a sua Conta pode, ou só as Ações que escolher, até à data que escolher ou sem expiração.",
     },
     specificActions: { en: "Only These Actions", pt: "Só Estas Ações" },
     expiration: { en: "Expiration", pt: "Expiração" },

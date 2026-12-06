@@ -38,13 +38,15 @@ test("no specific Actions and no expiration: the token shown once, with a copy b
   const createAccess = vi.fn(async () => ({ status: "created" as const, token: "secret-token" }));
   await act(async () => render(panel({ createAccess })));
   fireEvent.click(screen.getByRole("button", { name: "Create Access" }));
-  const shop = screen.getByRole("group", { name: "Shop" });
+  expect(screen.getByRole("combobox", { name: "Application" }).textContent).toContain("Shop");
+  const shop = screen.getByRole("group", { name: "Only These Actions" });
   expect(within(shop).getByRole("checkbox", { name: "Refund an Order" })).toBeTruthy();
   expect(within(shop).getByRole("checkbox", { name: "order-read" })).toBeTruthy();
+  expect(screen.queryByRole("checkbox", { name: "account-read" })).toBeNull();
   expect(screen.getByRole("combobox", { name: "Expiration" }).textContent).toContain("No Expiration");
   expect(screen.queryByLabelText("Date and Time")).toBeNull();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
-  expect(createAccess).toHaveBeenCalledWith({ actions: [], expiresAt: null });
+  expect(createAccess).toHaveBeenCalledWith({ applicationIdentifier: "shop", actionIdentifiers: [], expiresAt: null });
   expect(screen.getByText("secret-token")).toBeTruthy();
   expect(screen.getByText(/shown only once/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
@@ -54,13 +56,34 @@ test("no specific Actions and no expiration: the token shown once, with a copy b
   expect(screen.getByRole("button", { name: "Create Access" })).toBeTruthy();
 });
 
+test("an Access is for one Application: choosing another shows its Actions and forgets the others", async () => {
+  const createAccess = vi.fn(async () => ({ status: "created" as const, token: "secret-token" }));
+  await act(async () => render(panel({ createAccess })));
+  fireEvent.click(screen.getByRole("button", { name: "Create Access" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Refund an Order" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Application" }));
+  fireEvent.click(screen.getByRole("option", { name: "Account" }));
+  expect(screen.queryByRole("checkbox", { name: "Refund an Order" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "account-read" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+  expect(createAccess).toHaveBeenCalledWith({
+    applicationIdentifier: "account",
+    actionIdentifiers: ["account-read"],
+    expiresAt: null,
+  });
+});
+
+test("no Application to give an Access to: Create Access stays disabled", async () => {
+  await act(async () => render(panel({ actions: Promise.resolve([]) })));
+  expect((screen.getByRole("button", { name: "Create Access" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 test("specific Actions and a date: sent as ISO; a past date is refused here; a refusal keeps the form; Cancel", async () => {
   vi.useFakeTimers({ now: new Date("2026-12-06T10:00:00.000Z"), toFake: ["Date"] });
   const createAccess = vi.fn(async () => ({ reason: "authorization" }) as const);
   await act(async () => render(panel({ createAccess })));
   fireEvent.click(screen.getByRole("button", { name: "Create Access" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Refund an Order" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "account-read" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Expiration" }));
   fireEvent.click(screen.getByRole("option", { name: "On a Date and Time" }));
   const date = screen.getByLabelText("Date and Time");
@@ -72,10 +95,8 @@ test("specific Actions and a date: sent as ISO; a past date is refused here; a r
   fireEvent.change(date, { target: { value: "2027-01-01T10:00" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
   expect(createAccess).toHaveBeenCalledWith({
-    actions: [
-      { applicationIdentifier: "shop", actionIdentifier: "order-refund" },
-      { applicationIdentifier: "account", actionIdentifier: "account-read" },
-    ],
+    applicationIdentifier: "shop",
+    actionIdentifiers: ["order-refund"],
     expiresAt: new Date("2027-01-01T10:00").toISOString(),
   });
   expect(screen.getByRole("alert").textContent).toBe("Your Access isn't allowed to do that.");
