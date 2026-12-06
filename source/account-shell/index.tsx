@@ -21,8 +21,8 @@ const topOf = (element: HTMLElement) =>
   element.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
 
 /**
- * The account site as an application: the main areas across the top (Overview, Profile, Security, Notifications,
- * Privacy, Administration), and the open area as one page, its heading and its sections, with a side menu (sticky
+ * Account Settings as an application: the areas across the top (Profile, Authentication, Access, Notifications,
+ * Applications, Data), and the open area as one page, its heading and its sections, with a side menu (sticky
  * beside them; across, on phones) that glides to each, even in the middle of another glide, and marks the one being
  * read as the page scrolls. Put it in a layout: it stays while only the area's page changes, so whatever is open
  * around it (the account menu, the bell) stays open.

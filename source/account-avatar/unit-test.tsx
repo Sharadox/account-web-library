@@ -13,11 +13,11 @@ test("initials: first and last words, whole characters", () => {
 });
 
 test("the picture when there is one, its initials otherwise", () => {
-  const { container, rerender } = render(<AccountAvatar name="Ana Silva" pictureUrl="/picture/a.webp" size={44} />);
+  const { container, rerender } = render(<AccountAvatar name="Ana Silva" avatarUrl="/picture/a.webp" size={44} />);
   const image = container.querySelector("img")!;
   expect(image.getAttribute("alt")).toBe("");
   expect(image.getAttribute("width")).toBe("44");
-  rerender(<AccountAvatar name="Ana Silva" pictureUrl={null} className="mine" />);
+  rerender(<AccountAvatar name="Ana Silva" avatarUrl={null} className="mine" />);
   const span = container.querySelector("span")!;
   expect(span.textContent).toBe("AS");
   expect(span.className).toContain("mine");

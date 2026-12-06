@@ -23,15 +23,15 @@ export function initials(name: string): string {
  * always written or said next to it.
  *
  * @example
- * <AccountAvatar name={account.name} pictureUrl={account.pictureUrl} />
+ * <AccountAvatar name={account.name} avatarUrl={account.avatarUrl} />
  */
-export function AccountAvatar({ name, pictureUrl, size = 36, className }: AccountAvatarProperties) {
+export function AccountAvatar({ name, avatarUrl, size = 36, className }: AccountAvatarProperties) {
   const style = { "--size": `${size}px` } as CSSProperties;
-  if (pictureUrl)
+  if (avatarUrl)
     return (
-      // Already sized and in WebP by the account site, so it isn't optimized again.
+      // Shown exactly as uploaded (SVG included), so it is never optimized.
       <Image
-        src={pictureUrl}
+        src={avatarUrl}
         alt=""
         width={size}
         height={size}

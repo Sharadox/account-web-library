@@ -1,43 +1,30 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@sharadox/interface-web-library/button";
-import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { CodeBoxes } from "@sharadox/interface-web-library/code-boxes";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
+import { formatClock, useCountdown } from "@sharadox/account-web-library/account-countdown";
+import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import styles from "./index.module.scss";
 import type { CodeDialogProperties } from "@sharadox/account-web-library/code-dialog/type";
 
-/** Minutes and seconds, as a clock shows them: 1:05. */
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-
-/** The seconds left of a code that lasts `lifetime` seconds from `since`, ticking every second. */
-function useCountdown(lifetime: number | undefined, since: number): number | undefined {
-  const [now, setNow] = useState(since);
-  useEffect(() => {
-    if (lifetime === undefined) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
-  }, [lifetime, since]);
-  if (lifetime === undefined) return undefined;
-  return Math.max(0, lifetime - Math.floor((Math.max(now, since) - since) / 1_000));
-}
-
-/** The pop-up's inside, made again each time it opens (so the count and the boxes start afresh). */
+/** The pop-up's inside, made again each time it opens (so the boxes start afresh). */
 function CodeBody({
   locale,
   onClose,
   text,
   onSubmit,
+  expiresAt,
+  resendAt,
   onResend,
-  lifetimeSeconds,
 }: Omit<CodeDialogProperties, "open" | "title">) {
   const [pending, setPending] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [resent, setResent] = useState(false);
-  const [since, setSince] = useState(() => Date.now());
-  const left = useCountdown(lifetimeSeconds, since);
+  const left = useCountdown(expiresAt);
+  const wait = useCountdown(resendAt);
   const errorId = useId();
   const words = ACCOUNT_WORDS.code;
   const expired = left === 0;
@@ -55,20 +42,40 @@ function CodeBody({
 
   const resend = async () => {
     setError(null);
-    await onResend!();
+    setResent(false);
+    setSending(true);
+    const refusal = await onResend!();
+    setSending(false);
+    if (refusal) return setError(refusal);
     setResent(true);
-    setSince(Date.now());
     setAttempt(attempt + 1);
   };
+
+  const resendButton = onResend && (
+    <Button
+      look={expired ? "primary" : "plain"}
+      onClick={() => void resend()}
+      pending={sending}
+      disabled={Boolean(wait)}
+    >
+      {wait ? `${say(words.resendIn, locale)} ${formatClock(wait)}` : say(words.resend, locale)}
+    </Button>
+  );
+  const errorLine = error && (
+    <p id={errorId} className={styles.error} role="alert">
+      {error}
+    </p>
+  );
 
   return (
     <>
       <div className={styles.text}>{text}</div>
       {expired ? (
         <div className={styles.expired}>
-          <p role="alert">{say(words.expired, locale)}</p>
+          <p>{say(words.expired, locale)}</p>
+          {errorLine}
           <div className={styles.buttons}>
-            {onResend && <Button onClick={resend}>{say(words.resend, locale)}</Button>}
+            {resendButton}
             <Button look="secondary" onClick={onClose}>
               {say(ACCOUNT_WORDS.common.cancel, locale)}
             </Button>
@@ -81,7 +88,7 @@ function CodeBody({
             label={say(words.label, locale)}
             digitLabel={say(words.digit, locale)}
             ofLabel={say(words.of, locale)}
-            onComplete={submit}
+            onComplete={(code) => void submit(code)}
             invalid={Boolean(error)}
             disabled={pending}
             describedBy={error ? errorId : undefined}
@@ -89,23 +96,15 @@ function CodeBody({
           />
           {left !== undefined && (
             <p className={styles.countdown}>
-              {say(words.expiresIn, locale)} {clock(left)}
+              {say(words.expiresIn, locale)} {formatClock(left)}
             </p>
           )}
           <p className={styles.status} aria-live="polite">
             {pending && say(words.checking, locale)}
             {resent && !pending && !error && say(words.resent, locale)}
           </p>
-          {error && (
-            <p id={errorId} className={styles.error} role="alert">
-              {error}
-            </p>
-          )}
-          {onResend && (
-            <Button look="plain" onClick={resend}>
-              {say(words.resend, locale)}
-            </Button>
-          )}
+          {errorLine}
+          {resendButton}
         </>
       )}
     </>
@@ -113,12 +112,13 @@ function CodeBody({
 }
 
 /**
- * A pop-up in the middle of the screen asking for a one-time code: 6 boxes sent the moment they're full, a loader while it's checked, the reason when it's refused (the boxes start again), and "Send a
- * new code" for emailed codes. With `lifetimeSeconds`, a countdown shows how long the code lasts; once it runs out,
- * only "Send a new code" and "Cancel" are left.
+ * A pop-up in the middle of the screen asking for a one-time code: one square box per digit spread over its width,
+ * sent the moment they're full, a loader while it's checked, the reason when it's refused (the boxes start again).
+ * With `expiresAt`, a countdown to the code's expiry; once it runs out, only "Send a New Code" and "Cancel" are left.
+ * With `onResend`, "Send a New Code", counting down to `resendAt` first.
  *
  * @example
- * <CodeDialog locale="en" open title="Check your email" text={…} lifetimeSeconds={600} onSubmit={check} onClose={close} />
+ * <CodeDialog locale="en" open title="Check Your Email" text={…} expiresAt={expiresAt} resendAt={resendAt} onSubmit={check} onResend={send} onClose={close} />
  */
 export function CodeDialog({ open, title, ...body }: CodeDialogProperties) {
   return (

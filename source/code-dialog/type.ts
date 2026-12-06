@@ -10,8 +10,10 @@ export interface CodeDialogProperties {
   text: ReactNode;
   /** Checks the code: an error to show, or null when it passed (the caller then closes or moves on). */
   onSubmit: (code: string) => Promise<string | null>;
-  /** A "Send a new code" button, for emailed codes. */
-  onResend?: () => Promise<void>;
-  /** How long the code lasts from the moment it's asked for (an emailed code: 600): shown as a countdown. */
-  lifetimeSeconds?: number;
+  /** When the code expires (an ISO date): counted down; once passed, only a new code or Cancel are left. */
+  expiresAt?: string;
+  /** When a new code may be sent (an ISO date): "Send a New Code" counts down to it. */
+  resendAt?: string;
+  /** Sends a new code (emailed codes): an error to show, or null (the caller then gives the new `expiresAt`, `resendAt`). */
+  onResend?: () => Promise<string | null>;
 }
