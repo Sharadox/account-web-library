@@ -3,24 +3,32 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type {
   CommunicationDisabling,
   CommunicationEnabling,
+  CommunicationSetting,
 } from "@sharadox/account-web-library/communication-disabled/type";
 import type { CommunicationView } from "@sharadox/account-web-library/communication-list/type";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { kindId } from "@sharadox/account-web-library/kind";
 import { isSystemIdentifier } from "@sharadox/account-web-library/system-identifier-check";
+import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
-/** The identifier of Communications about Authentication Codes (required: never turned off). */
+/** The identifier of Communications about Authentication Codes (required: never turned off; only to Contacts). */
 export const AUTHENTICATION_CODE_COMMUNICATION = "authentication-code";
 
-/** The identifier of the Communication sent to an account's other Emails when one is added (required). */
+/** The identifier of the Communication sent to an account when an Email is added to it. */
 export const CONTACT_ADDED_COMMUNICATION = "contact-added";
 
+/** The identifier of the Communication sent to an account an Application punished. */
+export const PUNISHMENT_ISSUED_COMMUNICATION = "punishment-issued";
+
+/** The identifier of the Communication sent to an account when its Punishment Review is decided. */
+export const PUNISHMENT_REVIEW_DECIDED_COMMUNICATION = "punishment-review-decided";
+
 /**
- * Whether a Communication is required (a `required_communication` row: Authentication Codes, an Email added), so it
- * can never be turned off.
+ * Whether a Communication is required (a `required_communication` row: Authentication Codes), so it can never be
+ * turned off.
  *
  * @example
- * await isCommunicationRequired(database, "contact-added"); // true
+ * await isCommunicationRequired(database, "authentication-code"); // true
  */
 export async function isCommunicationRequired(database: Kysely<AccountDatabase>, identifier: string): Promise<boolean> {
   const row = await database
@@ -32,120 +40,225 @@ export async function isCommunicationRequired(database: Kysely<AccountDatabase>,
   return row !== undefined;
 }
 
+/** The account's link to one of its Contacts (undefined: not its Contact). */
+const accountContactId = async (database: Kysely<AccountDatabase>, accountId: string, contactId: string) =>
+  isUuid(contactId)
+    ? (
+        await database
+          .selectFrom("account_contact")
+          .select("id")
+          .where("account_id", "=", accountId)
+          .where("contact_id", "=", contactId)
+          .executeTakeFirst()
+      )?.id
+    : undefined;
+
+/** Whether the account has an Application Account in an Application. */
+export const hasApplicationAccount = async (
+  database: Kysely<AccountDatabase>,
+  accountId: string,
+  applicationId: string,
+): Promise<boolean> =>
+  isUuid(applicationId) &&
+  (await database
+    .selectFrom("application_account")
+    .select("id")
+    .where("account_id", "=", accountId)
+    .where("application_id", "=", applicationId)
+    .executeTakeFirst()) !== undefined;
+
 /**
- * Turns a Communication off for an account (in-application Notifications and Emails with that identifier), never a
- * required one. A Communication not seen before becomes a row of `communication`. Turning it off twice changes
- * nothing.
+ * Turns a Communication off for an account, in an Application (`type: "application"`: no entry in the bell) or for
+ * one of its Contacts (`type: "contact"`: no Email to it), never a required one. A Communication not seen before
+ * becomes a row of `communication`, on every type. Turning it off twice changes nothing.
  *
  * @example
- * await disableCommunication(database, { accountId, identifier: "inactivity-warning" });
+ * await disableCommunication(database, { accountId, identifier: "inactivity-warning", type: "contact", contactId });
  */
 export async function disableCommunication(
   database: Kysely<AccountDatabase>,
-  { accountId, identifier }: { accountId: string; identifier: string },
+  setting: CommunicationSetting,
 ): Promise<CommunicationDisabling> {
-  if (!isSystemIdentifier(identifier.toLowerCase())) return { disabled: false, reason: "system-identifier-invalid" };
+  const identifier = setting.identifier.toLowerCase();
+  if (!isSystemIdentifier(identifier)) return { disabled: false, reason: "system-identifier-invalid" };
   if (await isCommunicationRequired(database, identifier)) return { disabled: false, reason: "required" };
-  const communicationId = await kindId(database, "communication", identifier.toLowerCase());
+  if (setting.type === "application") {
+    if (!(await hasApplicationAccount(database, setting.accountId, setting.applicationId)))
+      return { disabled: false, reason: "application-account" };
+    const communicationId = await kindId(database, "communication", identifier);
+    await database
+      .insertInto("application_communication_disabled")
+      .values({
+        account_id: setting.accountId,
+        application_id: setting.applicationId,
+        communication_id: communicationId,
+      })
+      .onConflict((conflict) => conflict.columns(["account_id", "application_id", "communication_id"]).doNothing())
+      .execute();
+    return { disabled: true };
+  }
+  const linkId = await accountContactId(database, setting.accountId, setting.contactId);
+  if (linkId === undefined) return { disabled: false, reason: "contact" };
+  const communicationId = await kindId(database, "communication", identifier);
   await database
-    .insertInto("communication_disabled")
-    .values({ account_id: accountId, communication_id: communicationId })
-    .onConflict((conflict) => conflict.columns(["account_id", "communication_id"]).doNothing())
+    .insertInto("contact_communication_disabled")
+    .values({ account_contact_id: linkId, communication_id: communicationId })
+    .onConflict((conflict) => conflict.columns(["account_contact_id", "communication_id"]).doNothing())
     .execute();
   return { disabled: true };
 }
 
+/** The ids of the Communication with an identifier (one at most), for a subquery. */
+const communicationIds = (database: Kysely<AccountDatabase>, identifier: string) =>
+  database.selectFrom("communication").select("id").where(identifierIs("identifier", identifier));
+
 /**
- * Turns a Communication back on for an account.
+ * Turns a Communication back on for an account, in an Application or for one of its Contacts.
  *
  * @example
- * await enableCommunication(database, { accountId, identifier: "inactivity-warning" });
+ * await enableCommunication(database, { accountId, identifier: "inactivity-warning", type: "application" });
  */
 export async function enableCommunication(
   database: Kysely<AccountDatabase>,
-  { accountId, identifier }: { accountId: string; identifier: string },
+  setting: CommunicationSetting,
 ): Promise<CommunicationEnabling> {
+  if (setting.type === "application") {
+    if (!(await hasApplicationAccount(database, setting.accountId, setting.applicationId)))
+      return { enabled: false, reason: "application-account" };
+    await database
+      .deleteFrom("application_communication_disabled")
+      .where("account_id", "=", setting.accountId)
+      .where("application_id", "=", setting.applicationId)
+      .where("communication_id", "in", communicationIds(database, setting.identifier))
+      .execute();
+    return { enabled: true };
+  }
+  const linkId = await accountContactId(database, setting.accountId, setting.contactId);
+  if (linkId === undefined) return { enabled: false, reason: "contact" };
   await database
-    .deleteFrom("communication_disabled")
-    .where("account_id", "=", accountId)
-    .where("communication_id", "in", (query) =>
-      query.selectFrom("communication").select("id").where(identifierIs("identifier", identifier)),
-    )
+    .deleteFrom("contact_communication_disabled")
+    .where("account_contact_id", "=", linkId)
+    .where("communication_id", "in", communicationIds(database, setting.identifier))
     .execute();
   return { enabled: true };
 }
 
 /**
- * The identifiers of the Communications an account turned off, in order.
+ * Every Communication the system knows, in order, each with whether it is required, whether it is on in an
+ * Application (null: never sent there, as Authentication Codes) and for each of the account's Contacts (null: never
+ * sent to Contacts): what the Communications screen lists.
  *
  * @example
- * const disabled = await listDisabledCommunications(database, { accountId }); // ["inactivity-warning"]
+ * const settings = await listCommunicationSettings(database, { accountId, applicationId });
+ * // [{ identifier: "authentication-code", required: true, application: null, contacts: [{ contactId, address, enabled: true }] }, …]
  */
-export async function listDisabledCommunications(
+export async function listCommunicationSettings(
   database: Kysely<AccountDatabase>,
-  { accountId }: { accountId: string },
-): Promise<string[]> {
-  const rows = await database
-    .selectFrom("communication_disabled")
-    .innerJoin("communication", "communication.id", "communication_disabled.communication_id")
-    .select("communication.identifier")
-    .where("communication_disabled.account_id", "=", accountId)
-    .orderBy("communication.identifier")
-    .execute();
-  return rows.map(({ identifier }) => identifier);
-}
-
-/**
- * Every Communication the system knows (its `communication` rows), in order, each with whether it is required and
- * whether it is on for the account: what the Communications card lists.
- *
- * @example
- * const communications = await listCommunications(database, { accountId });
- * // [{ identifier: "authentication-code", required: true, enabled: true }, …]
- */
-export async function listCommunications(
-  database: Kysely<AccountDatabase>,
-  { accountId }: { accountId: string },
+  { accountId, applicationId }: { accountId: string; applicationId: string },
 ): Promise<CommunicationView[]> {
-  const rows = await database
-    .selectFrom("communication")
-    .leftJoin("required_communication", "required_communication.communication_id", "communication.id")
-    .leftJoin("communication_disabled", (join) =>
-      join
-        .onRef("communication_disabled.communication_id", "=", "communication.id")
-        .on("communication_disabled.account_id", "=", accountId),
-    )
-    .select([
-      "communication.identifier",
-      "required_communication.id as required",
-      "communication_disabled.id as disabled",
-    ])
-    .orderBy("communication.identifier")
-    .execute();
-  return rows.map(({ identifier, required, disabled }) => ({
+  const [communications, types, contacts, applicationOff, contactOff] = await Promise.all([
+    database
+      .selectFrom("communication")
+      .leftJoin("required_communication", "required_communication.communication_id", "communication.id")
+      .select(["communication.id", "communication.identifier", "required_communication.id as required"])
+      .orderBy("communication.identifier")
+      .execute(),
+    database
+      .selectFrom("communication_communication_type")
+      .innerJoin(
+        "communication_type",
+        "communication_type.id",
+        "communication_communication_type.communication_type_id",
+      )
+      .select(["communication_communication_type.communication_id", "communication_type.identifier"])
+      .execute(),
+    database
+      .selectFrom("account_contact")
+      .innerJoin("email", "email.contact_id", "account_contact.contact_id")
+      .select(["account_contact.id", "account_contact.contact_id", "email.address"])
+      .where("account_contact.account_id", "=", accountId)
+      .orderBy("email.address")
+      .execute(),
+    database
+      .selectFrom("application_communication_disabled")
+      .select("communication_id")
+      .where("account_id", "=", accountId)
+      .where("application_id", "=", applicationId)
+      .execute(),
+    database
+      .selectFrom("contact_communication_disabled")
+      .innerJoin("account_contact", "account_contact.id", "contact_communication_disabled.account_contact_id")
+      .select(["contact_communication_disabled.account_contact_id", "contact_communication_disabled.communication_id"])
+      .where("account_contact.account_id", "=", accountId)
+      .execute(),
+  ]);
+  const on = (communicationId: string, type: string) =>
+    types.some((row) => row.communication_id === communicationId && row.identifier === type);
+  const offInApplication = new Set(applicationOff.map(({ communication_id }) => communication_id));
+  const offForContact = new Set(contactOff.map((row) => `${row.account_contact_id} ${row.communication_id}`));
+  return communications.map(({ id, identifier, required }) => ({
     identifier,
     required: required !== null,
-    enabled: disabled === null,
+    application: on(id, "application") ? !offInApplication.has(id) : null,
+    contacts: on(id, "contact")
+      ? contacts.map((contact) => ({
+          contactId: contact.contact_id,
+          address: contact.address,
+          enabled: !offForContact.has(`${contact.id} ${id}`),
+        }))
+      : null,
   }));
 }
 
 /**
- * Whether a Communication may be sent to an account (always, for a required one): ask before every Notification or
- * Email that isn't a code.
+ * Whether a Communication may be sent to an account in an Application it has an Application Account in, or to one of its Contacts: it goes on that
+ * type and isn't turned off there (a required one always, on its types). Ask before every entry of the bell or Email
+ * that isn't a code.
  *
  * @example
- * if (await isCommunicationEnabled(database, { accountId, identifier: "inactivity-warning" })) await notify();
+ * if (await isCommunicationEnabled(database, { accountId, identifier, type: "contact", contactId })) await send();
  */
 export async function isCommunicationEnabled(
   database: Kysely<AccountDatabase>,
-  { accountId, identifier }: { accountId: string; identifier: string },
+  setting: CommunicationSetting,
 ): Promise<boolean> {
-  const row = await database
-    .selectFrom("communication_disabled")
-    .innerJoin("communication", "communication.id", "communication_disabled.communication_id")
-    .select("communication_disabled.id")
-    .where("communication_disabled.account_id", "=", accountId)
-    .where(identifierIs("communication.identifier", identifier))
+  const linkId =
+    setting.type === "contact" ? await accountContactId(database, setting.accountId, setting.contactId) : null;
+  if (linkId === undefined) return false;
+  if (
+    setting.type === "application" &&
+    !(await hasApplicationAccount(database, setting.accountId, setting.applicationId))
+  )
+    return false;
+  const communication = await database
+    .selectFrom("communication")
+    .leftJoin("communication_communication_type", (join) =>
+      join
+        .onRef("communication_communication_type.communication_id", "=", "communication.id")
+        .on("communication_communication_type.communication_type_id", "in", (query) =>
+          query.selectFrom("communication_type").select("id").where("identifier", "=", setting.type),
+        ),
+    )
+    .select(["communication.id", "communication_communication_type.id as typed"])
+    .where(identifierIs("communication.identifier", setting.identifier))
     .executeTakeFirst();
-  return row === undefined;
+  // A Communication not seen before goes on every type, and nobody turned it off.
+  if (!communication) return true;
+  if (communication.typed === null) return false;
+  const off =
+    linkId === null
+      ? await database
+          .selectFrom("application_communication_disabled")
+          .select("id")
+          .where("account_id", "=", setting.accountId)
+          .where("application_id", "=", (setting as { applicationId: string }).applicationId)
+          .where("communication_id", "=", communication.id)
+          .executeTakeFirst()
+      : await database
+          .selectFrom("contact_communication_disabled")
+          .select("id")
+          .where("account_contact_id", "=", linkId)
+          .where("communication_id", "=", communication.id)
+          .executeTakeFirst();
+  return off === undefined;
 }

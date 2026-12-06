@@ -25,7 +25,10 @@ test("explains refusals, waits and anything unknown", () => {
   );
   expect(explainRefusal({ reason: "rate-limit" }, "en")).toBe("Too many tries. Wait 1 minute.");
   expect(explainRefusal({ reason: "who-knows" }, "en")).toBe("Something went wrong. Please try again.");
-  expect(explainRefusal({ reason: "application-owner" }, "en")).toBe("Something went wrong. Please try again.");
+  expect(explainRefusal({ reason: "application-owner" }, "en")).toBe("Only the Application's owner can do that.");
+  expect(explainRefusal({ reason: "hosting-application" }, "en")).toBe(
+    "This Application's Account goes only with your whole Account.",
+  );
 });
 
 test("every Action of the account system has its words", async () => {
@@ -52,7 +55,6 @@ test("the specification's words, exactly, in Title Case", () => {
       words.ban,
       words.punishmentReview,
       words.communication,
-      words.notification,
       words.avatar,
       words.accountSettings,
     ].map(({ en }) => en),
@@ -72,7 +74,6 @@ test("the specification's words, exactly, in Title Case", () => {
     "Ban",
     "Punishment Review",
     "Communication",
-    "Notification",
     "Avatar",
     "Account Settings",
   ]);

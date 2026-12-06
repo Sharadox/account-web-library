@@ -8,7 +8,7 @@ import type { NameCardProperties } from "@sharadox/account-web-library/name-card
 afterEach(cleanup);
 
 const card = (properties: Partial<NameCardProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <NameCard locale="en" name={Promise.resolve("Ana")} changeName={vi.fn(async () => null)} {...properties} />
   </ToastProvider>
 );

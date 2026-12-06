@@ -1,6 +1,10 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import type { ApplicationLanguageSetting } from "@sharadox/account-web-library/application-language/type";
+import type {
+  ApplicationLanguageChange,
+  ApplicationLanguageSetting,
+} from "@sharadox/account-web-library/application-language/type";
+import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { kindId } from "@sharadox/account-web-library/kind";
 import { canonicalLanguage, DEFAULT_LANGUAGE } from "@sharadox/account-web-library/language";
 
@@ -15,7 +19,7 @@ const ordered = (languages: string[]) => [
  * order.
  *
  * @example
- * await listApplicationLanguages(database, { applicationId }); // ["en", "pt-PT"]
+ * await listApplicationLanguages(database, { applicationId }); // ["en", "pt"]
  */
 export async function listApplicationLanguages(
   database: Kysely<AccountDatabase>,
@@ -36,7 +40,7 @@ export async function listApplicationLanguages(
  * speaks are written to in English.
  *
  * @example
- * await setApplicationLanguages(database, { applicationId, languages: ["pt-PT"] }); // { set: true, languages: ["en", "pt-PT"] }
+ * await setApplicationLanguages(database, { applicationId, languages: ["pt"] }); // { set: true, languages: ["en", "pt"] }
  */
 export async function setApplicationLanguages(
   database: Kysely<AccountDatabase>,
@@ -58,4 +62,37 @@ export async function setApplicationLanguages(
     .onConflict((conflict) => conflict.columns(["application_id", "language_id"]).doNothing())
     .execute();
   return { set: true, languages: spoken };
+}
+
+/**
+ * The languages of an Application its owner reads (`listApplicationLanguages`); undefined for anyone else.
+ *
+ * @example
+ * await readApplicationLanguages(database, { actorAccountId, applicationId }); // ["en", "pt"]
+ */
+export async function readApplicationLanguages(
+  database: Kysely<AccountDatabase>,
+  { actorAccountId, applicationId }: { actorAccountId: string; applicationId: string },
+): Promise<string[] | undefined> {
+  const owned = await ownedApplication(database, { accountId: actorAccountId, applicationId });
+  return owned ? listApplicationLanguages(database, { applicationId }) : undefined;
+}
+
+/**
+ * Declares the languages an Application speaks (`setApplicationLanguages`), by its owner only.
+ *
+ * @example
+ * await changeApplicationLanguages(database, { actorAccountId, applicationId, languages: ["pt"] });
+ */
+export async function changeApplicationLanguages(
+  database: Kysely<AccountDatabase>,
+  {
+    actorAccountId,
+    applicationId,
+    languages,
+  }: { actorAccountId: string; applicationId: string; languages: readonly string[] },
+): Promise<ApplicationLanguageChange> {
+  const owned = await ownedApplication(database, { accountId: actorAccountId, applicationId });
+  if (!owned) return { set: false, reason: "application-owner" };
+  return setApplicationLanguages(database, { applicationId, languages });
 }

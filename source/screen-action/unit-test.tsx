@@ -14,9 +14,9 @@ function Runner() {
   return null;
 }
 
-test("runs an action: a notification when done, the refusal explained, a failure apologized for", async () => {
+test("runs an action: a communication when done, the refusal explained, a failure apologized for", async () => {
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <Runner />
     </ToastProvider>,
   );

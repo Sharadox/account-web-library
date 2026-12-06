@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const card = (properties: Partial<IdentifierCardProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <IdentifierCard
       locale="en"
       identifier={Promise.resolve("ana")}

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { CommunicationList } from "@sharadox/account-web-library/communication-list";
@@ -7,23 +7,22 @@ import type { CommunicationListProperties } from "@sharadox/account-web-library/
 
 afterEach(cleanup);
 
+const contacts = (work: boolean) => [
+  { contactId: "home", address: "ana@example.com", enabled: true },
+  { contactId: "work", address: "ana@work.example", enabled: work },
+];
 const communications = [
-  { identifier: "authentication-code", required: true, enabled: true },
-  { identifier: "contact-added", required: true, enabled: true },
-  { identifier: "inactivity-warning", required: false, enabled: true },
-  { identifier: "order-shipped", required: false, enabled: false },
+  { identifier: "authentication-code", required: true, application: null, contacts: contacts(true) },
+  { identifier: "inactivity-warning", required: false, application: true, contacts: contacts(false) },
+  { identifier: "order-shipped", required: false, application: false, contacts: null },
 ];
 
 const list = (properties: Partial<CommunicationListProperties> = {}) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <CommunicationList
       locale="en"
       communications={Promise.resolve(communications)}
-      words={{
-        "authentication-code": "Authentication Codes",
-        "contact-added": "An Email Was Added",
-        "inactivity-warning": "Inactivity Warnings",
-      }}
+      words={{ "authentication-code": "Authentication Codes", "inactivity-warning": "Inactivity Warnings" }}
       setCommunication={vi.fn(async () => null)}
       {...properties}
     />
@@ -36,28 +35,46 @@ test("while the Communications are on their way: a card with a disabled switch a
   expect((screen.getByRole("switch") as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("a switch per Communication; the required ones locked on", async () => {
+test("a switch per type and per Email for each Communication; the required ones locked on", async () => {
   await act(async () => render(list()));
-  for (const name of ["Authentication Codes", "An Email Was Added"]) {
-    const locked = screen.getByRole("switch", { name }) as HTMLButtonElement;
+  const codes = screen.getByRole("group", { name: "Authentication Codes" });
+  expect(within(codes).queryByRole("switch", { name: "In This Application" })).toBeNull();
+  for (const name of ["ana@example.com", "ana@work.example"]) {
+    const locked = within(codes).getByRole("switch", { name }) as HTMLButtonElement;
     expect(locked.disabled).toBe(true);
     expect(locked.getAttribute("aria-checked")).toBe("true");
   }
-  expect(screen.getAllByText("Always on.")).toHaveLength(2);
-  expect((screen.getByRole("switch", { name: "Inactivity Warnings" }) as HTMLButtonElement).disabled).toBe(false);
-  expect(screen.getByRole("switch", { name: "order-shipped" }).getAttribute("aria-checked")).toBe("false");
+  expect(screen.getAllByText("Always on.")).toHaveLength(1);
+  const warnings = screen.getByRole("group", { name: "Inactivity Warnings" });
+  expect(within(warnings).getByRole("switch", { name: "In This Application" }).getAttribute("aria-checked")).toBe(
+    "true",
+  );
+  expect(within(warnings).getByRole("switch", { name: "ana@work.example" }).getAttribute("aria-checked")).toBe("false");
+  const order = screen.getByRole("group", { name: "order-shipped" });
+  expect(within(order).getAllByRole("switch")).toHaveLength(1);
 });
 
-test("flipping one shows at once and saves; a refusal flips it back and says why", async () => {
+test("flipping one shows at once and saves for its type or Email; a refusal flips it back and says why", async () => {
   const setCommunication = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ reason: "required" });
   await act(async () => render(list({ setCommunication })));
-  const contact = screen.getByRole("switch", { name: "Inactivity Warnings" });
-  await act(async () => fireEvent.click(contact));
-  expect(setCommunication).toHaveBeenCalledWith({ identifier: "inactivity-warning", enabled: false });
-  expect(contact.getAttribute("aria-checked")).toBe("false");
+  const warnings = screen.getByRole("group", { name: "Inactivity Warnings" });
+  const work = within(warnings).getByRole("switch", { name: "ana@work.example" });
+  await act(async () => fireEvent.click(work));
+  expect(setCommunication).toHaveBeenCalledWith({
+    identifier: "inactivity-warning",
+    type: "contact",
+    contactId: "work",
+    enabled: true,
+  });
+  expect(work.getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText("Saved.")).toBeTruthy();
-  const order = screen.getByRole("switch", { name: "order-shipped" });
-  await act(async () => fireEvent.click(order));
-  expect(order.getAttribute("aria-checked")).toBe("false");
+  const inApplication = within(warnings).getByRole("switch", { name: "In This Application" });
+  await act(async () => fireEvent.click(inApplication));
+  expect(setCommunication).toHaveBeenLastCalledWith({
+    identifier: "inactivity-warning",
+    type: "application",
+    enabled: false,
+  });
+  expect(inApplication.getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText("This Communication can't be turned off.")).toBeTruthy();
 });

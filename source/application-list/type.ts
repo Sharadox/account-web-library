@@ -33,6 +33,18 @@ export interface ApplicationRuleView {
   punishments: RulePunishment[];
 }
 
+/** A Punishment the Application issued, as its owner sees it (`listIssuedPunishments`, dates as ISO strings). */
+export interface ApplicationPunishmentView {
+  punishmentId: string;
+  ruleIdentifier: string;
+  type: string;
+  createdAt: string;
+  endsAt: string | null;
+  identifier: string | null;
+  addresses: string[];
+  reviewCount: number;
+}
+
 /** An Application its owner manages, with everything it defines (dates as ISO strings). */
 export interface ApplicationDetail {
   id: string;
@@ -43,6 +55,10 @@ export interface ApplicationDetail {
   rules: ApplicationRuleView[];
   returnAddresses: string[];
   hasSecret: boolean;
+  /** The languages it speaks, English first. */
+  languages: string[];
+  /** The Punishments it issued, newest first. */
+  punishments: ApplicationPunishmentView[];
 }
 
 /** The server actions that change an Application (each around the account system's function of the same name). */
@@ -77,6 +93,16 @@ export interface ApplicationActions {
   deleteRule: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
   addReturnAddress: (input: { applicationId: string; address: string }) => Promise<ScreenAnswer>;
   removeReturnAddress: (input: { applicationId: string; address: string }) => Promise<ScreenAnswer>;
+  /** Declares the languages it speaks (English always). */
+  setLanguages: (input: { applicationId: string; languages: string[] }) => Promise<ScreenAnswer>;
+  /** Issues the Punishments of one of its Rules to the account with that Identifier (without the `@`). */
+  issuePunishment: (input: {
+    applicationId: string;
+    ruleIdentifier: string;
+    identifier: string;
+  }) => Promise<ScreenAnswer>;
+  /** Lifts a Punishment it issued: deleted for good. */
+  liftPunishment: (input: { applicationId: string; punishmentId: string }) => Promise<ScreenAnswer>;
   /** A new Secret, shown once (replacing any before it). */
   createSecret: (applicationId: string) => Promise<{ status: "created"; secret: string } | ScreenRefusal>;
   removeSecret: (applicationId: string) => Promise<ScreenAnswer>;

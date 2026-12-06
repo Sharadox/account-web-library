@@ -2,12 +2,28 @@ import type { AccountLocale } from "@sharadox/account-web-library/account-words/
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-/** A Communication the account may get, by identifier, whether it is required (never off) and whether it is on. */
+/** One of the account's Contacts, and whether a Communication goes to it. */
+export interface CommunicationContactView {
+  contactId: string;
+  address: string;
+  enabled: boolean;
+}
+
+/**
+ * A Communication the account may get, by identifier, whether it is required (never off), and whether it is on in
+ * the Application (null: never sent there) and for each Contact (null: never sent to Contacts).
+ */
 export interface CommunicationView {
   identifier: string;
   required: boolean;
-  enabled: boolean;
+  application: boolean | null;
+  contacts: CommunicationContactView[] | null;
 }
+
+/** Turning a Communication on or off, in the Application or for one of the account's Contacts. */
+export type CommunicationChange = { identifier: string; enabled: boolean } & (
+  { type: "application" } | { type: "contact"; contactId: string }
+);
 
 export interface CommunicationListProperties {
   locale: AccountLocale;
@@ -15,6 +31,6 @@ export interface CommunicationListProperties {
   communications: Promise<CommunicationView[]>;
   /** The words of Communication identifiers. */
   words: IdentifierWords;
-  /** The server action around `enableCommunication` and `disableCommunication`. */
-  setCommunication: (change: { identifier: string; enabled: boolean }) => Promise<ScreenAnswer>;
+  /** The server action around `enableCommunication` and `disableCommunication`, for one type or one Contact. */
+  setCommunication: (change: CommunicationChange) => Promise<ScreenAnswer>;
 }

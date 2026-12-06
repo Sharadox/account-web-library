@@ -11,7 +11,7 @@ afterEach(() => {
 
 const setUp = (locale: "en" | "pt" = "en") =>
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <DownloadPanel locale={locale} href="/en/export" />
     </ToastProvider>,
   );
@@ -47,7 +47,7 @@ test("a click fetches the file with a loader on the link, then saves it under th
   expect(screen.getByRole("link", { name: "Download My Data" }).getAttribute("aria-busy")).toBeNull();
 });
 
-test("a file that can't come is notified; one without a name still saves", async () => {
+test("a file that can't come shows a toast; one without a name still saves", async () => {
   const saved = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
     saved(this.download);

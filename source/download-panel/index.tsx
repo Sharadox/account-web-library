@@ -13,7 +13,7 @@ const fileName = (response: Response) =>
 
 /**
  * Downloading everything kept about the account, in one JSON file. The link fetches the file itself, with a loader
- * on it until the browser has the file (without JavaScript, it is a plain download link); a failure is notified.
+ * on it until the browser has the file (without JavaScript, it is a plain download link); a failure shows a toast.
  *
  * @example
  * <DownloadPanel locale="en" href="/en/settings/export" />

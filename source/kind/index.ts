@@ -3,12 +3,12 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type { FixedKindTable, KindTable } from "@sharadox/account-web-library/kind/type";
 
 /**
- * The id of a kind's row (a Notification type, a Communication, a branch, a file area or thing, a language), added
+ * The id of a kind's row (a Communication, a branch, a file area or thing, a language), added
  * the first time it is used: a new kind is a new row, never a new column. Found without regard to case; the
  * identifier is checked by the table (kebab-case, a branch name, or BCP 47).
  *
  * @example
- * const notificationTypeId = await kindId(database, "notification_type", "punishment-issued");
+ * const communicationId = await kindId(database, "communication", "punishment-issued");
  */
 export async function kindId(database: Kysely<AccountDatabase>, table: KindTable, identifier: string): Promise<string> {
   await sql`insert into ${sql.table(table)} (identifier) values (${identifier})

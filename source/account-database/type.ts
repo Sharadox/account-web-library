@@ -249,43 +249,75 @@ export interface AuthorizationCodeTable {
   expires_at: Date;
 }
 
-/** A type of Notification (its words come from internationalization, by identifier). */
-export interface NotificationTypeTable {
-  id: Id;
-  identifier: string;
-}
-
-/** A Notification for an account, of a type. */
-export interface NotificationTable {
-  id: Id;
-  account_id: string;
-  notification_type_id: string;
-  created_at: DefaultTime;
-}
-
-/** When a Notification was read. */
-export interface NotificationReadTable {
-  id: Id;
-  notification_id: string;
-  read_at: DefaultTime;
-}
-
-/** A kind of Communication: anything the system sends to the account or its Contacts (`contact-added`). */
+/**
+ * A Communication: anything the system sends an account (`contact-added`), by identifier (its words come from
+ * internationalization). A new one goes on every type.
+ */
 export interface CommunicationTable {
   id: Id;
   identifier: string;
 }
 
-/** A Communication that can never be turned off (Authentication Codes, an Email added). */
+/** A type a Communication is sent on: `application` (the bell, in the Application) and `contact` (each Contact). */
+export interface CommunicationTypeTable {
+  id: Id;
+  identifier: string;
+}
+
+/** A Communication goes on a type (Authentication Codes only on `contact`). */
+export interface CommunicationCommunicationTypeTable {
+  id: Id;
+  communication_id: string;
+  communication_type_id: string;
+}
+
+/** A Communication that can never be turned off (Authentication Codes). */
 export interface RequiredCommunicationTable {
   id: Id;
   communication_id: string;
 }
 
-/** A Communication the account turned off (never a required one). */
-export interface CommunicationDisabledTable {
+/** A Communication sent to an account on the `application` type: an entry in its bell. */
+export interface ApplicationCommunicationTable {
   id: Id;
   account_id: string;
+  /** The Application whose bell it is in (with `account_id`, an Application Account). */
+  application_id: string;
+  communication_id: string;
+  created_at: DefaultTime;
+}
+
+/** When an entry of the bell was read. */
+export interface ApplicationCommunicationReadTable {
+  id: Id;
+  application_communication_id: string;
+  read_at: DefaultTime;
+}
+
+/** A Communication the account turned off in the Application (never a required one). */
+export interface ApplicationCommunicationDisabledTable {
+  id: Id;
+  account_id: string;
+  /** The Application whose bell it is off in (with `account_id`, an Application Account). */
+  application_id: string;
+  communication_id: string;
+}
+
+/**
+ * An account in an Application it uses, made the first time it does (a membership, an Access, a code of Sign In
+ * with…); deleting it takes the account's memberships, Accesses, codes, bell and switches there with it.
+ */
+export interface ApplicationAccountTable {
+  id: Id;
+  account_id: string;
+  application_id: string;
+  created_at: DefaultTime;
+}
+
+/** A Communication turned off for one Contact of an account (never a required one). */
+export interface ContactCommunicationDisabledTable {
+  id: Id;
+  account_contact_id: string;
   communication_id: string;
 }
 
@@ -357,7 +389,7 @@ export interface InactivityWarningTable {
   sent_at: DefaultTime;
 }
 
-/** A language, by its BCP 47 identifier (`en`, `pt-PT`). */
+/** A language, by its BCP 47 identifier (`en`, `pt`). */
 export interface LanguageTable {
   id: Id;
   identifier: string;
@@ -393,6 +425,7 @@ export interface AccountDatabase {
   access: AccessTable;
   access_action: AccessActionTable;
   application: ApplicationTable;
+  application_account: ApplicationAccountTable;
   application_address: ApplicationAddressTable;
   application_secret: ApplicationSecretTable;
   action: ActionTable;
@@ -408,9 +441,10 @@ export interface AccountDatabase {
   punishment_review: PunishmentReviewTable;
   punishment_review_decision: PunishmentReviewDecisionTable;
   authorization_code: AuthorizationCodeTable;
-  notification: NotificationTable;
-  notification_read: NotificationReadTable;
-  communication_disabled: CommunicationDisabledTable;
+  application_communication: ApplicationCommunicationTable;
+  application_communication_read: ApplicationCommunicationReadTable;
+  application_communication_disabled: ApplicationCommunicationDisabledTable;
+  contact_communication_disabled: ContactCommunicationDisabledTable;
   file: FileTable;
   account_avatar: AccountAvatarTable;
   account_activity: AccountActivityTable;
@@ -419,8 +453,9 @@ export interface AccountDatabase {
   required_authentication_method: RequiredAuthenticationMethodTable;
   authentication_required_action: AuthenticationRequiredActionTable;
   punishment_review_outcome: PunishmentReviewOutcomeTable;
-  notification_type: NotificationTypeTable;
   communication: CommunicationTable;
+  communication_type: CommunicationTypeTable;
+  communication_communication_type: CommunicationCommunicationTypeTable;
   required_communication: RequiredCommunicationTable;
   branch: BranchTable;
   file_area: FileAreaTable;

@@ -12,6 +12,7 @@ import { disableCommunicationFromLink } from "@sharadox/account-web-library/comm
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestApplication, joinTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -53,21 +54,26 @@ test("the Communication of inactivity warnings", () => {
 });
 
 test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for two years", async () => {
-  const { server, notices } = context;
+  const { server, communications } = context;
   await idle("fresh", "2030-01-01");
   const six = await idle("six", "2028-12-15");
   await idle("three", "2028-09-15");
   await idle("one", "2028-07-01");
   const gone = await idle("gone", "2028-06-15");
-  const quiet = (await createTestAccount(server.database, "quiet")).accountId;
+  const quietAccount = await createTestAccount(server.database, "quiet");
+  const quiet = quietAccount.accountId;
   await sql`update account set created_at = '2028-11-01T23:30:00Z' where id = ${quiet}`.execute(server.database);
-  await disableCommunication(server.database, { accountId: quiet, identifier: "inactivity-warning" });
+  const off = { accountId: quiet, identifier: "inactivity-warning" };
+  const applicationId = await createTestApplication(server.database, quiet);
+  await joinTestApplication(server.database, { accountId: quiet, applicationId });
+  await disableCommunication(server.database, { ...off, type: "application", applicationId });
+  await disableCommunication(server.database, { ...off, type: "contact", contactId: quietAccount.contactId });
   const second = await findOrCreateEmailContact(server.database, "six-too@example.com");
   await linkContact(server.database, { accountId: six, contactId: second.contactId });
   // Each account in its own language: "six" chose European Portuguese, the others none (English).
-  server.application = { ...server.application, languages: ["pt-PT"] };
+  server.application = { ...server.application, languages: ["pt"] };
   await setUpAccountApplication(server, { ownerAccountId: quiet });
-  await setAccountLanguage(server, { accountId: six, language: "pt-PT" });
+  await setAccountLanguage(server, { accountId: six, language: "pt" });
   expect(await handleInactiveAccounts(server, { now: JUNE_FIFTEENTH_2030 })).toEqual({
     inactiveAccountsDeleted: 1,
     inactivityWarnings: 3,
@@ -76,22 +82,32 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   expect(await server.database.selectFrom("account").select("id").where("id", "=", gone).execute()).toEqual([]);
   expect(await warnings()).toEqual(["one:1", "one:3", "one:6", "quiet:6", "six:6", "three:3", "three:6"]);
   // Account by account, in the order they were created; the most urgent warning only.
-  expect(notices.map(({ address, language, notice }) => ({ address, language, ...notice, ticket: "…" }))).toEqual(
+  expect(communications.map(({ address, language, content }) => ({ address, language, ...content }))).toEqual(
     [
-      { address: "six-too@example.com", language: "pt-PT", monthsLeft: 6, deletionOn: "2030-12-15" },
-      { address: "six@example.com", language: "pt-PT", monthsLeft: 6, deletionOn: "2030-12-15" },
+      { address: "six-too@example.com", language: "pt", monthsLeft: 6, deletionOn: "2030-12-15" },
+      { address: "six@example.com", language: "pt", monthsLeft: 6, deletionOn: "2030-12-15" },
       { address: "three@example.com", language: "en", monthsLeft: 3, deletionOn: "2030-09-15" },
       { address: "one@example.com", language: "en", monthsLeft: 1, deletionOn: "2030-07-01" },
-    ].map((expected) => ({ ...expected, kind: "inactivity-warning", ticket: "…" })),
+    ].map((expected) => ({ ...expected, kind: "inactivity-warning" })),
   );
+  // And in the bell of each warned account but "quiet".
+  expect(
+    await server.database
+      .selectFrom("application_communication")
+      .innerJoin("account_identifier", "account_identifier.account_id", "application_communication.account_id")
+      .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
+      .select("identifier.value")
+      .orderBy("identifier.value")
+      .execute(),
+  ).toEqual([{ value: "one" }, { value: "six" }, { value: "three" }]);
   // Each warning once, whatever runs again.
-  notices.length = 0;
+  communications.length = 0;
   expect(await handleInactiveAccounts(server, { now: JUNE_FIFTEENTH_2030 + 86_400_000 })).toEqual({
     inactiveAccountsDeleted: 0,
     inactivityWarnings: 0,
     inactivityWarningsFailed: 0,
   });
-  expect(notices).toEqual([]);
+  expect(communications).toEqual([]);
   // Three months later: "three" and "one" reach two years; "six" gets its next warning; "quiet" turned them off.
   expect(await handleInactiveAccounts(server, { now: Date.UTC(2030, 8, 15) })).toEqual({
     inactiveAccountsDeleted: 2,
@@ -99,20 +115,24 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
     inactivityWarningsFailed: 0,
   });
   expect(await warnings()).toEqual(["quiet:3", "quiet:6", "six:3", "six:6"]);
-  // The link in the email turns the warnings off without a Sign In.
-  const [toSix] = notices.filter(({ address }) => address === "six@example.com");
-  expect(toSix).toMatchObject({ language: "pt-PT", notice: { monthsLeft: 3 } });
-  if (toSix?.notice.kind !== "inactivity-warning") throw new Error("no warning");
+  // The link in the email turns the warnings off for that Email without a Sign In.
+  const [toSix] = communications.filter(({ address }) => address === "six@example.com");
+  expect(toSix).toMatchObject({ language: "pt", content: { monthsLeft: 3 } });
   expect(
-    await disableCommunicationFromLink(server, { ticket: toSix.notice.ticket, now: Date.UTC(2030, 8, 15) }),
+    await disableCommunicationFromLink(server, { ticket: toSix!.disablingTicket!, now: Date.UTC(2030, 8, 15) }),
   ).toEqual({ disabled: true, identifier: "inactivity-warning" });
-  expect(await isCommunicationEnabled(server.database, { accountId: six, identifier: "inactivity-warning" })).toBe(
-    false,
-  );
+  const sixContact = await findOrCreateEmailContact(server.database, "six@example.com");
+  const sixWarning = { accountId: six, identifier: "inactivity-warning" };
+  expect(
+    await isCommunicationEnabled(server.database, { ...sixWarning, type: "contact", contactId: sixContact.contactId }),
+  ).toBe(false);
+  expect(
+    await isCommunicationEnabled(server.database, { ...sixWarning, type: "contact", contactId: second.contactId }),
+  ).toBe(true);
 });
 
 test("an active account starts a new idle period", async () => {
-  const { server, notices } = context;
+  const { server, communications } = context;
   const ana = await idle("ana", "2028-12-15");
   await handleInactiveAccounts(server, { now: JUNE_FIFTEENTH_2030 });
   expect(await warnings()).toEqual(["ana:6"]);
@@ -121,21 +141,22 @@ test("an active account starts a new idle period", async () => {
   expect(await handleInactiveAccounts(server, { now: Date.UTC(2031, 11, 15) })).toMatchObject({
     inactivityWarnings: 1,
   });
-  expect(notices.map(({ notice }) => notice)).toMatchObject([
+  expect(communications.map(({ content }) => content)).toMatchObject([
     { monthsLeft: 6, deletionOn: "2030-12-15" },
     { monthsLeft: 6, deletionOn: "2032-06-15" },
   ]);
-  expect(notices[1]!.language).toBe("en");
+  expect(communications[1]!.language).toBe("en");
 });
 
 test("a warning that couldn't be sent is tried again on the next run", async () => {
-  const { server, notices } = context;
-  await idle("ana", "2028-12-15");
+  const { server, communications } = context;
+  const ana = await idle("ana", "2028-12-15");
+  await setUpAccountApplication(server, { ownerAccountId: ana });
   const failing = {
     ...server,
     emailChannel: {
       ...server.emailChannel,
-      notify: async () => {
+      communicate: async () => {
         throw new Error("delivery");
       },
     },
@@ -147,7 +168,9 @@ test("a warning that couldn't be sent is tried again on the next run", async () 
   });
   expect(await warnings()).toEqual([]);
   expect((await handleInactiveAccounts(server, { now: JUNE_FIFTEENTH_2030 })).inactivityWarnings).toBe(1);
-  expect(notices).toHaveLength(1);
+  expect(communications).toHaveLength(1);
+  // Nothing went in the bell for the failed try.
+  expect(await server.database.selectFrom("application_communication").select("id").execute()).toHaveLength(1);
 });
 
 test("runs now by default", async () => {

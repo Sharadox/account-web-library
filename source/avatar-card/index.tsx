@@ -109,7 +109,7 @@ function LoadedAvatar({ account, ...properties }: AvatarCardProperties) {
 /**
  * The account's Avatar: any image type, shown in its own format (SVG included), with Upload Avatar and, when there is
  * one, Remove Avatar. A chosen picture shows at once with a loader, and goes back if the server refuses it (the
- * reason in a notification); removing works the same way.
+ * reason in a communication); removing works the same way.
  *
  * @example
  * <AvatarCard locale="en" account={readAvatar()} changeAvatar={changeAvatar} removeAvatar={removeAvatar} />

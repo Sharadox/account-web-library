@@ -8,10 +8,10 @@ import type { LanguageCardProperties } from "@sharadox/account-web-library/langu
 afterEach(cleanup);
 
 const card = (properties: Partial<LanguageCardProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <LanguageCard
       locale="en"
-      language={Promise.resolve({ language: "en", languages: ["en", "pt-PT"] })}
+      language={Promise.resolve({ language: "en", languages: ["en", "pt"] })}
       changeLanguage={vi.fn(async () => null)}
       {...properties}
     />
@@ -20,8 +20,9 @@ const card = (properties: Partial<LanguageCardProperties>) => (
 
 test("a language's name, in the reader's language, starting with a capital", () => {
   expect(languageName("en", "en")).toBe("English");
+  expect(languageName("pt", "en")).toBe("Portuguese");
+  expect(languageName("pt", "pt")).toBe("Português");
   expect(languageName("pt-PT", "en")).toBe("European Portuguese");
-  expect(languageName("pt-PT", "pt")).toBe("Português europeu");
   expect(languageName("en", "pt")).toBe("Inglês");
 });
 
@@ -33,20 +34,17 @@ test("while the language is on its way: the card, its label and a disabled Edit 
 });
 
 test("the language read-only; Edit offers the Application's languages, Save shows the new one at once", async () => {
-  const changeLanguage = vi.fn(async (language: string) => (language === "pt-PT" ? null : { reason: "x" }));
+  const changeLanguage = vi.fn(async (language: string) => (language === "pt" ? null : { reason: "x" }));
   await act(async () => render(card({ changeLanguage })));
   expect(screen.getByText("English")).toBeTruthy();
-  expect(screen.getByText("The language of the Emails and Notifications we send you.")).toBeTruthy();
+  expect(screen.getByText("The language of everything we send you, in this Application and by Email.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Language" }));
-  expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
-    "English",
-    "European Portuguese",
-  ]);
-  fireEvent.click(screen.getByRole("option", { name: "European Portuguese" }));
+  expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["English", "Portuguese"]);
+  fireEvent.click(screen.getByRole("option", { name: "Portuguese" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  expect(changeLanguage).toHaveBeenCalledWith("pt-PT");
-  expect(screen.getByText("European Portuguese")).toBeTruthy();
+  expect(changeLanguage).toHaveBeenCalledWith("pt");
+  expect(screen.getByText("Portuguese")).toBeTruthy();
   expect(screen.getByText("Saved.")).toBeTruthy();
 });
 

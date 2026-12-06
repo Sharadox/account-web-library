@@ -22,4 +22,10 @@ export interface IssuedPunishment {
  * Rule carries no Punishment).
  */
 export type PunishmentIssueResult =
-  { issued: true; punishments: IssuedPunishment[] } | { issued: false; reason: "owner" | "none" | "punishment" };
+  | {
+      issued: true;
+      punishments: IssuedPunishment[];
+      /** Tells the account (`punishment-issued`), in its bell and at its Contacts: run after the answer. */
+      deliver: () => Promise<void>;
+    }
+  | { issued: false; reason: "owner" | "none" | "punishment" };

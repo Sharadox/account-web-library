@@ -13,7 +13,7 @@ test("Account Settings: six areas under /<locale>/account, each one page with it
     "Profile",
     "Authentication",
     "Access",
-    "Notifications",
+    "Communications",
     "Applications",
     "Data",
   ]);

@@ -14,3 +14,18 @@ export interface ActivePunishment {
   /** How many Punishment Reviews were asked for (at most two). */
   reviewCount: number;
 }
+
+/** A Punishment an Application issued, as its owner sees it. */
+export interface IssuedPunishmentView {
+  punishmentId: string;
+  ruleIdentifier: string;
+  type: PunishmentType;
+  createdAt: Date;
+  /** Null: permanent. */
+  endsAt: Date | null;
+  /** The Identifier it holds (null: it holds none). */
+  identifier: string | null;
+  /** The Emails it holds. */
+  addresses: string[];
+  reviewCount: number;
+}

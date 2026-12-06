@@ -11,20 +11,20 @@ import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type {
-  NotificationInboxProperties,
-  NotificationView,
-} from "@sharadox/account-web-library/notification-inbox/type";
+  CommunicationInboxProperties,
+  ApplicationCommunicationView,
+} from "@sharadox/account-web-library/communication-inbox/type";
 
-type Shown = Omit<NotificationInboxProperties, "notifications"> & { notifications?: NotificationView[] };
+type Shown = Omit<CommunicationInboxProperties, "communications"> & { communications?: ApplicationCommunicationView[] };
 
-/** The inbox, with its Notifications or (still on their way) one card of skeletons with its buttons disabled. */
-function InboxView({ locale, notifications, words, markRead, deleteNotification }: Shown) {
+/** The inbox, with its Communications or (still on their way) one card of skeletons with its buttons disabled. */
+function InboxView({ locale, communications, words, markRead, deleteCommunication }: Shown) {
   const run = useScreenAction(locale);
   const [reading, setReading] = useState<string[]>([]);
   const [read, setRead] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<string[]>([]);
   const [deleted, setDeleted] = useState<string[]>([]);
-  const text = ACCOUNT_WORDS.notifications;
+  const text = ACCOUNT_WORDS.communications;
   const common = ACCOUNT_WORDS.common;
   const without = (id: string) => (ids: string[]) => ids.filter((other) => other !== id);
 
@@ -37,31 +37,31 @@ function InboxView({ locale, notifications, words, markRead, deleteNotification 
 
   const remove = async (id: string) => {
     setDeleting((ids) => [...ids, id]);
-    const done = await run(() => deleteNotification(id), common.deleted);
+    const done = await run(() => deleteCommunication(id), common.deleted);
     setDeleting(without(id));
     if (done) setDeleted((ids) => [...ids, id]);
   };
 
-  const card = (notification: NotificationView | undefined) => {
-    const id = notification?.id;
+  const card = (communication: ApplicationCommunicationView | undefined) => {
+    const id = communication?.id;
     const isRead =
-      notification !== undefined && (notification.readAt !== null || read.includes(id!) || reading.includes(id!));
+      communication !== undefined && (communication.readAt !== null || read.includes(id!) || reading.includes(id!));
     const busy = id !== undefined && deleting.includes(id);
     return (
       <article
         key={id ?? "loading"}
-        className={classNames(styles.item, notification && !isRead && styles.unread)}
+        className={classNames(styles.item, communication && !isRead && styles.unread)}
         aria-busy={busy || undefined}
       >
         <Card
           action={
             <div className={styles.buttons}>
-              {notification && !isRead && (
+              {communication && !isRead && (
                 <Button look="secondary" icon="check" onClick={() => void markOne(id!)}>
                   {say(text.markRead, locale)}
                 </Button>
               )}
-              <Button look="secondary" icon="trash" disabled={!notification || busy} onClick={() => void remove(id!)}>
+              <Button look="secondary" icon="trash" disabled={!communication || busy} onClick={() => void remove(id!)}>
                 {say(common.delete, locale)}
               </Button>
             </div>
@@ -69,16 +69,16 @@ function InboxView({ locale, notifications, words, markRead, deleteNotification 
         >
           <div className={styles.body}>
             <span className={styles.text}>
-              {notification ? (
-                identifierWord(words, notification.identifier)
+              {communication ? (
+                identifierWord(words, communication.identifier)
               ) : (
                 <SkeletonValue width="24ch" label={say(common.loading, locale)} />
               )}
             </span>
             <span className={styles.meta}>
-              {notification ? (
+              {communication ? (
                 <>
-                  <time dateTime={notification.createdAt}>{formatAccountTime(notification.createdAt, locale)}</time>
+                  <time dateTime={communication.createdAt}>{formatAccountTime(communication.createdAt, locale)}</time>
                   <span className={styles.state}>{say(isRead ? text.read : text.unread, locale)}</span>
                   {reading.includes(id!) && <PendingMark label={say(common.saving, locale)} />}
                   {busy && <PendingMark label={say(common.deleting, locale)} />}
@@ -93,7 +93,7 @@ function InboxView({ locale, notifications, words, markRead, deleteNotification 
     );
   };
 
-  const shown = notifications?.filter(({ id }) => !deleted.includes(id));
+  const shown = communications?.filter(({ id }) => !deleted.includes(id));
   return (
     <div className={styles.inbox}>
       {!shown ? (
@@ -107,22 +107,22 @@ function InboxView({ locale, notifications, words, markRead, deleteNotification 
   );
 }
 
-/** The inbox once the Notifications are there. */
-function LoadedInbox({ notifications, ...properties }: NotificationInboxProperties) {
-  return <InboxView {...properties} notifications={use(notifications)} />;
+/** The inbox once the Communications are there. */
+function LoadedInbox({ communications, ...properties }: CommunicationInboxProperties) {
+  return <InboxView {...properties} communications={use(communications)} />;
 }
 
 /**
- * The account's Notifications, one card each, worded by identifier, with when it came and whether it is read (unread ones
+ * The account's Communications, one card each, worded by identifier, with when it came and whether it is read (unread ones
  * marked). Mark as Read shows at once with a loader and goes back if refused; Delete shows a loader on the card and
- * takes it away for good once done. The cards show at once; the Notifications stream in.
+ * takes it away for good once done. The cards show at once; the Communications stream in.
  *
  * @example
- * <NotificationInbox locale="en" notifications={readNotifications()} words={words} markRead={markRead} deleteNotification={deleteNotification} />
+ * <CommunicationInbox locale="en" communications={readCommunications()} words={words} markRead={markRead} deleteCommunication={deleteCommunication} />
  */
-export function NotificationInbox(properties: NotificationInboxProperties) {
+export function CommunicationInbox(properties: CommunicationInboxProperties) {
   return (
-    <Suspense fallback={<InboxView {...properties} notifications={undefined} />}>
+    <Suspense fallback={<InboxView {...properties} communications={undefined} />}>
       <LoadedInbox {...properties} />
     </Suspense>
   );

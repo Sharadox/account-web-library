@@ -6,7 +6,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * fail as a type error instead of finding nothing).
  *
  * @example
- * if (!isUuid(notificationId)) return { deleted: false, reason: "none" };
+ * if (!isUuid(communicationId)) return { deleted: false, reason: "none" };
  */
 export function isUuid(text: string): boolean {
   return UUID.test(text);

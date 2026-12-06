@@ -26,7 +26,7 @@ const key: ListedAccessView = {
 };
 
 const list = (properties: Partial<AccessPanelProperties> = {}) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AccessPanel
       locale="en"
       accesses={Promise.resolve([browser, key])}
@@ -52,8 +52,8 @@ test("one card per Access: dates, the current one marked, its Application and sp
   const cards = screen.getAllByRole("article");
   expect(cards).toHaveLength(2);
   expect(within(cards[0]!).getByText("Current")).toBeTruthy();
-  expect(within(cards[0]!).getByText("1 Dec 2026, 10:00")).toBeTruthy();
-  expect(within(cards[0]!).getByText("1 Mar 2027, 10:00")).toBeTruthy();
+  expect(within(cards[0]!).getByText("Dec 1, 2026, 10:00 AM")).toBeTruthy();
+  expect(within(cards[0]!).getByText("Mar 1, 2027, 10:00 AM")).toBeTruthy();
   expect(within(cards[0]!).getByText("Everything your Authorization Groups allow")).toBeTruthy();
   expect(within(cards[1]!).queryByText("Current")).toBeNull();
   expect(within(cards[1]!).getByText("No Expiration")).toBeTruthy();

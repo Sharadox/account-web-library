@@ -1,9 +1,6 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { accountLanguage } from "@sharadox/account-web-library/account-language";
-import {
-  CONTACT_ADDED_COMMUNICATION,
-  isCommunicationEnabled,
-} from "@sharadox/account-web-library/communication-disabled";
+import { communicate } from "@sharadox/account-web-library/communication";
 import { verifyAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-sending";
 import type {
@@ -67,12 +64,6 @@ export async function confirmContactAddition(
   if (!limit.allowed) return { added: false, reason: "rate-limit", retryAfterSeconds: limit.retryAfterSeconds };
   const verification = await verifyAuthenticationCode(server.database, { contactId, code, secret: server.secret, now });
   if (!verification.valid) return { added: false, reason: verification.reason };
-  const others = await server.database
-    .selectFrom("account_contact")
-    .innerJoin("email", "email.contact_id", "account_contact.contact_id")
-    .select("email.address")
-    .where("account_contact.account_id", "=", accountId)
-    .execute();
   const link = await linkContact(server.database, { accountId, contactId, required });
   if (!link.linked) return { added: false, reason: "taken" };
   const added = await server.database
@@ -80,22 +71,16 @@ export async function confirmContactAddition(
     .select("address")
     .where("contact_id", "=", contactId)
     .executeTakeFirstOrThrow();
-  const enabled = await isCommunicationEnabled(server.database, {
-    accountId,
-    identifier: CONTACT_ADDED_COMMUNICATION,
-  });
-  const language = await accountLanguage(server, { accountId });
   return {
     added: true,
     authenticationMethodId: link.authenticationMethodId,
     deliver: async () => {
-      if (!enabled) return;
-      for (const { address } of others)
-        await server.emailChannel.notify({
-          address,
-          language,
-          notice: { kind: "contact-added", address: added.address },
-        });
+      await communicate(server, {
+        accountId,
+        content: { kind: "contact-added", address: added.address },
+        exceptContactIds: [contactId],
+        now,
+      });
     },
   };
 }

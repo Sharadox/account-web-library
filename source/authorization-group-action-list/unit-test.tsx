@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const list = (properties: Partial<AuthorizationGroupActionListProperties>) =>
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <AuthorizationGroupActionList
         locale="en"
         application={{ id: "app", identifier: "shop" }}

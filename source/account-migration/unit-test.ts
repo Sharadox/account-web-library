@@ -75,10 +75,12 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0001-account-model",
     "0002-punishment-and-identifier",
     "0003-language-and-kind",
+    "0004-communication-type-and-contact",
+    "0005-index-schema",
   ]);
   const tables = await sql<{
     name: string;
-  }>`select table_name as name from information_schema.tables where table_schema = 'public' order by 1`.execute(
+  }>`select table_name as name from information_schema.tables where table_schema = 'index' order by 1`.execute(
     memory.database,
   );
   expect(tables.rows.map(({ name }) => name)).toEqual([
@@ -94,7 +96,11 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "account_migration",
     "action",
     "application",
+    "application_account",
     "application_address",
+    "application_communication",
+    "application_communication_disabled",
+    "application_communication_read",
     "application_language",
     "application_secret",
     "authentication_code",
@@ -106,9 +112,11 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "authorization_group_action",
     "branch",
     "communication",
-    "communication_disabled",
+    "communication_communication_type",
+    "communication_type",
     "contact",
     "contact_authentication_method",
+    "contact_communication_disabled",
     "device_authentication_method",
     "email",
     "file",
@@ -119,9 +127,6 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "inactivity_warning",
     "inactivity_warning_stage",
     "language",
-    "notification",
-    "notification_read",
-    "notification_type",
     "protection_migration",
     "punishment",
     "punishment_contact",
@@ -138,7 +143,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "spending_cap_usage",
     "used_challenge",
   ]);
-  const identifiers = (table: "language" | "communication" | "punishment_review_outcome" | "notification_type") =>
+  const identifiers = (table: "language" | "communication" | "punishment_review_outcome" | "communication_type") =>
     memory.database
       .selectFrom(table)
       .select("identifier")
@@ -146,9 +151,53 @@ test("applies once, tracked in its own table, creating exactly the model's table
       .execute()
       .then((rows) => rows.map(({ identifier }) => identifier));
   expect(await identifiers("language")).toEqual(["en"]);
-  expect(await identifiers("communication")).toEqual(["authentication-code", "contact-added", "inactivity-warning"]);
+  expect(await identifiers("communication")).toEqual([
+    "authentication-code",
+    "contact-added",
+    "inactivity-warning",
+    "punishment-issued",
+    "punishment-review-decided",
+  ]);
   expect(await identifiers("punishment_review_outcome")).toEqual(["upheld"]);
-  expect(await identifiers("notification_type")).toEqual([]);
+  expect(await identifiers("communication_type")).toEqual(["application", "contact"]);
+  // Every Communication goes on every type, but Authentication Codes only to Contacts.
+  expect(
+    await memory.database
+      .selectFrom("communication_communication_type")
+      .innerJoin("communication", "communication.id", "communication_communication_type.communication_id")
+      .innerJoin(
+        "communication_type",
+        "communication_type.id",
+        "communication_communication_type.communication_type_id",
+      )
+      .select(["communication.identifier as communication", "communication_type.identifier as type"])
+      .orderBy("communication.identifier")
+      .orderBy("communication_type.identifier")
+      .execute(),
+  ).toEqual([
+    { communication: "authentication-code", type: "contact" },
+    { communication: "contact-added", type: "application" },
+    { communication: "contact-added", type: "contact" },
+    { communication: "inactivity-warning", type: "application" },
+    { communication: "inactivity-warning", type: "contact" },
+    { communication: "punishment-issued", type: "application" },
+    { communication: "punishment-issued", type: "contact" },
+    { communication: "punishment-review-decided", type: "application" },
+    { communication: "punishment-review-decided", type: "contact" },
+  ]);
+  // No name keeps the old word (tables, columns, constraints, indexes, functions), and none is cut at 63 characters.
+  const long = await sql<{ name: string }>`select conname as name from pg_constraint
+    where connamespace = 'index'::regnamespace and conname like '%communication%'
+      and conname not like '%_not_null' and length(conname) >= 63`.execute(memory.database);
+  expect(long.rows).toEqual([]);
+  const old = await sql<{ name: string }>`select name from (
+      select table_name as name from information_schema.tables where table_schema = 'index'
+      union all select column_name from information_schema.columns where table_schema = 'index'
+      union all select conname from pg_constraint where connamespace = 'index'::regnamespace
+      union all select indexname from pg_indexes where schemaname = 'index'
+      union all select proname from pg_proc where pronamespace = 'index'::regnamespace
+    ) names where name like '%notification%'`.execute(memory.database);
+  expect(old.rows).toEqual([]);
   expect(
     await memory.database
       .selectFrom("required_communication")
@@ -156,7 +205,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
       .select("communication.identifier")
       .orderBy("communication.identifier")
       .execute(),
-  ).toEqual([{ identifier: "authentication-code" }, { identifier: "contact-added" }]);
+  ).toEqual([{ identifier: "authentication-code" }]);
   expect(
     await memory.database
       .selectFrom("inactivity_warning_stage")
@@ -319,7 +368,7 @@ const kind = (
   table:
     | "language"
     | "communication"
-    | "notification_type"
+    | "communication_type"
     | "punishment_review_outcome"
     | "inactivity_warning_stage"
     | "branch"
@@ -475,7 +524,7 @@ test("identifiers are unique without regard to case in their scope; system ones 
 
 test("every kind is a table of identifiers unique without regard to case; languages are BCP 47", async () => {
   for (const table of [
-    "notification_type",
+    "communication_type",
     "communication",
     "punishment_review_outcome",
     "file_area",
@@ -545,48 +594,208 @@ test("every kind is a table of identifiers unique without regard to case; langua
   ).toBe("file_type_content_type_key");
 });
 
-test("notifications have a type; a required communication can't be turned off", async () => {
+test("the bell's Communications have a Communication on the application type; only a required one can't be turned off", async () => {
   const ana = await account("ana");
-  const welcome = await memory.database
-    .insertInto("notification_type")
-    .values({ identifier: "welcome" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await memory.database
-    .insertInto("notification")
-    .values({ account_id: ana.accountId, notification_type_id: welcome.id })
-    .execute();
   const inactivity = await kind("communication", "inactivity-warning");
+  const code = await kind("communication", "authentication-code");
+  const shop = await application(ana.accountId);
+  // The bell and its switch belong to an Application Account.
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("application_communication")
+        .values({ account_id: ana.accountId, application_id: shop, communication_id: inactivity })
+        .execute(),
+    ),
+  ).toBe("application_communication_application_account");
   await memory.database
-    .insertInto("communication_disabled")
-    .values({ account_id: ana.accountId, communication_id: inactivity })
+    .insertInto("application_account")
+    .values({ account_id: ana.accountId, application_id: shop })
+    .execute();
+  await memory.database
+    .insertInto("application_communication")
+    .values({ account_id: ana.accountId, application_id: shop, communication_id: inactivity })
+    .execute();
+  // Authentication Codes only go to Contacts: never in the bell.
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("application_communication")
+        .values({ account_id: ana.accountId, application_id: shop, communication_id: code })
+        .execute(),
+    ),
+  ).toMatch(/a communication goes only on its types/);
+  // Turned off in the application, and for one Contact, each once.
+  await memory.database
+    .insertInto("application_communication_disabled")
+    .values({ account_id: ana.accountId, application_id: shop, communication_id: inactivity })
     .execute();
   expect(
     await failure(() =>
       memory.database
-        .insertInto("communication_disabled")
-        .values({ account_id: ana.accountId, communication_id: inactivity })
+        .insertInto("application_communication_disabled")
+        .values({ account_id: ana.accountId, application_id: shop, communication_id: inactivity })
         .execute(),
     ),
-  ).toBe("communication_disabled_account_id_communication_id_key");
-  for (const identifier of ["authentication-code", "contact-added"]) {
-    const communicationId = await kind("communication", identifier);
-    expect(
-      await failure(() =>
-        memory.database
-          .insertInto("communication_disabled")
-          .values({ account_id: ana.accountId, communication_id: communicationId })
-          .execute(),
-      ),
-    ).toMatch(/a required communication can't be turned off/);
-  }
-  // Making a communication required turns it back on for everyone.
+  ).toBe("application_communication_disabled_key");
+  await memory.database
+    .insertInto("contact_communication_disabled")
+    .values({ account_contact_id: ana.linkId, communication_id: inactivity })
+    .execute();
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("contact_communication_disabled")
+        .values({ account_contact_id: ana.linkId, communication_id: inactivity })
+        .execute(),
+    ),
+  ).toBe("contact_communication_disabled_key");
+  // contact-added can be turned off now; Authentication Codes never.
+  const added = await kind("communication", "contact-added");
+  await memory.database
+    .insertInto("contact_communication_disabled")
+    .values({ account_contact_id: ana.linkId, communication_id: added })
+    .execute();
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("contact_communication_disabled")
+        .values({ account_contact_id: ana.linkId, communication_id: code })
+        .execute(),
+    ),
+  ).toMatch(/a required communication can't be turned off/);
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("application_communication_disabled")
+        .values({ account_id: ana.accountId, application_id: shop, communication_id: code })
+        .execute(),
+    ),
+  ).toMatch(/a required communication can't be turned off/);
+  // A new Communication goes on every type.
+  const welcome = await memory.database
+    .insertInto("communication")
+    .values({ identifier: "welcome" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  expect(
+    await memory.database
+      .selectFrom("communication_communication_type")
+      .select("communication_type_id")
+      .where("communication_id", "=", welcome.id)
+      .execute(),
+  ).toHaveLength(2);
+  // Making a communication required turns it back on for everyone, on every type.
   await memory.database.insertInto("required_communication").values({ communication_id: inactivity }).execute();
-  expect(await memory.database.selectFrom("communication_disabled").selectAll().execute()).toEqual([]);
-  await memory.database.deleteFrom("notification_type").execute();
-  expect(await memory.database.selectFrom("notification").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("application_communication_disabled").selectAll().execute()).toEqual([]);
+  expect(
+    await memory.database.selectFrom("contact_communication_disabled").select("communication_id").execute(),
+  ).toEqual([{ communication_id: added }]);
+  // A Contact that goes (with its account here) takes its settings with it.
+  await memory.database.deleteFrom("account").where("id", "=", ana.accountId).execute();
+  expect(await memory.database.selectFrom("contact_communication_disabled").selectAll().execute()).toEqual([]);
+  const bruno = await account("bruno");
+  const bar = await application(bruno.accountId, "bar");
+  await memory.database
+    .insertInto("application_account")
+    .values({ account_id: bruno.accountId, application_id: bar })
+    .execute();
+  await memory.database
+    .insertInto("application_communication")
+    .values({ account_id: bruno.accountId, application_id: bar, communication_id: added })
+    .execute();
+  const entry = await memory.database.selectFrom("application_communication").select("id").executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("application_communication_read")
+    .values({ application_communication_id: entry.id })
+    .execute();
   await memory.database.deleteFrom("communication").execute();
+  expect(await memory.database.selectFrom("application_communication").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("application_communication_read").selectAll().execute()).toEqual([]);
   expect(await memory.database.selectFrom("required_communication").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("communication_communication_type").selectAll().execute()).toEqual([]);
+});
+
+test("an account has an Application Account in each Application it uses; it takes what it has there with it", async () => {
+  const ana = await account("ana");
+  const bea = await account("bea");
+  const shop = await application(ana.accountId);
+  const blog = await application(ana.accountId, "blog");
+  const accounts = () =>
+    memory.database
+      .selectFrom("application_account")
+      .select(["account_id", "application_id"])
+      .orderBy("account_id")
+      .orderBy("application_id")
+      .execute();
+  // Using an Application makes it: a membership, an Access, a code of Sign In with…; once.
+  const group = await memory.database
+    .insertInto("authorization_group")
+    .values({ application_id: shop, identifier: "index" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("account_authorization_group")
+    .values({ account_id: bea.accountId, authorization_group_id: group.id })
+    .execute();
+  await memory.database
+    .insertInto("access")
+    .values({ account_id: bea.accountId, application_id: shop, token_hash: "one" })
+    .execute();
+  await memory.database
+    .insertInto("authorization_code")
+    .values({
+      account_id: bea.accountId,
+      application_id: blog,
+      code_hash: "code",
+      code_challenge: "a".repeat(43),
+      expires_at: new Date(9_000_000_000_000),
+    })
+    .execute();
+  expect(await accounts()).toEqual(
+    [
+      { account_id: bea.accountId, application_id: shop },
+      { account_id: bea.accountId, application_id: blog },
+    ].sort((one, other) => one.application_id.localeCompare(other.application_id)),
+  );
+  const inactivity = await kind("communication", "inactivity-warning");
+  await memory.database
+    .insertInto("application_communication")
+    .values({ account_id: bea.accountId, application_id: shop, communication_id: inactivity })
+    .execute();
+  await memory.database
+    .insertInto("application_communication_disabled")
+    .values({ account_id: bea.accountId, application_id: shop, communication_id: inactivity })
+    .execute();
+  await memory.database
+    .insertInto("application_communication_disabled")
+    .values({ account_id: bea.accountId, application_id: blog, communication_id: inactivity })
+    .execute();
+  // Deleting the shop one takes its membership, Access, bell and switch; the blog's stay, and so does the account.
+  await memory.database
+    .deleteFrom("application_account")
+    .where("account_id", "=", bea.accountId)
+    .where("application_id", "=", shop)
+    .execute();
+  expect(await accounts()).toEqual([{ account_id: bea.accountId, application_id: blog }]);
+  expect(await memory.database.selectFrom("account_authorization_group").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("access").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("application_communication").selectAll().execute()).toEqual([]);
+  expect(
+    await memory.database.selectFrom("application_communication_disabled").select("application_id").execute(),
+  ).toEqual([{ application_id: blog }]);
+  expect(await memory.database.selectFrom("authorization_code").select("application_id").execute()).toEqual([
+    { application_id: blog },
+  ]);
+  // Deleting the account or the Application takes it too.
+  await memory.database.deleteFrom("application").where("id", "=", blog).execute();
+  expect(await accounts()).toEqual([]);
+  await memory.database
+    .insertInto("access")
+    .values({ account_id: bea.accountId, application_id: shop, token_hash: "two" })
+    .execute();
+  await memory.database.deleteFrom("account").where("id", "=", bea.accountId).execute();
+  expect(await accounts()).toEqual([]);
 });
 
 test("a required method, an action needing authentication and an account's language are rows of their own", async () => {
@@ -953,7 +1162,9 @@ test("0003 carries a database made by 0002 over: every kind becomes rows of its 
       values (${applicationId}, 'development', 'account', 'avatar', 'png', 'image/png', 10),
         (${applicationId}, 'feature.development', 'account', 'avatar', 'pdf', 'application/pdf', 20)`);
 
-    expect(await migrateAccount(old.database)).toEqual(["0003-language-and-kind"]);
+    expect(await migrate(old.database, accountMigrations.slice(0, 3), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
+      "0003-language-and-kind",
+    ]);
     const database = old.database;
     expect(
       await database.selectFrom("required_authentication_method").select("authentication_method_id").execute(),
@@ -977,12 +1188,8 @@ test("0003 carries a database made by 0002 over: every kind becomes rows of its 
         .execute(),
     ).toEqual([{ identifier: "upheld" }]);
     expect(
-      await database
-        .selectFrom("notification")
-        .innerJoin("notification_type", "notification_type.id", "notification.notification_type_id")
-        .select("notification_type.identifier")
-        .orderBy("notification_type.identifier")
-        .execute(),
+      await rows(sql`select type.identifier from notification
+        join notification_type type on type.id = notification.notification_type_id order by 1`),
     ).toEqual([
       { identifier: "contact-added" },
       { identifier: "punishment-issued" },
@@ -990,12 +1197,8 @@ test("0003 carries a database made by 0002 over: every kind becomes rows of its 
     ]);
     // contact-added is now required: turning it off is gone; the others stay off.
     expect(
-      await database
-        .selectFrom("communication_disabled")
-        .innerJoin("communication", "communication.id", "communication_disabled.communication_id")
-        .select("communication.identifier")
-        .orderBy("communication.identifier")
-        .execute(),
+      await rows(sql`select communication.identifier from communication_disabled
+        join communication on communication.id = communication_disabled.communication_id order by 1`),
     ).toEqual([{ identifier: "inactivity-warning" }, { identifier: "newsletter" }]);
     expect(
       await database
@@ -1047,6 +1250,156 @@ test("0003 carries a database made by 0002 over: every kind becomes rows of its 
         byte_size: 20,
       },
     ]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0004 carries a database made by 0003 over: Notifications become the bell's Communications, settings go per type and Contact", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 3), { table: ACCOUNT_MIGRATION_TABLE });
+    const run = (query: ReturnType<typeof sql>) => query.execute(old.database);
+    const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
+    const accountId = await old.database.transaction().execute(async (transaction) => {
+      const created = (
+        await sql<{ id: string }>`insert into account (name) values ('Ana') returning id`.execute(transaction)
+      ).rows[0]!;
+      await sql`with identifier_row as (insert into identifier (value) values ('ana') returning id)
+        insert into account_identifier (account_id, identifier_id) select ${created.id}, id from identifier_row`.execute(
+        transaction,
+      );
+      await sql`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, 'ana@example.com' from contact_row),
+        link as (insert into account_contact (account_id, contact_id) select ${created.id}, id from contact_row returning id),
+        method as (insert into authentication_method (account_id) values (${created.id}) returning id)
+        insert into contact_authentication_method (authentication_method_id, account_contact_id)
+        select method.id, link.id from method, link`.execute(transaction);
+      await sql`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, 'ana@work.example' from contact_row)
+        insert into account_contact (account_id, contact_id) select ${created.id}, id from contact_row`.execute(
+        transaction,
+      );
+      return created.id;
+    });
+    // Two Applications: the first one made (the hosting one) has Ana in its Index group, the other an Access of hers.
+    const [first] = await rows<{ id: string }>(sql`insert into application (identifier, owner_account_id)
+      values ('first', ${accountId}) returning id`);
+    const [other] = await rows<{ id: string }>(sql`insert into application (identifier, owner_account_id)
+      values ('other', ${accountId}) returning id`);
+    await run(sql`with grouped as (insert into authorization_group (application_id, identifier)
+        values (${first!.id}, 'index') returning id)
+      insert into account_authorization_group (account_id, authorization_group_id) select ${accountId}, id from grouped`);
+    await run(
+      sql`insert into access (account_id, application_id, token_hash) values (${accountId}, ${other!.id}, 'h')`,
+    );
+    // Regional languages: pt-PT becomes pt, merged with a pt already there.
+    await run(sql`insert into language (identifier) values ('pt-PT'), ('en-GB')`);
+    await run(sql`insert into application_language (application_id, language_id)
+      select ${first!.id}, id from language where identifier in ('pt-PT', 'en')`);
+    await run(sql`insert into application_language (application_id, language_id)
+      select ${other!.id}, id from language where identifier = 'en-GB'`);
+    await run(sql`insert into account_language (account_id, language_id)
+      select ${accountId}, id from language where identifier = 'pt-PT'`);
+    await run(sql`insert into notification_type (identifier) values ('welcome'), ('punishment-issued')`);
+    const [entry] = await rows<{ id: string }>(sql`insert into notification (account_id, notification_type_id)
+      select ${accountId}, id from notification_type order by identifier returning id`);
+    await run(sql`insert into notification_read (notification_id) values (${entry!.id})`);
+    await run(sql`insert into communication_disabled (account_id, communication_id)
+      select ${accountId}, id from communication where identifier = 'inactivity-warning'`);
+
+    expect(await migrate(old.database, accountMigrations.slice(0, 4), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
+      "0004-communication-type-and-contact",
+    ]);
+    expect(
+      await rows(sql`select communication.identifier, (read.id is not null) as read from application_communication entry
+        join communication on communication.id = entry.communication_id
+        left join application_communication_read read on read.application_communication_id = entry.id order by 1`),
+    ).toEqual([
+      { identifier: "punishment-issued", read: true },
+      { identifier: "welcome", read: false },
+    ]);
+    // A Communication turned off is off in the application and for every Contact of the account.
+    expect(
+      await rows(sql`select communication.identifier from application_communication_disabled disabled
+        join communication on communication.id = disabled.communication_id`),
+    ).toEqual([{ identifier: "inactivity-warning" }]);
+    expect(
+      await rows(sql`select email.address from contact_communication_disabled disabled
+        join account_contact on account_contact.id = disabled.account_contact_id
+        join email on email.contact_id = account_contact.contact_id order by 1`),
+    ).toEqual([{ address: "ana@example.com" }, { address: "ana@work.example" }]);
+    // Every account has an Application Account in each Application it is in or has an Access to; the bell and its
+    // switches belong to the first Application made.
+    expect(
+      await rows(sql`select application.identifier from application_account
+        join application on application.id = application_account.application_id order by 1`),
+    ).toEqual([{ identifier: "first" }, { identifier: "other" }]);
+    expect(
+      await rows(sql`select distinct application.identifier from application_communication entry
+        join application on application.id = entry.application_id
+        union all select application.identifier from application_communication_disabled disabled
+        join application on application.id = disabled.application_id`),
+    ).toEqual([{ identifier: "first" }, { identifier: "first" }]);
+    // Languages lose their region.
+    expect(await rows(sql`select identifier from language order by 1`)).toEqual([
+      { identifier: "en" },
+      { identifier: "pt" },
+    ]);
+    expect(
+      await rows(sql`select application.identifier as application, language.identifier as language
+        from application_language join application on application.id = application_language.application_id
+        join language on language.id = application_language.language_id order by 1, 2`),
+    ).toEqual([
+      { application: "first", language: "en" },
+      { application: "first", language: "pt" },
+      { application: "other", language: "en" },
+    ]);
+    expect(
+      await rows(
+        sql`select language.identifier from account_language join language on language.id = account_language.language_id`,
+      ),
+    ).toEqual([{ identifier: "pt" }]);
+    // The new kind (welcome) goes on every type.
+    expect(
+      await rows(sql`select count(*)::int as count from communication_communication_type pair
+        join communication on communication.id = pair.communication_id where communication.identifier = 'welcome'`),
+    ).toEqual([{ count: 2 }]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0005 moves everything into the index schema, its functions pinned to it, and public goes", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 4), { table: ACCOUNT_MIGRATION_TABLE });
+    await old.database.insertInto("identifier").values({ value: "Ana" }).execute();
+    expect(await migrateAccount(old.database)).toEqual(["0005-index-schema"]);
+    const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
+    expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
+      { nspname: "index" },
+    ]);
+    expect(await rows(sql`select current_setting('search_path') as path`)).toEqual([{ path: "index" }]);
+    // The migration tables, the protection's too, and the rows, all in index.
+    expect(
+      await rows(sql`select table_name as name from information_schema.tables
+        where table_name in ('account_migration', 'protection_migration', 'identifier') and table_schema = 'index' order by 1`),
+    ).toEqual([{ name: "account_migration" }, { name: "identifier" }, { name: "protection_migration" }]);
+    expect(await old.database.selectFrom("identifier").select("value").execute()).toEqual([{ value: "Ana" }]);
+    // Every function that pinned a search path now pins index, and still works (identifiers unique without regard to case).
+    expect(
+      await rows(sql`select count(*)::int as count from pg_proc where pronamespace = 'index'::regnamespace
+        and array_to_string(proconfig, ',') like '%search_path%' and array_to_string(proconfig, ',') <> 'search_path=index'`),
+    ).toEqual([{ count: 0 }]);
+    expect(await failure(() => old.database.insertInto("identifier").values({ value: "ANA" }).execute())).toMatch(
+      /identifier/,
+    );
+    // Migrating again changes nothing, and a fresh database ends the same.
+    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateProtection(old.database)).toEqual([]);
   } finally {
     await old.close();
   }

@@ -40,7 +40,7 @@ const challenge = vi.fn(async () => ({
 }));
 
 const list = (properties: Partial<EmailListProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <EmailList
       locale="en"
       emails={Promise.resolve([ana, work])}
@@ -81,7 +81,7 @@ test("one card per Email: its address, when it was added, a Required switch that
   const cards = screen.getAllByRole("listitem");
   expect(cards).toHaveLength(2);
   expect(cards[0]!.textContent).toContain("ana@example.com");
-  expect(cards[0]!.textContent).toContain("1 Jul 2026, 13:05");
+  expect(cards[0]!.textContent).toContain("Jul 1, 2026, 1:05 PM");
   const required = within(cards[1]!).getByRole("switch", { name: "Required" });
   expect(required.getAttribute("aria-checked")).toBe("false");
   await act(async () => fireEvent.click(required));

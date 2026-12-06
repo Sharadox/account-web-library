@@ -25,10 +25,12 @@ const shop: ApplicationDetail = {
   rules: [],
   returnAddresses: [],
   hasSecret: false,
+  languages: ["en"],
+  punishments: [],
 };
 
 const list = (properties: Partial<ApplicationListProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <ApplicationList
       locale="en"
       applications={Promise.resolve([shop])}
@@ -47,6 +49,9 @@ const list = (properties: Partial<ApplicationListProperties>) => (
       deleteRule={action}
       addReturnAddress={action}
       removeReturnAddress={action}
+      setLanguages={action}
+      issuePunishment={action}
+      liftPunishment={action}
       createSecret={vi.fn(async () => ({ status: "created" as const, secret: "s" }))}
       removeSecret={action}
       {...properties}
@@ -64,7 +69,7 @@ test("while the Applications are on their way: the description and a disabled Cr
 test("each Application in its own card with its identifier, creation date and everything it defines", async () => {
   await act(async () => render(list({})));
   expect(screen.getByText("Shop")).toBeTruthy();
-  expect(screen.getByText("shop · Created 1 Jul 2026, 13:05")).toBeTruthy();
+  expect(screen.getByText("shop · Created Jul 1, 2026, 1:05 PM")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Secret" })).toBeTruthy();
 });
 

@@ -21,7 +21,7 @@ const send = async (now: number, overrides: Partial<Parameters<typeof sendAuthen
   sendAuthenticationCode(test_.server, {
     contactId,
     address: "ana@example.com",
-    language: "pt-PT",
+    language: "pt",
     clientAddress: "203.0.113.7",
     solution: await createTestSolution(test_.server, now),
     now,
@@ -54,7 +54,7 @@ test("sends a code after answering, with when it expires and when another may be
 
 test("the code is in the Contact's account's language, else the one asked for when the Application speaks it, else English", async () => {
   const owner = await createTestAccount(test_.server.database, "owner");
-  test_.server.application = { ...test_.server.application, languages: ["pt-PT"] };
+  test_.server.application = { ...test_.server.application, languages: ["pt"] };
   await setUpAccountApplication(test_.server, { ownerAccountId: owner.accountId });
   const result = await send(0);
   if (result.status !== "sent") throw new Error(result.reason);
@@ -62,14 +62,14 @@ test("the code is in the Contact's account's language, else the one asked for wh
   const french = await send(60_000, { language: "fr" });
   if (french.status !== "sent") throw new Error(french.reason);
   await french.deliver();
-  await setAccountLanguage(test_.server, { accountId: owner.accountId, language: "pt-PT" });
+  await setAccountLanguage(test_.server, { accountId: owner.accountId, language: "pt" });
   const toOwner = await send(120_000, { contactId: owner.contactId, address: "owner@example.com", language: "en" });
   if (toOwner.status !== "sent") throw new Error(toOwner.reason);
   await toOwner.deliver();
   const unasked = await send(180_000, { language: undefined });
   if (unasked.status !== "sent") throw new Error(unasked.reason);
   await unasked.deliver();
-  expect(test_.codes.map(({ language }) => language)).toEqual(["pt-PT", "en", "pt-PT", "en"]);
+  expect(test_.codes.map(({ language }) => language)).toEqual(["pt", "en", "pt", "en"]);
 });
 
 test("another code only after a minute; a missing or replayed proof of work is refused", async () => {

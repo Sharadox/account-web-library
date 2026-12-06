@@ -10,7 +10,7 @@ test("the group's members; one added by Identifier shows at once, and can be rem
   const addMember = vi.fn(async () => null);
   const removeMember = vi.fn(async () => null);
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <AuthorizationGroupMemberList
         locale="en"
         application={{ id: "app", identifier: "shop" }}

@@ -27,7 +27,7 @@ const phone: ListedAuthenticatorApplication = {
 const setup = { ticket: "t", uri: "otpauth://totp/Example:ana?secret=JBSWY3DPEHPK3PXP", secret: "JBSWY3DPEHPK3PXP" };
 
 const list = (properties: Partial<AuthenticatorApplicationListProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AuthenticatorApplicationList
       locale="en"
       authenticatorApplications={Promise.resolve([phone])}
@@ -67,7 +67,7 @@ test("one card each: when it was added, Required (back if refused), Remove (back
   await act(async () => render(list({ setRequired, removeAuthenticatorApplication })));
   const card = screen.getByRole("listitem");
   expect(card.textContent).toContain("Authenticator Application");
-  expect(card.textContent).toContain("1 Jul 2026, 13:05");
+  expect(card.textContent).toContain("Jul 1, 2026, 1:05 PM");
   await act(async () => fireEvent.click(within(card).getByRole("switch", { name: "Required" })));
   expect(setRequired).toHaveBeenCalledWith({ authenticationMethodId: "m1", required: true });
   expect(screen.getByText("Saved.")).toBeTruthy();
