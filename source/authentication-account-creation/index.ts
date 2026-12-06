@@ -1,3 +1,4 @@
+import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { createAccount } from "@sharadox/account-web-library/account-creation";
 import { serverApplicationId } from "@sharadox/account-web-library/account-application";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
@@ -8,6 +9,7 @@ import { signInExpiry } from "@sharadox/account-web-library/sign-in-expiry";
 import type { AuthenticationState } from "@sharadox/account-web-library/authentication-state/type";
 import { identifierAvailability } from "@sharadox/account-web-library/identifier-availability";
 import type { IdentifierAvailability } from "@sharadox/account-web-library/identifier-availability/type";
+import { checkProofOfWork } from "@sharadox/account-web-library/proof-of-work-check";
 
 /** The proven Contact of an Authentication that leads to Create Account, if it does. */
 const creating = (state: AuthenticationState | undefined) =>
@@ -15,15 +17,17 @@ const creating = (state: AuthenticationState | undefined) =>
 
 /**
  * Whether an Identifier can be taken by the person creating an account (their proven Email counts as theirs for
- * Identifiers held by their own Punishment), for the form's live answer.
+ * Identifiers held by their own Punishment), for the form's live answer. Each check spends one of the page's
+ * proof-of-work solutions (refused `proof` when it is missing, invalid or reused).
  *
  * @example
- * const availability = await authenticationIdentifierAvailability(server, { ticket, value: "ana" });
+ * const availability = await authenticationIdentifierAvailability(server, { ticket, value: "ana", solution });
  */
 export async function authenticationIdentifierAvailability(
   server: AccountServer,
-  { ticket, value, now = Date.now() }: { ticket: string; value: string; now?: number },
-): Promise<IdentifierAvailability | { available: false; reason: "ticket" }> {
+  { ticket, value, solution, now = Date.now() }: { ticket: string; value: string; solution: Solution; now?: number },
+): Promise<IdentifierAvailability | { available: false; reason: "proof" | "ticket" }> {
+  if (!(await checkProofOfWork(server, { solution, now }))) return { available: false, reason: "proof" };
   const contactId = creating(openAuthentication(server, ticket, now));
   if (!contactId) return { available: false, reason: "ticket" };
   return identifierAvailability(server.database, { value, contactIds: [contactId], now });
@@ -33,10 +37,11 @@ export async function authenticationIdentifierAvailability(
  * Creates the account at the end of an Authentication by an Email that had none, only now that a valid Name and
  * Identifier are given (nothing was stored before): the Email becomes its Contact and Contact Authentication
  * Method, it joins the server's Application's Index Authorization Group, and it is signed in (a new Access for the server's Application, never expiring or for 30 days when
- * `deleteAfterThirtyDays`).
+ * `deleteAfterThirtyDays`). Like every Authentication step, it first spends the page's single-use proof of work
+ * (refused `proof` when it is missing, invalid or reused).
  *
  * @example
- * const result = await createAccountFromAuthentication(server, { ticket, name: "Ana", identifier: "ana" });
+ * const result = await createAccountFromAuthentication(server, { ticket, name: "Ana", identifier: "ana", solution });
  */
 export async function createAccountFromAuthentication(
   server: AccountServer,
@@ -44,10 +49,20 @@ export async function createAccountFromAuthentication(
     ticket,
     name,
     identifier,
+    solution,
     deleteAfterThirtyDays = false,
     now = Date.now(),
-  }: { ticket: string; name: string; identifier: string; deleteAfterThirtyDays?: boolean; now?: number },
+  }: {
+    ticket: string;
+    name: string;
+    identifier: string;
+    /** The page's solved proof of work. */
+    solution: Solution;
+    deleteAfterThirtyDays?: boolean;
+    now?: number;
+  },
 ): Promise<AuthenticationAccountCreation> {
+  if (!(await checkProofOfWork(server, { solution, now }))) return { status: "refused", reason: "proof" };
   const state = openAuthentication(server, ticket, now);
   if (!state) return { status: "refused", reason: "ticket" };
   const contactId = creating(state);

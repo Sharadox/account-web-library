@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Suspense, use, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { Icon } from "@sharadox/icon-web-library/icon";
 import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
+import { Checkbox } from "@sharadox/interface-web-library/checkbox";
 import { Select } from "@sharadox/interface-web-library/select";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { TextField } from "@sharadox/interface-web-library/text-field";
@@ -114,12 +116,18 @@ function CreateAccountForm({
   ticket,
   rulesHref,
   identifierAvailability,
+  nextSolution,
+  lifetime,
   onCreate,
 }: {
   locale: AccountLocale;
   ticket: string;
   rulesHref?: string;
   identifierAvailability: AuthenticationScreenActions["identifierAvailability"];
+  /** The page's next proof-of-work solution (each check spends one). */
+  nextSolution: () => Promise<Solution>;
+  /** The box about the new Access's lifetime. */
+  lifetime: ReactNode;
   onCreate: (name: string, identifier: string) => Promise<void>;
 }) {
   const [name, setName] = useState("");
@@ -137,7 +145,8 @@ function CreateAccountForm({
     setAvailability({ state: "checking" });
     let current = true;
     const timer = setTimeout(() => {
-      void identifierAvailability({ ticket, value })
+      void nextSolution()
+        .then((solution) => identifierAvailability({ ticket, value, solution }))
         .catch(() => ({ available: false as const, reason: "failed" }))
         .then((answer) => {
           if (!current) return;
@@ -150,7 +159,7 @@ function CreateAccountForm({
       current = false;
       clearTimeout(timer);
     };
-  }, [valid, value, ticket, identifierAvailability, locale]);
+  }, [valid, value, ticket, identifierAvailability, nextSolution, locale]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -193,6 +202,7 @@ function CreateAccountForm({
         }
         error={identifierError}
       />
+      {lifetime}
       {rulesHref && (
         <Link href={rulesHref} className={styles.rules}>
           {say(creation.rules, locale)}
@@ -210,31 +220,42 @@ function CreateAccountForm({
   );
 }
 
-type FlowProperties = Omit<AuthenticationScreenProperties, "view"> & {
-  /** An Action's first view; null to sign in or create an Account. */
-  initial: AuthenticationScreenView | null;
-};
-
-/** The whole Authentication, from picking how to identify the Account to going back. */
-function AuthenticationFlow({
+/**
+ * The one place for every Authentication: signing in, creating an Account, and an Action that needs one, going back
+ * to `returnAddress` afterwards. Signed out, buttons pick how to identify the Account (Identifier or Email); then the
+ * field, with an unchecked box "Delete this Access after 30 days" (the new Access never expires otherwise); then the
+ * Authentication Methods to prove, each its own card: an Email's code is sent only when its Send Code button is
+ * pressed, typed in a dialog (one box per digit) with countdowns to its expiry and to a new code; an Authenticator
+ * Application's code is typed without sending. With every Required method proven (or, with none Required, the one
+ * chosen in the selector), it completes. An Email without an Account asks for a Name and an Identifier (checked as
+ * it's typed, with the same box) and stores the Account only then. It follows the views it is given, so it never shows
+ * whether an Account exists. With `startAction` (an Action's Authentication), it starts at once: no buttons to pick,
+ * no box. Every step sends a proof-of-work solution, solved in the background from the page's load (`useSolutions`).
+ *
+ * @example
+ * <AuthenticationScreen locale="en" returnAddress={returnAddress} rulesHref="/en/rules" {...actions} />
+ */
+export function AuthenticationScreen({
   locale,
   returnAddress,
-  initial,
   rulesHref,
   challenge,
   start,
+  startAction,
   requestCode,
   prove,
   complete,
   identifierAvailability,
   createAccount,
-}: FlowProperties) {
+}: AuthenticationScreenProperties) {
   const router = useRouter();
   const { notify } = useToast();
   const nextSolution = useSolutions(challenge);
-  const action = initial !== null;
-  const [from, setFrom] = useState(initial);
-  const [view, setView] = useState(initial);
+  const action = startAction !== undefined;
+  const [view, setView] = useState<AuthenticationScreenView | null>(null);
+  const [actionStart, setActionStart] = useState(0);
+  const [actionRefusal, setActionRefusal] = useState<string | null>(null);
+  const [deleteAfterThirtyDays, setDeleteAfterThirtyDays] = useState(false);
   const [by, setBy] = useState<"identifier" | "email" | null>(null);
   const [typed, setTyped] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -243,18 +264,32 @@ function AuthenticationFlow({
   const [sending, setSending] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ reference: string; open: boolean } | null>(null);
   const [completing, setCompleting] = useState(false);
-  // A new Authentication from the page (after a ticket ran out) starts afresh.
-  if (initial !== from) {
-    setFrom(initial);
-    setView(initial);
-    setAsking(null);
-  }
+
+  // An Action's Authentication starts at once (and again after a ticket ran out, or on Try Again).
+  useEffect(() => {
+    if (!startAction) return;
+    let current = true;
+    setActionRefusal(null);
+    void nextSolution()
+      .then((solution) => startAction({ solution }))
+      .catch(failed)
+      .then((answer) => {
+        if (!current) return;
+        if (answer.status === "started") return setView(answer.view);
+        const message = explainRefusal(answer, locale);
+        setActionRefusal(message);
+        notify(message, "error");
+      });
+    return () => {
+      current = false;
+    };
+  }, [startAction, actionStart, nextSolution, locale, notify]);
 
   const restart = () => {
     setAsking(null);
     setChosen(undefined);
-    if (action) return router.refresh();
     setView(null);
+    if (action) return setActionStart((count) => count + 1);
     setBy(null);
     setTyped("");
   };
@@ -273,7 +308,9 @@ function AuthenticationFlow({
 
   const finish = async (ticket: string) => {
     setCompleting(true);
-    const answer = await complete({ ticket }).catch(failed);
+    const answer = await nextSolution()
+      .then((solution) => complete({ ticket, solution, deleteAfterThirtyDays }))
+      .catch(failed);
     setCompleting(false);
     if (answer.status === "refused") return notify(refused(answer), "error");
     leave(say(answer.status === "signed-in" ? words.signedIn : words.authenticated, locale));
@@ -289,9 +326,13 @@ function AuthenticationFlow({
     const value = typed.trim();
     setStarting(true);
     setFieldError(null);
-    const answer = await start(
-      by === "email" ? { kind: "email", address: value } : { kind: "identifier", value: value.replace(/^@/, "") },
-    ).catch(failed);
+    const identification =
+      by === "email"
+        ? { kind: "email" as const, address: value }
+        : { kind: "identifier" as const, value: value.replace(/^@/, "") };
+    const answer = await nextSolution()
+      .then((solution) => start({ identification, solution }))
+      .catch(failed);
     setStarting(false);
     if (answer.status === "refused") return setFieldError(explainRefusal(answer, locale));
     follow(answer.view);
@@ -317,7 +358,9 @@ function AuthenticationFlow({
 
   const check = async (code: string): Promise<string | null> => {
     const reference = asking!.reference;
-    const answer = await prove({ ticket: view!.ticket, reference, code }).catch(failed);
+    const answer = await nextSolution()
+      .then((solution) => prove({ ticket: view!.ticket, reference, code, solution }))
+      .catch(failed);
     if (answer.status === "refused") return refused(answer);
     setAsking({ reference, open: false });
     follow(answer.view);
@@ -325,7 +368,9 @@ function AuthenticationFlow({
   };
 
   const create = async (name: string, identifier: string) => {
-    const answer = await createAccount({ ticket: view!.ticket, name, identifier }).catch(failed);
+    const answer = await nextSolution()
+      .then((solution) => createAccount({ ticket: view!.ticket, name, identifier, solution, deleteAfterThirtyDays }))
+      .catch(failed);
     if (answer.status === "refused") return notify(refused(answer), "error");
     leave(say(words.created, locale));
   };
@@ -336,6 +381,24 @@ function AuthenticationFlow({
       <p className={styles.text}>{text}</p>
     </header>
   );
+
+  // Only Sign In and Create Account make an Access: an Action's Authentication has no box.
+  const lifetime = (
+    <Checkbox
+      label={say(words.deleteAfterThirtyDays, locale)}
+      checked={deleteAfterThirtyDays}
+      onChange={(event) => setDeleteAfterThirtyDays(event.target.checked)}
+    />
+  );
+
+  if (view === null && action)
+    return (
+      <AuthenticationFallback
+        locale={locale}
+        refusal={actionRefusal}
+        onRetry={() => setActionStart((count) => count + 1)}
+      />
+    );
 
   if (view === null)
     return (
@@ -377,6 +440,7 @@ function AuthenticationFlow({
                 autoFocus
               />
             )}
+            {lifetime}
             <Button type="submit" pending={starting} pendingLabel={say(ACCOUNT_WORDS.common.working, locale)}>
               {say(ACCOUNT_WORDS.common.continue, locale)}
             </Button>
@@ -404,6 +468,8 @@ function AuthenticationFlow({
           ticket={view.ticket}
           rulesHref={rulesHref}
           identifierAvailability={identifierAvailability}
+          nextSolution={nextSolution}
+          lifetime={lifetime}
           onCreate={create}
         />
       </section>
@@ -449,7 +515,7 @@ function AuthenticationFlow({
       <CodeDialog
         locale={locale}
         open={Boolean(asking?.open && asked)}
-        onClose={() => setAsking((before) => before && { ...before, open: false })}
+        onClose={() => setAsking((before) => ({ ...before!, open: false }))}
         title={say(asked?.kind === "email" ? words.checkEmail : words.enterCode, locale)}
         text={
           asked?.kind === "email" ? (
@@ -469,16 +535,19 @@ function AuthenticationFlow({
   );
 }
 
-/** An Action's Authentication once its first view is there. */
-function LoadedAuthentication({
-  view,
-  ...properties
-}: AuthenticationScreenProperties & { view: Promise<AuthenticationScreenView> }) {
-  return <AuthenticationFlow {...properties} initial={use(view)} />;
-}
-
-/** An Action's Authentication while its first view is on its way: its heading at once, a skeleton for the methods. */
-function AuthenticationFallback({ locale }: { locale: AccountLocale }) {
+/**
+ * An Action's Authentication while it starts: its heading at once, a skeleton for the methods; if it can't start,
+ * why, with Try Again.
+ */
+function AuthenticationFallback({
+  locale,
+  refusal,
+  onRetry,
+}: {
+  locale: AccountLocale;
+  refusal: string | null;
+  onRetry: () => void;
+}) {
   return (
     <section className={styles.screen}>
       <header className={styles.header}>
@@ -487,31 +556,16 @@ function AuthenticationFallback({ locale }: { locale: AccountLocale }) {
       </header>
       <div className={styles.methods}>
         <Card>
-          <SkeletonValue width="16ch" label={say(words.loading, locale)} />
+          {refusal === null ? (
+            <SkeletonValue width="16ch" label={say(words.loading, locale)} />
+          ) : (
+            <div className={styles.refusal}>
+              <p className={styles.text}>{refusal}</p>
+              <Button onClick={onRetry}>{say(words.tryAgain, locale)}</Button>
+            </div>
+          )}
         </Card>
       </div>
     </section>
-  );
-}
-
-/**
- * The one place for every Authentication: signing in, creating an Account, and an Action that needs one, going back
- * to `returnAddress` afterwards. Signed out, buttons pick how to identify the Account (Identifier or Email); then the
- * Authentication Methods to prove, each its own card: an Email's code is sent only when its Send Code button is
- * pressed, typed in a dialog (one box per digit) with countdowns to its expiry and to a new code; an Authenticator
- * Application's code is typed without sending. With every Required method proven (or, with none Required, the one
- * chosen in the selector), it completes. An Email without an Account asks for a Name and an Identifier (checked as
- * it's typed) and stores the Account only then. It follows the views it is given, so it never shows whether an
- * Account exists. With `view` (an Action's Authentication), no buttons to pick: the methods at once.
- *
- * @example
- * <AuthenticationScreen locale="en" returnAddress={returnAddress} rulesHref="/en/rules" {...actions} />
- */
-export function AuthenticationScreen({ view, ...properties }: AuthenticationScreenProperties) {
-  if (!view) return <AuthenticationFlow {...properties} initial={null} />;
-  return (
-    <Suspense fallback={<AuthenticationFallback locale={properties.locale} />}>
-      <LoadedAuthentication {...properties} view={view} />
-    </Suspense>
   );
 }

@@ -18,7 +18,11 @@ beforeEach(async () => (test_ = await createTestServer()));
 afterEach(() => test_.close());
 
 const start = async (identification: Parameters<typeof startAuthentication>[1]["identification"]) => {
-  const result = await startAuthentication(test_.server, { identification, now: 0 });
+  const result = await startAuthentication(test_.server, {
+    identification,
+    solution: await createTestSolution(test_.server, 0),
+    now: 0,
+  });
   if (result.status !== "started") throw new Error(result.reason);
   return result.view;
 };
@@ -35,8 +39,15 @@ const send = async (ticket: string, reference: string, now = 0) => {
   await sent.deliver();
   return sent.view;
 };
-const prove = (ticket: string, reference: string, code: string, now = 1_000) =>
-  proveAuthenticationMethod(test_.server, { ticket, reference, code, clientAddress: "203.0.113.7", now });
+const prove = async (ticket: string, reference: string, code: string, now = 1_000) =>
+  proveAuthenticationMethod(test_.server, {
+    ticket,
+    reference,
+    code,
+    clientAddress: "203.0.113.7",
+    solution: await createTestSolution(test_.server, now),
+    now,
+  });
 
 test("an Email that identified an account, proven, continues to the account's Required methods", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
@@ -125,4 +136,40 @@ test("refuses a bad ticket, an unknown method, and too many codes typed from one
     reason: "rate-limit",
     retryAfterSeconds: 60,
   });
+});
+
+test("refuses a missing, invalid or reused proof of work, for an Email's code and an Authenticator Application's", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const setup = await startAuthenticatorApplication(test_.server, {
+    accountId: ana.accountId,
+    issuer: "Example",
+    now: 0,
+  });
+  const secret = decodeBase32(setup.secret);
+  await confirmAuthenticatorApplication(test_.server, {
+    accountId: ana.accountId,
+    ticket: setup.ticket,
+    code: totpCode(secret, 0),
+    now: 0,
+  });
+  const view = await start({ kind: "identifier", value: "ana" });
+  const email = view.methods.find(({ kind }) => kind === "email")!.reference;
+  const sentView = await send(view.ticket, email);
+  const device = view.methods.find(({ kind }) => kind === "authenticator-application")!.reference;
+  const solution = await createTestSolution(test_.server, 1_000);
+  const proof = (reference: string, code: string, given: unknown) =>
+    proveAuthenticationMethod(test_.server, {
+      ticket: sentView.ticket,
+      reference,
+      code,
+      clientAddress: "203.0.113.7",
+      solution: given as never,
+      now: 1_000,
+    });
+  expect(await proof(email, "abc", solution)).toEqual({ status: "refused", reason: "incorrect" });
+  for (const given of [solution, undefined, { ...solution, nonce: "x" }]) {
+    expect(await proof(email, test_.codes[0]!.code, given)).toEqual({ status: "refused", reason: "proof" });
+    expect(await proof(device, totpCode(secret, 1_000), given)).toEqual({ status: "refused", reason: "proof" });
+  }
+  expect(await prove(sentView.ticket, device, totpCode(secret, 60_000), 60_000)).toMatchObject({ status: "proven" });
 });

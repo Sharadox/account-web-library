@@ -38,6 +38,7 @@ const proveFirst = async (view: { ticket: string; methods: { reference: string }
     reference,
     code: test_.codes.at(-1)!.code,
     clientAddress: "203.0.113.7",
+    solution: await createTestSolution(test_.server, now),
     now,
   });
   if (proven.status !== "proven") throw new Error(proven.reason);
@@ -47,19 +48,35 @@ const proveFirst = async (view: { ticket: string; methods: { reference: string }
 test("signing in, once complete, creates an Access without specific Authorizations", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
   const started = await startAuthentication(test_.server, {
+    solution: await createTestSolution(test_.server, 0),
     identification: { kind: "identifier", value: "ana" },
     now: 0,
   });
   if (started.status !== "started") throw new Error(started.reason);
-  expect(await completeAuthentication(test_.server, { ticket: started.view.ticket, now: 0 })).toEqual({
+  expect(
+    await completeAuthentication(test_.server, {
+      ticket: started.view.ticket,
+      solution: await createTestSolution(test_.server, 0),
+      now: 0,
+    }),
+  ).toEqual({
     status: "refused",
     reason: "incomplete",
   });
   const ticket = await proveFirst(started.view);
-  const done = await completeAuthentication(test_.server, { ticket, now: 1_000 });
+  const done = await completeAuthentication(test_.server, {
+    ticket,
+    solution: await createTestSolution(test_.server, 1_000),
+    now: 1_000,
+  });
   if (done.status !== "signed-in") throw new Error(done.status);
   expect(done).toMatchObject({ accountId: ana.accountId, expiresAt: null });
-  const temporary = await completeAuthentication(test_.server, { ticket, deleteAfterThirtyDays: true, now: 1_000 });
+  const temporary = await completeAuthentication(test_.server, {
+    ticket,
+    deleteAfterThirtyDays: true,
+    solution: await createTestSolution(test_.server, 1_000),
+    now: 1_000,
+  });
   expect(temporary).toMatchObject({ status: "signed-in", expiresAt: new Date(1_000 + 30 * 86_400_000) });
   const access = await readAccess(test_.server.database, {
     applicationIdentifier: "example",
@@ -72,17 +89,22 @@ test("signing in, once complete, creates an Access without specific Authorizatio
     actionIds: [],
     authenticatedAt: new Date(1_000),
   });
-  expect(await completeAuthentication(test_.server, { ticket: "x" })).toEqual({ status: "refused", reason: "ticket" });
+  expect(
+    await completeAuthentication(test_.server, { ticket: "x", solution: await createTestSolution(test_.server) }),
+  ).toEqual({ status: "refused", reason: "ticket" });
 });
 
 test("an Email without an account must create one first", async () => {
   const started = await startAuthentication(test_.server, {
+    solution: await createTestSolution(test_.server, 0),
     identification: { kind: "email", address: "zed@example.com" },
     now: 0,
   });
   if (started.status !== "started") throw new Error(started.reason);
   const ticket = await proveFirst(started.view);
-  expect(await completeAuthentication(test_.server, { ticket, now: 0 })).toEqual({
+  expect(
+    await completeAuthentication(test_.server, { ticket, solution: await createTestSolution(test_.server, 0), now: 0 }),
+  ).toEqual({
     status: "refused",
     reason: "create-account",
   });
@@ -95,9 +117,20 @@ test("an Action's Authentication marks the Access as authenticated", async () =>
     applicationId: await createTestApplication(test_.server.database, ana.accountId),
   });
   const access = (await readAccess(test_.server.database, { applicationIdentifier: "example", token }))!;
-  const view = await startActionAuthentication(test_.server, { access, now: 0 });
-  const ticket = await proveFirst(view);
-  expect(await completeAuthentication(test_.server, { ticket, now: 5_000 })).toEqual({
+  const started = await startActionAuthentication(test_.server, {
+    access,
+    solution: await createTestSolution(test_.server, 0),
+    now: 0,
+  });
+  if (started.status !== "started") throw new Error(started.reason);
+  const ticket = await proveFirst(started.view);
+  expect(
+    await completeAuthentication(test_.server, {
+      ticket,
+      solution: await createTestSolution(test_.server, 5_000),
+      now: 5_000,
+    }),
+  ).toEqual({
     status: "authenticated",
     accessId: access.id,
   });
@@ -105,8 +138,34 @@ test("an Action's Authentication marks the Access as authenticated", async () =>
     (await readAccess(test_.server.database, { applicationIdentifier: "example", token }))!.authenticatedAt,
   ).toEqual(new Date(5_000));
   await test_.server.database.deleteFrom("access").execute();
-  expect(await completeAuthentication(test_.server, { ticket, now: 6_000 })).toEqual({
+  expect(
+    await completeAuthentication(test_.server, {
+      ticket,
+      solution: await createTestSolution(test_.server, 6_000),
+      now: 6_000,
+    }),
+  ).toEqual({
     status: "refused",
     reason: "ticket",
   });
+});
+
+test("refuses a missing, invalid or reused proof of work, signing in or for an Action", async () => {
+  await createTestAccount(test_.server.database, "ana");
+  const started = await startAuthentication(test_.server, {
+    solution: await createTestSolution(test_.server, 0),
+    identification: { kind: "identifier", value: "ana" },
+    now: 0,
+  });
+  if (started.status !== "started") throw new Error(started.reason);
+  const ticket = await proveFirst(started.view);
+  const solution = await createTestSolution(test_.server, 0);
+  expect(await completeAuthentication(test_.server, { ticket, solution, now: 0 })).toMatchObject({
+    status: "signed-in",
+  });
+  for (const given of [solution, undefined, { ...solution, nonce: "x" }])
+    expect(await completeAuthentication(test_.server, { ticket, solution: given as never, now: 0 })).toEqual({
+      status: "refused",
+      reason: "proof",
+    });
 });

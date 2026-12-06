@@ -2,4 +2,4 @@
 export type AuthenticationCompletion =
   | { status: "signed-in"; accountId: string; accessId: string; token: string; expiresAt: Date | null }
   | { status: "authenticated"; accessId: string }
-  | { status: "refused"; reason: "ticket" | "incomplete" | "create-account" };
+  | { status: "refused"; reason: "proof" | "ticket" | "incomplete" | "create-account" };

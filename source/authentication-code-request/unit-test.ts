@@ -27,7 +27,11 @@ const ask = async (ticket: string, reference: string, now: number) =>
   });
 
 const started = async (identification: Parameters<typeof startAuthentication>[1]["identification"], now = 0) => {
-  const result = await startAuthentication(test_.server, { identification, now });
+  const result = await startAuthentication(test_.server, {
+    identification,
+    solution: await createTestSolution(test_.server, now),
+    now,
+  });
   if (result.status !== "started") throw new Error(result.reason);
   return result.view;
 };

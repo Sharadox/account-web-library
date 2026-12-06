@@ -7,6 +7,7 @@ import type {
   AuthenticationScreenMethod,
   AuthenticationScreenProperties,
   AuthenticationScreenView,
+  AuthenticationStartAnswer,
 } from "@sharadox/account-web-library/authentication-screen/type";
 
 const router = { replace: vi.fn(), refresh: vi.fn() };
@@ -59,6 +60,9 @@ const challenge = vi.fn(async () => ({
   signature: "signed",
 }));
 
+/** Any solved proof of work from the page's challenges. */
+const solution = { challenge: expect.objectContaining({ id: "c" }), nonce: expect.any(String) };
+
 const actions = (): Omit<AuthenticationScreenProperties, "locale" | "returnAddress"> => ({
   challenge,
   start: vi.fn(async () => ({ status: "started" as const, view: view({}) })),
@@ -105,7 +109,7 @@ test("signed out: buttons to pick how to identify the Account, then its field; U
   expect(screen.getByText("@")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Use Another Way" }));
   await byEmail("nope ");
-  expect(start).toHaveBeenCalledWith({ kind: "email", address: "nope" });
+  expect(start).toHaveBeenCalledWith({ identification: { kind: "email", address: "nope" }, solution });
   expect(screen.getByRole("alert").textContent).toBe("That email doesn't look right.");
   fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "ana@example.com" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
@@ -124,7 +128,7 @@ test("an Identifier is sent without its @; a failure to start is apologized for"
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
   expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Please try again.");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
-  expect(start).toHaveBeenLastCalledWith({ kind: "identifier", value: "ana" });
+  expect(start).toHaveBeenLastCalledWith({ identification: { kind: "identifier", value: "ana" }, solution });
   expect(screen.getByText("ana@example.com")).toBeTruthy();
 });
 
@@ -142,11 +146,7 @@ test("an Email gets its code only when asked; the code in a dialog with countdow
   expect(properties.requestCode).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
-  expect(properties.requestCode).toHaveBeenCalledWith({
-    ticket: "t1",
-    reference: "e1",
-    solution: { challenge: expect.objectContaining({ id: "c" }), nonce: expect.any(String) },
-  });
+  expect(properties.requestCode).toHaveBeenCalledWith({ ticket: "t1", reference: "e1", solution });
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByRole("heading", { name: "Check Your Email" })).toBeTruthy();
   expect(within(dialog).getByText("ana@example.com")).toBeTruthy();
@@ -157,10 +157,10 @@ test("an Email gets its code only when asked; the code in a dialog with countdow
   expect(screen.getAllByText(/^Expires In \d+:\d\d$/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Enter Code" }));
   await act(async () => paste("111111"));
-  expect(prove).toHaveBeenLastCalledWith({ ticket: "t1", reference: "e1", code: "111111" });
+  expect(prove).toHaveBeenLastCalledWith({ ticket: "t1", reference: "e1", code: "111111", solution });
   expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toBe("That code isn't right.");
   await act(async () => paste("123456"));
-  expect(properties.complete).toHaveBeenCalledWith({ ticket: "t1" });
+  expect(properties.complete).toHaveBeenCalledWith({ ticket: "t1", solution, deleteAfterThirtyDays: false });
   expect(screen.getByText("Signed in.")).toBeTruthy();
   expect(router.replace).toHaveBeenCalledWith("/en/shop");
   expect(router.refresh).toHaveBeenCalled();
@@ -266,34 +266,28 @@ test("an Action's Authentication: no buttons to pick, the Required methods at on
     })
     .mockResolvedValueOnce({ status: "refused", reason: "ticket" });
   const complete = vi.fn(async () => ({ status: "authenticated" as const }));
-  let resolve: (value: AuthenticationScreenView) => void = () => {};
-  const pending = new Promise<AuthenticationScreenView>((done) => (resolve = done));
-  const { rerender } = await act(async () => render(authentication({ ...properties, prove, complete, view: pending })));
+  let resolve: (value: AuthenticationStartAnswer) => void = () => {};
+  const startAction = vi
+    .fn()
+    .mockReturnValueOnce(new Promise<AuthenticationStartAnswer>((done) => (resolve = done)))
+    .mockResolvedValueOnce({ status: "started", view: view({ ticket: "t2", methods: [authenticator] }) });
+  await act(async () => render(authentication({ ...properties, prove, complete, startAction })));
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Authentication");
   expect(screen.getByRole("status", { name: "Loading the Authentication…" })).toBeTruthy();
-  await act(async () => {
-    resolve(view({ methods: [email, authenticator] }));
-    // React shows content that replaces a fallback at most every 300 milliseconds.
-    await new Promise((done) => setTimeout(done, 350));
-  });
+  expect(startAction).toHaveBeenCalledWith({ solution });
+  await act(async () => resolve({ status: "started", view: view({ methods: [email, authenticator] }) }));
   expect(screen.queryByRole("button", { name: "Identifier" })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.getByText("This Action needs an Authentication first.")).toBeTruthy();
   expect(screen.getAllByRole("article")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Enter Code" }));
   await act(async () => paste("123456"));
   expect(screen.getByText("Proven")).toBeTruthy();
   expect(complete).not.toHaveBeenCalled();
-  // A ticket that ran out here asks the page for a new Authentication.
+  // A ticket that ran out here starts a new Authentication for the Action, afresh.
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
   await act(async () => paste("123456"));
-  expect(router.refresh).toHaveBeenCalled();
-  // The page's new Authentication starts afresh.
-  await act(async () => {
-    rerender(
-      authentication({ ...properties, view: Promise.resolve(view({ ticket: "t2", methods: [authenticator] })) }),
-    );
-    await new Promise((done) => setTimeout(done, 350));
-  });
+  expect(startAction).toHaveBeenCalledTimes(2);
   expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(screen.queryByText("Proven")).toBeNull();
 });
@@ -306,7 +300,7 @@ test("an Action's Authentication completes: authenticated, and back to where it 
       authentication({
         ...properties,
         complete,
-        view: Promise.resolve(view({ methods: [authenticator] })),
+        startAction: async () => ({ status: "started", view: view({ methods: [authenticator] }) }),
         prove: vi.fn(async () => ({
           status: "proven" as const,
           view: view({ step: "complete", methods: [{ ...authenticator, proven: true }] }),
@@ -316,6 +310,7 @@ test("an Action's Authentication completes: authenticated, and back to where it 
   );
   fireEvent.click(screen.getByRole("button", { name: "Enter Code" }));
   await act(async () => paste("123456"));
+  expect(complete).toHaveBeenCalledWith({ ticket: "t1", solution, deleteAfterThirtyDays: false });
   expect(screen.getByText("Authenticated.")).toBeTruthy();
   expect(router.replace).toHaveBeenCalledWith("/en/shop");
 });
@@ -332,7 +327,12 @@ test("a completion refused is said; a failure apologized for", async () => {
   }));
   await act(async () =>
     render(
-      authentication({ ...properties, complete, prove, view: Promise.resolve(view({ methods: [authenticator] })) }),
+      authentication({
+        ...properties,
+        complete,
+        prove,
+        startAction: async () => ({ status: "started", view: view({ methods: [authenticator] }) }),
+      }),
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "Enter Code" }));
@@ -377,7 +377,7 @@ test("an Email with no Account: Create Account once the Name is valid and the Id
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "@ana" } });
   expect(screen.getByText("Checking…")).toBeTruthy();
   expect(await screen.findByText("That identifier is taken. Try another.")).toBeTruthy();
-  expect(identifierAvailability).toHaveBeenCalledWith({ ticket: "t1", value: "ana" });
+  expect(identifierAvailability).toHaveBeenCalledWith({ ticket: "t1", value: "ana", solution });
   expect(create.disabled).toBe(true);
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "ana2" } });
   expect(await screen.findByText("Available.")).toBeTruthy();
@@ -386,7 +386,13 @@ test("an Email with no Account: Create Account once the Name is valid and the Id
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: " Ana  Silva " } });
   expect(create.disabled).toBe(false);
   await act(async () => fireEvent.click(create));
-  expect(createAccount).toHaveBeenCalledWith({ ticket: "t1", name: "Ana Silva", identifier: "ana2" });
+  expect(createAccount).toHaveBeenCalledWith({
+    ticket: "t1",
+    name: "Ana Silva",
+    identifier: "ana2",
+    solution,
+    deleteAfterThirtyDays: false,
+  });
   expect(screen.getByText("That identifier is taken. Try another.")).toBeTruthy();
   await act(async () => fireEvent.click(create));
   expect(screen.getByText("Account created.")).toBeTruthy();
@@ -429,7 +435,11 @@ test("creating an Account: a failure is apologized for, a ticket that ran out st
 
 test("an Action's Authentication with none Required: a selector of every method", async () => {
   await act(async () =>
-    render(authentication({ view: Promise.resolve(view({ rule: "any", methods: [email, authenticator] })) })),
+    render(
+      authentication({
+        startAction: async () => ({ status: "started", view: view({ rule: "any", methods: [email, authenticator] }) }),
+      }),
+    ),
   );
   expect(screen.getByText("Choose one of your Authentication Methods and prove it.")).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Authentication Method" })).toBeTruthy();
@@ -453,9 +463,111 @@ test("an Identifier's availability that arrives after another was typed is left 
   await act(async () => paste("123456"));
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "slow" } });
   await act(async () => new Promise((done) => setTimeout(done, 450)));
-  expect(identifierAvailability).toHaveBeenCalledWith({ ticket: "t1", value: "slow" });
+  expect(identifierAvailability).toHaveBeenCalledWith({ ticket: "t1", value: "slow", solution });
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "fast" } });
   await act(async () => answerSlow({ available: false, reason: "taken" }));
   expect(screen.queryByText("That identifier is taken. Try another.")).toBeNull();
   expect(await screen.findByText("Available.")).toBeTruthy();
+});
+
+test("Sign In: an unchecked box to delete the new Access after 30 days, kept until the Access is made", async () => {
+  const properties = actions();
+  render(authentication(properties));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Email" }));
+  const box = screen.getByRole("checkbox", { name: "Delete this Access after 30 days" }) as HTMLInputElement;
+  expect(box.checked).toBe(false);
+  fireEvent.click(box);
+  fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "ana@example.com" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
+  await act(async () => paste("123456"));
+  expect(properties.complete).toHaveBeenCalledWith({ ticket: "t1", solution, deleteAfterThirtyDays: true });
+});
+
+test("Create Account: the same box, and its answer goes with the new Account's Access", async () => {
+  const properties = actions();
+  render(
+    authentication({
+      ...properties,
+      prove: vi.fn(async () => ({ status: "proven" as const, view: view({ step: "create-account" }) })),
+    }),
+  );
+  await byEmail();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
+  await act(async () => paste("123456"));
+  const box = screen.getByRole("checkbox", { name: "Delete this Access after 30 days" }) as HTMLInputElement;
+  expect(box.checked).toBe(false);
+  fireEvent.click(box);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ana" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "ana" } });
+  expect(await screen.findByText("Available.")).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create Account" })));
+  expect(properties.createAccount).toHaveBeenCalledWith({
+    ticket: "t1",
+    name: "Ana",
+    identifier: "ana",
+    solution,
+    deleteAfterThirtyDays: true,
+  });
+});
+
+test("every step sends its own solution, each counted once, prepared from the page's load", async () => {
+  const properties = actions();
+  let count = 0;
+  const challenge = vi.fn(async () => ({
+    id: `c${++count}`,
+    salt: "salt",
+    difficulty: 1,
+    expiresAt: Date.now() + 60_000,
+    signature: "signed",
+  }));
+  render(authentication({ ...properties, challenge }));
+  expect(challenge).toHaveBeenCalledTimes(3);
+  await byEmail();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
+  await act(async () => paste("123456"));
+  const used = [properties.start, properties.requestCode, properties.prove, properties.complete].map(
+    (action) =>
+      (vi.mocked(action).mock.calls[0]![0] as { solution: { challenge: { id: string } } }).solution.challenge.id,
+  );
+  expect(used).toEqual(["c1", "c2", "c3", "c4"]);
+});
+
+test("an Action's Authentication that can't start says why, and starts again on Try Again", async () => {
+  const startAction = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "refused", reason: "proof" })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ status: "started", view: view({ methods: [authenticator] }) });
+  await act(async () => render(authentication({ startAction })));
+  // Said on the card and in a notification.
+  expect(screen.getAllByText("Your browser didn't finish its check. Please try again.")).toHaveLength(2);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try Again" })));
+  expect(screen.getAllByText("Something went wrong. Please try again.").length).toBeGreaterThan(0);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try Again" })));
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(startAction).toHaveBeenCalledTimes(3);
+});
+
+test("an Action's Authentication left before it starts sets nothing", async () => {
+  let resolve: (value: AuthenticationStartAnswer) => void = () => {};
+  const startAction = vi.fn(() => new Promise<AuthenticationStartAnswer>((done) => (resolve = done)));
+  const { unmount } = await act(async () => render(authentication({ startAction })));
+  expect(startAction).toHaveBeenCalledOnce();
+  unmount();
+  await act(async () => resolve({ status: "started", view: view({}) }));
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+test("while completing, the screen says to wait a moment", async () => {
+  let resolve: (value: { status: "signed-in" }) => void = () => {};
+  const complete = vi.fn(() => new Promise<{ status: "signed-in" }>((done) => (resolve = done)));
+  render(authentication({ complete }));
+  await byEmail();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
+  await act(async () => paste("123456"));
+  expect(screen.getByText("One moment…")).toBeTruthy();
+  await act(async () => resolve({ status: "signed-in" }));
+  expect(screen.getByText("Signed in.")).toBeTruthy();
 });

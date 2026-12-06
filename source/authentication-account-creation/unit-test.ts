@@ -21,8 +21,14 @@ beforeEach(async () => {
 });
 afterEach(() => test_.close());
 
+const solve = () => createTestSolution(test_.server, 0);
+
 const provenEmail = async (address: string) => {
-  const started = await startAuthentication(test_.server, { identification: { kind: "email", address }, now: 0 });
+  const started = await startAuthentication(test_.server, {
+    identification: { kind: "email", address },
+    solution: await solve(),
+    now: 0,
+  });
   if (started.status !== "started") throw new Error(started.reason);
   const reference = started.view.methods[0]!.reference;
   const sent = await requestAuthenticationCode(test_.server, {
@@ -30,7 +36,7 @@ const provenEmail = async (address: string) => {
     reference,
     language: "en",
     clientAddress: "203.0.113.7",
-    solution: await createTestSolution(test_.server, 0),
+    solution: await solve(),
     now: 0,
   });
   if (sent.status !== "sent") throw new Error(sent.reason);
@@ -40,6 +46,7 @@ const provenEmail = async (address: string) => {
     reference,
     code: test_.codes.at(-1)!.code,
     clientAddress: "203.0.113.7",
+    solution: await solve(),
     now: 0,
   });
   if (proven.status !== "proven") throw new Error(proven.reason);
@@ -48,15 +55,26 @@ const provenEmail = async (address: string) => {
 
 test("stores the account only once a valid Name and Identifier are given, and signs it in", async () => {
   const { ticket } = await provenEmail("zed@example.com");
-  expect(await authenticationIdentifierAvailability(test_.server, { ticket, value: "zed", now: 0 })).toEqual({
+  expect(
+    await authenticationIdentifierAvailability(test_.server, { solution: await solve(), ticket, value: "zed", now: 0 }),
+  ).toEqual({
     available: true,
   });
-  expect(await createAccountFromAuthentication(test_.server, { ticket, name: "", identifier: "zed", now: 0 })).toEqual({
+  expect(
+    await createAccountFromAuthentication(test_.server, {
+      solution: await solve(),
+      ticket,
+      name: "",
+      identifier: "zed",
+      now: 0,
+    }),
+  ).toEqual({
     status: "refused",
     reason: "name",
   });
   expect(await test_.server.database.selectFrom("account").select("id").execute()).toHaveLength(1);
   const created = await createAccountFromAuthentication(test_.server, {
+    solution: await solve(),
     ticket,
     name: "Zed",
     identifier: "zed",
@@ -71,7 +89,13 @@ test("stores the account only once a valid Name and Identifier are given, and si
   expect(access).toMatchObject({ accountId: created.accountId, authenticatedAt: new Date(0), expiresAt: null });
   expect(created.expiresAt).toBeNull();
   expect(
-    await createAccountFromAuthentication(test_.server, { ticket, name: "Zed", identifier: "zed2", now: 0 }),
+    await createAccountFromAuthentication(test_.server, {
+      solution: await solve(),
+      ticket,
+      name: "Zed",
+      identifier: "zed2",
+      now: 0,
+    }),
   ).toEqual({
     status: "refused",
     reason: "contact-taken",
@@ -81,6 +105,7 @@ test("stores the account only once a valid Name and Identifier are given, and si
 test("joins the server's Application's Index Authorization Group", async () => {
   const { ticket } = await provenEmail("zed@example.com");
   const created = await createAccountFromAuthentication(test_.server, {
+    solution: await solve(),
     ticket,
     name: "Zed",
     identifier: "zed",
@@ -102,26 +127,79 @@ test("refuses without a proven Email without an account, or a bad ticket", async
   await createTestAccount(test_.server.database, "ana");
   const { untouched } = await provenEmail("zed@example.com");
   expect(
-    await createAccountFromAuthentication(test_.server, { ticket: untouched, name: "Zed", identifier: "zed", now: 0 }),
+    await createAccountFromAuthentication(test_.server, {
+      solution: await solve(),
+      ticket: untouched,
+      name: "Zed",
+      identifier: "zed",
+      now: 0,
+    }),
   ).toEqual({
     status: "refused",
     reason: "incomplete",
   });
-  expect(await authenticationIdentifierAvailability(test_.server, { ticket: untouched, value: "zed", now: 0 })).toEqual(
-    {
-      available: false,
-      reason: "ticket",
-    },
-  );
+  expect(
+    await authenticationIdentifierAvailability(test_.server, {
+      solution: await solve(),
+      ticket: untouched,
+      value: "zed",
+      now: 0,
+    }),
+  ).toEqual({
+    available: false,
+    reason: "ticket",
+  });
   const known = await provenEmail("ana@example.com");
   expect(
-    await createAccountFromAuthentication(test_.server, { ticket: known.ticket, name: "A", identifier: "a", now: 0 }),
+    await createAccountFromAuthentication(test_.server, {
+      solution: await solve(),
+      ticket: known.ticket,
+      name: "A",
+      identifier: "a",
+      now: 0,
+    }),
   ).toEqual({
     status: "refused",
     reason: "incomplete",
   });
-  expect(await createAccountFromAuthentication(test_.server, { ticket: "x", name: "A", identifier: "a" })).toEqual({
+  expect(
+    await createAccountFromAuthentication(test_.server, {
+      solution: await solve(),
+      ticket: "x",
+      name: "A",
+      identifier: "a",
+      now: 0,
+    }),
+  ).toEqual({
     status: "refused",
     reason: "ticket",
   });
+});
+
+test("checking an Identifier and creating the account refuse a missing, invalid or reused proof of work", async () => {
+  const { ticket } = await provenEmail("zed@example.com");
+  const solution = await solve();
+  expect(await authenticationIdentifierAvailability(test_.server, { ticket, value: "zed", solution, now: 0 })).toEqual({
+    available: true,
+  });
+  for (const given of [solution, undefined, { ...solution, nonce: "x" }]) {
+    expect(
+      await authenticationIdentifierAvailability(test_.server, {
+        ticket,
+        value: "zed",
+        solution: given as never,
+        now: 0,
+      }),
+    ).toEqual({ available: false, reason: "proof" });
+    expect(
+      await createAccountFromAuthentication(test_.server, {
+        ticket,
+        name: "Zed",
+        identifier: "zed",
+        solution: given as never,
+        now: 0,
+      }),
+    ).toEqual({ status: "refused", reason: "proof" });
+  }
+  expect(await test_.server.database.selectFrom("account").select("id").execute()).toHaveLength(1);
 });

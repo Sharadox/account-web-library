@@ -16,20 +16,24 @@ import { verifyAuthenticatorApplication } from "@sharadox/account-web-library/au
 import { findEmailContact } from "@sharadox/account-web-library/email-contact";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
 import { limitVerification } from "@sharadox/account-web-library/verification-limit";
+import { checkProofOfWork } from "@sharadox/account-web-library/proof-of-work-check";
 
 /**
- * Proves one method of an Authentication with its code, after the address group's limit on typed codes. An Email
+ * Proves one method of an Authentication with its code (an Email's or an Authenticator Application's), after the
+ * page's single-use proof of work (refused `proof` when it is missing, invalid or reused) and the address group's
+ * limit on typed codes. An Email
  * that identified the account, once proven, makes the account known (its other Required methods follow) or, without
  * an account, leads to Create Account. An unknown Identifier's made-up method never proves: it answers `incorrect`
  * while a "sent" code would still work, five times, then `none`, like a real one.
  *
  * @example
- * const result = await proveAuthenticationMethod(server, { ticket, reference, code, clientAddress });
+ * const result = await proveAuthenticationMethod(server, { ticket, reference, code, clientAddress, solution });
  */
 export async function proveAuthenticationMethod(
   server: AccountServer,
-  { ticket, reference, code, clientAddress, now = Date.now() }: AuthenticationProof,
+  { ticket, reference, code, clientAddress, solution, now = Date.now() }: AuthenticationProof,
 ): Promise<AuthenticationProofResult> {
+  if (!(await checkProofOfWork(server, { solution, now }))) return { status: "refused", reason: "proof" };
   const state = openAuthentication(server, ticket, now);
   if (!state) return { status: "refused", reason: "ticket" };
   const { choices } = await authenticationChoices(server, state);

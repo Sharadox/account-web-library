@@ -17,7 +17,11 @@ export async function signInByEmail(
   address: string,
   now = Date.now(),
 ): Promise<{ token: string; accessId: string; accountId: string }> {
-  const started = await startAuthentication(server, { identification: { kind: "email", address }, now });
+  const started = await startAuthentication(server, {
+    identification: { kind: "email", address },
+    solution: await createTestSolution(server, now),
+    now,
+  });
   if (started.status !== "started") throw new Error(started.reason);
   const reference = started.view.methods[0]!.reference;
   const sent = await requestAuthenticationCode(server, {
@@ -35,10 +39,15 @@ export async function signInByEmail(
     reference,
     code: codes.at(-1)!.code,
     clientAddress: "203.0.113.7",
+    solution: await createTestSolution(server, now),
     now,
   });
   if (proven.status !== "proven") throw new Error(proven.reason);
-  const done = await completeAuthentication(server, { ticket: proven.view.ticket, now });
+  const done = await completeAuthentication(server, {
+    ticket: proven.view.ticket,
+    solution: await createTestSolution(server, now),
+    now,
+  });
   if (done.status !== "signed-in") throw new Error((done as { reason: string }).reason);
   return { token: done.token, accessId: done.accessId, accountId: done.accountId };
 }

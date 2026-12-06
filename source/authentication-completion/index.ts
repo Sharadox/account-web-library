@@ -1,3 +1,4 @@
+import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { serverApplicationId } from "@sharadox/account-web-library/account-application";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { markAccessAuthenticated } from "@sharadox/account-web-library/access-authentication";
@@ -6,26 +7,29 @@ import { authenticationChoices } from "@sharadox/account-web-library/authenticat
 import type { AuthenticationCompletion } from "@sharadox/account-web-library/authentication-completion/type";
 import { openAuthentication } from "@sharadox/account-web-library/authentication-state";
 import { signInExpiry } from "@sharadox/account-web-library/sign-in-expiry";
+import { checkProofOfWork } from "@sharadox/account-web-library/proof-of-work-check";
 
 /**
  * Completes an Authentication once every method it needs is proven (checked again against the account's methods
- * now): Sign In creates an Access without specific Authorizations for the server's Application (never expiring, or for
+ * now), after the page's single-use proof of work (refused `proof` when it is missing, invalid or reused): Sign In creates an Access without specific Authorizations for the server's Application (never expiring, or for
  * 30 days when `deleteAfterThirtyDays`, the Authentication screen's checkbox); an Action's
  * Authentication marks its Access as authenticated (for 10 minutes). An Email without an account goes to Create
  * Account instead (`createAccountFromAuthentication`).
  *
  * @example
- * const result = await completeAuthentication(server, { ticket });
+ * const result = await completeAuthentication(server, { ticket, solution, deleteAfterThirtyDays });
  * if (result.status === "signed-in") cookies().set("__Host-access", result.token, result.expiresAt ? { expires: result.expiresAt } : { maxAge: 400 * 86_400 });
  */
 export async function completeAuthentication(
   server: AccountServer,
   {
     ticket,
+    solution,
     deleteAfterThirtyDays = false,
     now = Date.now(),
-  }: { ticket: string; deleteAfterThirtyDays?: boolean; now?: number },
+  }: { ticket: string; solution: Solution; deleteAfterThirtyDays?: boolean; now?: number },
 ): Promise<AuthenticationCompletion> {
+  if (!(await checkProofOfWork(server, { solution, now }))) return { status: "refused", reason: "proof" };
   const state = openAuthentication(server, ticket, now);
   if (!state) return { status: "refused", reason: "ticket" };
   const { step } = await authenticationChoices(server, state);

@@ -114,6 +114,8 @@ export const ACCOUNT_WORDS = {
     },
     checkEmail: { en: "Check Your Email", pt: "Veja o Seu Email" },
     loading: { en: "Loading the Authentication…", pt: "A carregar a Autenticação…" },
+    deleteAfterThirtyDays: { en: "Delete this Access after 30 days", pt: "Apagar este Acesso após 30 dias" },
+    tryAgain: { en: "Try Again", pt: "Tentar Novamente" },
   },
   createAccount: {
     title: { en: "Create Account", pt: "Criar Conta" },
