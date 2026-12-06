@@ -82,7 +82,8 @@ function LoadedDeletion({ identifier, ...properties }: AccountDeletionCardProper
 
 /**
  * Delete Account, for good: a danger card whose button opens a dialog asking to type the Identifier (in any case);
- * the button shows a loader while it runs, and a refusal (Applications still owned) is notified. The site's action
+ * the button shows a loader while it runs, and a refusal (files that couldn't be deleted) is notified. Applications the
+ * account owns go with it, everything in them included. The site's action
  * signs out and leads away once the account is gone.
  *
  * @example

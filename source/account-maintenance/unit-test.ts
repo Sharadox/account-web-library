@@ -82,6 +82,9 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     ])
     .execute();
   await database.insertInto("contact").defaultValues().execute();
+  const leftover = "development/account/avatar/01900000-0000-7000-8000-000000000000.png";
+  await test_.server.fileStorage.put(leftover, new Uint8Array([1]), "image/png");
+  test_.server.fileStorage.modified.set(leftover, new Date(0));
   expect(await runAccountMaintenance(test_.server, { now: 700_000 })).toEqual({
     authenticationCodes: 1,
     accesses: 1,
@@ -94,6 +97,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     inactiveAccountsDeleted: 0,
     inactivityWarnings: 0,
     inactivityWarningsFailed: 0,
+    orphanObjects: 0,
   });
   expect(await database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
     { address: "ana@example.com" },
@@ -105,7 +109,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   ]);
   expect(await database.selectFrom("access").select("id").execute()).toHaveLength(1);
   expect(orphan.contactId).toBeDefined();
-  expect((await runAccountMaintenance(test_.server)).accesses).toBe(0);
+  expect(await runAccountMaintenance(test_.server)).toMatchObject({ accesses: 0, orphanObjects: 1 });
 });
 
 test("deletes accounts idle for two years and warns the others, in the site's language", async () => {

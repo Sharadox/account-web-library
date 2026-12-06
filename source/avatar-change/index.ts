@@ -1,9 +1,10 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
-import type { AvatarChange, AvatarChangeResult } from "@sharadox/account-web-library/avatar-change/type";
+import type { AvatarChange, AvatarChangeResult, AvatarRemoval } from "@sharadox/account-web-library/avatar-change/type";
 import { readAvatar } from "@sharadox/account-web-library/avatar-read";
 import { fileKey } from "@sharadox/account-web-library/file-key";
-import { checkImage } from "@sharadox/account-web-library/image-check";
+import { removeFiles } from "@sharadox/account-web-library/file-removal";
+import { checkUpload } from "@sharadox/account-web-library/upload-check";
 
 /** Where Avatars are kept in an Application. */
 const AREA = "account";
@@ -12,18 +13,26 @@ const AREA = "account";
 const THING = "avatar";
 
 /**
- * Sets an account's Avatar, stored exactly as uploaded once `checkImage` accepts it (any of PNG, JPEG, GIF, WebP,
- * AVIF, SVG). In order, so no object is ever left without its row: the new file's row, its object (the row is
- * deleted again if storing fails), then the old object, and only then the old rows.
+ * Sets an account's Avatar, stored exactly as uploaded once `checkUpload` accepts it (any of PNG, JPEG, GIF, WebP,
+ * AVIF, SVG; pass the file's name so its extension is checked too). In order, so no object is ever left without its
+ * row: the new file's row, its object (the row is deleted again if storing fails), then the old Avatar through
+ * `removeFiles` (its object, confirmed gone, then its rows), and only then the new Avatar row. If the old object
+ * can't be deleted, the new file is removed again and the old Avatar stays.
  *
  * @example
- * const result = await setAvatar(server, { accountId, bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type });
+ * const file = form.get("avatar") as File;
+ * const result = await setAvatar(server, {
+ *   accountId,
+ *   bytes: new Uint8Array(await file.arrayBuffer()),
+ *   contentType: file.type,
+ *   fileName: file.name,
+ * });
  */
 export async function setAvatar(
   server: AccountServer,
-  { accountId, bytes, contentType, maximumBytes, now = Date.now() }: AvatarChange,
+  { accountId, bytes, contentType, now = Date.now(), ...limits }: AvatarChange,
 ): Promise<AvatarChangeResult> {
-  const check = checkImage(bytes, contentType, maximumBytes === undefined ? {} : { maximumBytes });
+  const check = await checkUpload(bytes, { declaredType: contentType, ...limits });
   if (!check.accepted) return { changed: false, reason: check.reason };
   const application = await server.database
     .selectFrom("application")
@@ -65,19 +74,17 @@ export async function setAvatar(
     throw error;
   }
   const previous = await readAvatar(server, { accountId });
-  if (previous) await server.fileStorage.remove(previous.key);
-  await server.database.transaction().execute(async (transaction) => {
-    if (previous) {
-      await transaction.deleteFrom("account_avatar").where("account_id", "=", accountId).execute();
-      await transaction.deleteFrom("file").where("id", "=", previous.fileId).execute();
-    }
-    await transaction.insertInto("account_avatar").values({ account_id: accountId, file_id: file.id }).execute();
-  });
+  if (previous && !(await removeFiles(server, { fileIds: [previous.fileId] })).removed) {
+    await removeFiles(server, { fileIds: [file.id] });
+    return { changed: false, reason: "file-storage" };
+  }
+  await server.database.insertInto("account_avatar").values({ account_id: accountId, file_id: file.id }).execute();
   return { changed: true, fileId: file.id, key };
 }
 
 /**
- * Removes an account's Avatar: its object first, then its rows (a failed deletion keeps them, to try again).
+ * Removes an account's Avatar through `removeFiles`: its object first, confirmed gone, then its rows (an object still
+ * there, or a storage that fails, keeps them, to try again).
  *
  * @example
  * await removeAvatar(server, { accountId }); // { removed: true }
@@ -85,13 +92,9 @@ export async function setAvatar(
 export async function removeAvatar(
   server: AccountServer,
   { accountId }: { accountId: string },
-): Promise<{ removed: boolean }> {
+): Promise<AvatarRemoval> {
   const avatar = await readAvatar(server, { accountId });
   if (!avatar) return { removed: false };
-  await server.fileStorage.remove(avatar.key);
-  await server.database.transaction().execute(async (transaction) => {
-    await transaction.deleteFrom("account_avatar").where("account_id", "=", accountId).execute();
-    await transaction.deleteFrom("file").where("id", "=", avatar.fileId).execute();
-  });
-  return { removed: true };
+  const removal = await removeFiles(server, { fileIds: [avatar.fileId] });
+  return removal.removed ? { removed: true } : { removed: false, reason: removal.reason };
 }

@@ -107,6 +107,9 @@ function checkStyle(css: string): void {
     plain.includes("\\") ||
     plain.includes("@import") ||
     plain.includes("expression(") ||
+    // Functions that load an address given as a bare string, without url().
+    plain.includes("image-set(") ||
+    plain.includes("src(") ||
     DANGEROUS_ADDRESS.test(plain) ||
     !internalUrls(plain)
   )
@@ -197,8 +200,8 @@ function read(source: string): void {
  * doesn't understand is refused, nothing is ever rewritten. Refused: DOCTYPE, ENTITY and CDATA; processing
  * instructions (but the leading XML declaration); `<script>`, `<foreignObject>`, animations and any element outside
  * the drawing ones; `on…` attributes; `href`s and `url()`s to anything but `#id`; `javascript:`, `vbscript:` and
- * `data:` addresses; styles with `@import`, `expression(`, escapes or external `url()`s; unknown entities; and
- * markup that isn't one balanced `<svg>` root.
+ * `data:` addresses; styles with `@import`, `expression(`, `image-set(`, `src(`, escapes or external `url()`s;
+ * unknown entities; and markup that isn't one balanced `<svg>` root.
  *
  * @example
  * checkSvg('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>'); // { safe: false, reason: "script" }

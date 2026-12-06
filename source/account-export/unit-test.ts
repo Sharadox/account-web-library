@@ -3,6 +3,7 @@ import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
 import { setAvatar } from "@sharadox/account-web-library/avatar-change";
+import { createTestImage } from "@sharadox/account-web-library/test-image";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";
@@ -14,7 +15,7 @@ beforeEach(async () => (test_ = await createTestServer()));
 afterEach(() => test_.close());
 
 const at = (milliseconds: number) => new Date(milliseconds).toISOString();
-const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const png = await createTestImage("png");
 
 test("a new account: its Name, Identifier, Email and Contact Authentication Method, and nothing else", async () => {
   const ana = await createTestAccount(test_.server.database, "Ana", { now: 1_000 });

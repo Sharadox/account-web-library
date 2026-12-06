@@ -40,8 +40,8 @@ test("Delete Account asks for the Identifier, typed in any case; a refusal says 
   expect(confirm().disabled).toBe(false);
   fireEvent.click(confirm());
   expect(confirm().getAttribute("aria-busy")).toBe("true");
-  await act(async () => finish({ reason: "application-owner" }));
-  expect(screen.getByText("Delete your Applications first.")).toBeTruthy();
+  await act(async () => finish({ reason: "file-storage" }));
+  expect(screen.getByText("The files couldn't be deleted just now. Please try again.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("textbox")).toBeNull();
   deleteAccount.mockResolvedValueOnce(null);

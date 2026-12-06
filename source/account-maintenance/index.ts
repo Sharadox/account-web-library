@@ -3,6 +3,7 @@ import { pruneUsedChallenges } from "@sharadox/protection-web-library/used-chall
 import { handleInactiveAccounts } from "@sharadox/account-web-library/account-inactivity";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { AccountMaintenanceReport } from "@sharadox/account-web-library/account-maintenance/type";
+import { sweepOrphanFiles } from "@sharadox/account-web-library/file-sweep";
 
 /** Rate-limit buckets untouched for a day are full again: deleting them changes nothing. */
 const BUCKET_IDLE_MILLISECONDS = 86_400_000;
@@ -13,7 +14,8 @@ const count = (result: { numDeletedRows: bigint }) => Number(result.numDeletedRo
  * The daily cleanup: deletes what has no use anymore. First the accounts idle for two years, after warning them 6, 3
  * and 1 months before in `language` (`handleInactiveAccounts`); then expired Authentication Codes, Accesses and authorization
  * codes; ended Punishments; then Contacts and Identifiers with no account and no Punishment (a new account could have
- * taken them until now); then the protection tables' idle rate-limit buckets and expired used challenges. Run it
+ * taken them until now); then the protection tables' idle rate-limit buckets and expired used challenges; then the
+ * objects under the server's branch that no file row has, older than a day (`sweepOrphanFiles`). Run it
  * from a daily scheduled job.
  *
  * @example
@@ -76,6 +78,7 @@ export async function runAccountMaintenance(
   );
   const rateLimitBuckets = await pruneRateLimits(database, { before: new Date(now - BUCKET_IDLE_MILLISECONDS) });
   const usedChallenges = await pruneUsedChallenges(database, { now });
+  const orphanObjects = await sweepOrphanFiles(server, { now });
   return {
     authenticationCodes,
     accesses,
@@ -86,5 +89,6 @@ export async function runAccountMaintenance(
     rateLimitBuckets,
     usedChallenges,
     ...inactivity,
+    orphanObjects,
   };
 }
