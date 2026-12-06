@@ -4,13 +4,13 @@ The guide for any agent (or person) working in this repository. It is vendor-neu
 
 ## What it is for
 
-Passwordless Accounts, Authentication and Authorization for web applications, in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications, Accesses, Applications with their Actions and Authorization Groups, Rules and Punishments, Sign In with an Application (OAuth 2.0 with PKCE), Avatars in S3, and the generic screens of every company's account site. The specification is the workspace plan `tool/plan/2026-12-06-systems-refactor.md` ("The account model", "Database rules", "Tables").
+Passwordless Accounts, Authentication and Authorization for web applications, in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications, Accesses, Applications with their Actions and Authorization Groups, Rules and Punishments (typed, `ban` first), Sign In with an Application (OAuth 2.0 with PKCE), Avatars in S3 with every upload checked, inactivity deletion, and the generic screens of every company's account site. The specification is the workspace plan `tool/plan/2026-12-06-systems-refactor.md` ("The account model", "Database rules", "Tables").
 
 ## Layout
 
 - `source/`: the code, one thing per folder named after it (`index.ts(x)`, with `type.ts`, `index.module.scss`, `unit-test.ts(x)`, `benchmark-test.ts` beside it); imports use the package name (`@sharadox/<repository>/…`), never `@/`
-- `source/account-migration/`: the one migration (`0001-account-model`); the database enforces the account's rules itself (deferred triggers, `RESTRICT` where something must stay)
-- `source/test-*/`: test helpers (an in-memory Postgres through PGlite, a test server, accounts, proof-of-work solutions)
+- `source/account-migration/`: the migrations, forward only and checksummed (`0001-account-model`, `0002-punishment-and-identifier`; never edit a released one, add the next); the database enforces the account's rules itself (deferred triggers, `RESTRICT` where something must stay, unique `lower(identifier)` indexes)
+- `source/test-*/`: unit-test helpers (an in-memory Postgres through PGlite, a test server, accounts, Applications, Rules, files, images, proof-of-work solutions); never used by a deployment (preview accounts go through `prepareAccountSystem`, on development branches only)
 - `source/license/`: the license texts, `portuguese.md` (binding) and `english.md` (translation)
 - `.github/`: continuous integration and Dependabot, written by the tool's `sync-workflows` from `Sharadox/git-hub-action-library` (do not edit by hand)
 - `.husky/`: the pre-commit hook (lint-staged)
@@ -48,9 +48,12 @@ Read the [workspace guide](https://github.com/Sharadox/sharadox-tool/blob/index/
 - Generic and unbranded: it solves one problem for any site. Sites configure it; they never need it edited for them. A need two projects share joins a library instead of being copied.
 - 100% coverage (statements, branches, functions, lines) is enforced; Vitest uses `test()`, not `it()`.
 - Every export has JSDoc with an example, and is in the README and `llms.txt`; every version has its `CHANGELOG.md` entry.
-- Server functions take the `AccountServer` (or a Kysely database) and `now`, so tests control time; nothing reads the environment except `amazonS3FileStorageFromEnvironment` and `fileStorageEnvironment`.
-- Words follow the specification exactly, in Title Case (Access, Authorization Group, Punishment Review); every word shown is in `ACCOUNT_WORDS`, in English and European Portuguese.
-- Screens: data props are unawaited Promises read with `use()` inside their own `Suspense`, whose fallback is the same card disabled with value skeletons; server actions come as props answering `ScreenAnswer`; changes are optimistic with rollback and a notification (`useScreenAction`); keys are worded by the site's `IdentifierWords`. Tests render Suspense content inside `await act(async () => render(…))`.
+- Server functions take the `AccountServer` (or a Kysely database) and `now`, so tests control time; nothing reads the environment except `amazonS3FileStorageFromEnvironment` and `fileStorageBranch`.
+- **No display text in the database:** rows carry a kebab-case `identifier` (or, for what an account defines for its Applications, any form of 1–100 characters), unique without regard to case in the database (`lower(identifier)` indexes) and in code (`identifierIs`, `identifierConflict`); the words live in `ACCOUNT_WORDS` / `accountIdentifierWords` (English and Portuguese) or the Application's `IdentifierWords`. A Punishment type's own data goes in its own tables, never new nullable columns.
+- **External files first:** objects are deleted and confirmed gone (`removeFiles`) before their rows; every upload goes through `checkUpload`; object keys are `<branch>/<area>/<thing>/<UUIDv7>.<extension>`.
+- **Emails** come from the address the application configures (`createEmailChannel`'s `from`); nothing is hardcoded. Authentication Code emails can never be turned off.
+- Words follow the specification exactly, in Title Case (Access, Authorization Group, Punishment, Punishment Review; Account, Create Account, Sign In, Sign Out); every word shown is in `ACCOUNT_WORDS`, in English and European Portuguese.
+- Screens: data props are unawaited Promises read with `use()` inside their own `Suspense`, whose fallback is the same card disabled with value skeletons; server actions come as props answering `ScreenAnswer`; changes are optimistic with rollback and a notification (`useScreenAction`); identifiers are worded by the site's `IdentifierWords`. The one exception: an Action's Authentication starts in the browser (`startAction`), because every Authentication step needs a proof-of-work solution only the browser can solve. Tests render Suspense content inside `await act(async () => render(…))`.
 - Never reveal whether an account exists: unknown Identifiers take the same path as known ones (see the README's Authentication).
 - Component defaults sit in `:where()` so a passed `className` wins; never import global CSS.
 - Each `<feature>.development` push publishes a prerelease (`<version>-<feature>.<run>`, npm tag `<feature>`); sites see it on their own preview through `sharadox chain`. Releases happen only when the owner asks.
