@@ -86,3 +86,11 @@ test("explains the refusals of Applications, Rules and Punishment Reviews", () =
   expect(explainRefusal({ reason: "owner" }, "pt")).toBe("Só o dono da Aplicação pode fazer isso.");
   expect(explainRefusal({ reason: "incomplete" }, "en")).toBe("Prove every Authentication Method first.");
 });
+
+test("the page of an email's link that turns a Communication off", () => {
+  const words = ACCOUNT_WORDS.communicationLink;
+  expect(say(words.heading, "en")).toBe("Turn Off a Communication");
+  expect(say(words.turnOff, "pt")).toBe("Desligar");
+  expect(say(words.turnedOff, "en")).toBe("Turned off. You can turn it back on in Account Settings.");
+  expect(say(words.expired, "en")).toBe("This link no longer works. Sign in to manage your Communications.");
+});

@@ -22,4 +22,6 @@ test("the account system's own identifiers: Actions, Communications and Punishme
   expect(words.ban).toBe("Suspensão");
   expect(accountIdentifierWords("en", "luis-pires-decor")["luis-pires-decor.sign-out"]).toBe("Sign Out");
   expect(accountIdentifierWords("en").ban).toBe("Ban");
+  expect(accountIdentifierWords("en")["inactivity-warning"]).toBe("Inactivity Warnings");
+  expect(accountIdentifierWords("pt")["inactivity-warning"]).toBe("Avisos de Inatividade");
 });

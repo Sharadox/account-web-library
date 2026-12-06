@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { readAccess } from "@sharadox/account-web-library/access-read";
+import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { addApplicationAddress } from "@sharadox/account-web-library/application-address";
 import { createApplicationSecret } from "@sharadox/account-web-library/application-secret";
@@ -58,6 +59,7 @@ test("a code for a registered return address, exchanged once with its PKCE verif
   expect((await issue()).issued).toBe(true);
   const exchanged = await exchange(issued.code);
   if (!exchanged.exchanged) throw new Error(exchanged.reason);
+  expect(await readLastActiveDay(context.server.database, { accountId: ana })).toBe("1970-01-01");
   const access = await readAccess(context.server.database, {
     applicationIdentifier: "shop",
     token: exchanged.token,

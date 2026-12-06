@@ -1,6 +1,7 @@
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { readAccess } from "@sharadox/account-web-library/access-read";
+import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import {
   authenticationIdentifierAvailability,
   createAccountFromAuthentication,
@@ -81,6 +82,11 @@ test("stores the account only once a valid Name and Identifier are given, and si
     now: 0,
   });
   if (created.status !== "created") throw new Error(created.reason);
+  // Its creation day is its last active day too, and is recorded as such.
+  expect(await readLastActiveDay(test_.server.database, { accountId: created.accountId })).toBe("1970-01-01");
+  expect(await test_.server.database.selectFrom("account_activity").select("account_id").execute()).toEqual([
+    { account_id: created.accountId },
+  ]);
   const access = await readAccess(test_.server.database, {
     applicationIdentifier: "example",
     token: created.token,

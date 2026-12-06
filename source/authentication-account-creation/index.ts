@@ -1,4 +1,5 @@
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
+import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { createAccount } from "@sharadox/account-web-library/account-creation";
 import { serverApplicationId } from "@sharadox/account-web-library/account-application";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
@@ -83,5 +84,6 @@ export async function createAccountFromAuthentication(
     authenticatedAt: new Date(now),
     now,
   });
+  await recordActivity(server.database, { accountId: created.accountId, now });
   return { status: "created", accountId: created.accountId, accessId, token, expiresAt };
 }

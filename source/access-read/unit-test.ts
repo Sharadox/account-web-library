@@ -3,6 +3,7 @@ import type { MemoryDatabase } from "@sharadox/database-web-library/memory-datab
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { readAccess } from "@sharadox/account-web-library/access-read";
+import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
@@ -65,4 +66,27 @@ test("an expired, unknown or empty token gives none", async () => {
   expect(await read(access.token, 5_000)).toBeUndefined();
   expect(await read("unknown")).toBeUndefined();
   expect(await read("")).toBeUndefined();
+});
+
+test("using an Access records the account's activity, writing only the first time each day", async () => {
+  const ana = await createTestAccount(memory.database, "ana");
+  const applicationId = await createTestApplication(memory.database, ana.accountId, "shop");
+  const access = await createAccess(memory.database, { accountId: ana.accountId, applicationId });
+  const writes: string[] = [];
+  const counted = memory.database.withPlugin({
+    transformQuery: ({ node }) => {
+      if (node.kind !== "SelectQueryNode") writes.push(node.kind);
+      return node;
+    },
+    transformResult: async ({ result }) => result,
+  });
+  const now = Date.UTC(2030, 2, 10, 12);
+  await readAccess(counted, { token: access.token, applicationIdentifier: "shop", now });
+  expect(await readLastActiveDay(memory.database, { accountId: ana.accountId })).toBe("2030-03-10");
+  expect(writes).toHaveLength(1);
+  await readAccess(counted, { token: access.token, applicationIdentifier: "shop", now: now + 3_600_000 });
+  expect(writes).toHaveLength(1);
+  await readAccess(counted, { token: access.token, applicationIdentifier: "shop", now: now + 86_400_000 });
+  expect(writes).toHaveLength(2);
+  expect(await readLastActiveDay(memory.database, { accountId: ana.accountId })).toBe("2030-03-11");
 });

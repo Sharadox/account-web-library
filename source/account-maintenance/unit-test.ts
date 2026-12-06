@@ -91,6 +91,9 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     identifiers: 1,
     rateLimitBuckets: 0,
     usedChallenges: 0,
+    inactiveAccountsDeleted: 0,
+    inactivityWarnings: 0,
+    inactivityWarningsFailed: 0,
   });
   expect(await database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
     { address: "ana@example.com" },
@@ -103,4 +106,27 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   expect(await database.selectFrom("access").select("id").execute()).toHaveLength(1);
   expect(orphan.contactId).toBeDefined();
   expect((await runAccountMaintenance(test_.server)).accesses).toBe(0);
+});
+
+test("deletes accounts idle for two years and warns the others, in the site's language", async () => {
+  const database = test_.server.database;
+  const gone = await createTestAccount(database, "gone");
+  const warned = await createTestAccount(database, "warned");
+  await database
+    .insertInto("account_activity")
+    .values([
+      { account_id: gone.accountId, active_on: "2028-06-15" },
+      { account_id: warned.accountId, active_on: "2028-12-15" },
+    ])
+    .execute();
+  expect(await runAccountMaintenance(test_.server, { now: Date.UTC(2030, 5, 15), language: "pt-PT" })).toMatchObject({
+    inactiveAccountsDeleted: 1,
+    inactivityWarnings: 1,
+    inactivityWarningsFailed: 0,
+    contacts: 0,
+  });
+  expect(test_.notices).toMatchObject([
+    { address: "warned@example.com", language: "pt-PT", notice: { kind: "inactivity-warning", monthsLeft: 6 } },
+  ]);
+  expect(await database.selectFrom("email").select("address").execute()).toEqual([{ address: "warned@example.com" }]);
 });

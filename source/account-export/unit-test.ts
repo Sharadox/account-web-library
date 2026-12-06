@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
 import { setAvatar } from "@sharadox/account-web-library/avatar-change";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -20,7 +21,7 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
   const exported = await exportAccount(test_.server.database, { accountId: ana.accountId, now: 2_000 });
   expect(exported).toEqual({
     exportedAt: at(2_000),
-    account: { name: "Ana", createdAt: at(1_000) },
+    account: { name: "Ana", createdAt: at(1_000), lastActiveOn: "1970-01-01" },
     identifier: "Ana",
     emails: [{ address: "ana@example.com", required: false, createdAt: expect.any(String) }],
     authenticationMethods: [{ kind: "email", required: false, createdAt: expect.any(String) }],
@@ -142,8 +143,10 @@ test("everything the model keeps about the account, never a secret or a token", 
     .values({ punishment_review_id: first!.id, outcome: "upheld", decided_at: new Date(11_500) })
     .execute();
 
+  await recordActivity(database, { accountId: ana.accountId, now: Date.UTC(2026, 11, 6) });
   const exported = await exportAccount(database, { accountId: ana.accountId, now: 20_000 });
   expect(exported).toMatchObject({
+    account: { lastActiveOn: "2026-12-06" },
     authenticationMethods: [
       { kind: "email", required: false },
       { kind: "authenticator-application", required: true, createdAt: expect.any(String) },

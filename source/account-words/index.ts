@@ -260,6 +260,23 @@ export const ACCOUNT_WORDS = {
     },
     locked: { en: "Always on.", pt: "Sempre ligado." },
   },
+  communicationLink: {
+    heading: { en: "Turn Off a Communication", pt: "Desligar uma Comunicação" },
+    text: {
+      en: "Turn this Communication off for your Account? You can turn it back on in Account Settings.",
+      pt: "Desligar esta Comunicação para a sua Conta? Pode voltar a ligá-la nas Definições da Conta.",
+    },
+    turnOff: { en: "Turn Off", pt: "Desligar" },
+    turningOff: { en: "Turning off…", pt: "A desligar…" },
+    turnedOff: {
+      en: "Turned off. You can turn it back on in Account Settings.",
+      pt: "Desligada. Pode voltar a ligá-la nas Definições da Conta.",
+    },
+    expired: {
+      en: "This link no longer works. Sign in to manage your Communications.",
+      pt: "Esta ligação já não funciona. Entre para gerir as suas Comunicações.",
+    },
+  },
   applications: {
     applicationsText: {
       en: "Applications use this Account system to sign people in (Sign In with…), with their own Actions, Authorization Groups and Rules.",
@@ -432,6 +449,7 @@ export const ACCOUNT_WORDS = {
   communicationIdentifier: {
     "authentication-code": { en: "Authentication Codes", pt: "Códigos de Autenticação" },
     "contact-added": { en: "An Email Was Added", pt: "Foi Adicionado um Email" },
+    "inactivity-warning": { en: "Inactivity Warnings", pt: "Avisos de Inatividade" },
   },
   punishmentType: {
     ban: { en: "Ban", pt: "Suspensão" },

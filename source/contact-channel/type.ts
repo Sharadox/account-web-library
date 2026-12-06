@@ -11,7 +11,12 @@ export interface CodeDelivery {
 /** A Communication about the account, sent to each of its Contacts unless the account disabled its identifier. */
 export type Notice =
   /** Another Email was added to the account. */
-  { kind: "contact-added"; address: string };
+  | { kind: "contact-added"; address: string }
+  /**
+   * The account will be deleted for inactivity in `monthsLeft` months, on `deletionOn` (`yyyy-mm-dd`, UTC), unless it
+   * signs in; `ticket` (`sealCommunicationDisabling`) makes the link that turns these warnings off.
+   */
+  | { kind: "inactivity-warning"; monthsLeft: 6 | 3 | 1; deletionOn: string; ticket: string };
 
 /** A Notice to deliver to a Contact. */
 export interface NoticeDelivery {

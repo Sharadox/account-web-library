@@ -15,6 +15,7 @@ const channel = createEmailChannel({
   sender,
   from: { name: "Luis Pires Decor", address: "notifications@web.luispiresdecor.com" },
   design: { name: "Luis Pires Decor", signature: [{ text: "luispiresdecor.com", href: "https://luispiresdecor.com" }] },
+  siteAddress: "https://account.luispiresdecor.com",
   now: () => 0,
 });
 
@@ -69,6 +70,7 @@ test("uses the clock by default and carries the logos when given", async () => {
     sender,
     from: "notifications@web.example.com",
     design: { name: "Example", logo: { width: 30, height: 30 } },
+    siteAddress: "https://account.example.com",
     logos: [logo],
   });
   await withLogo.send(delivery({ expiresAt: new Date(Date.now() + 600_000) }));
@@ -101,4 +103,41 @@ test("tells the account's Contacts that an Email was added, in both languages", 
   });
   expect(sent[1]!.subject).toBe("Conta · Email Adicionado");
   expect(sent[1]!.text).toContain("b@example.com pode agora ser usado para entrar na sua conta.");
+});
+
+test("warns that an inactive account will be deleted, with a link that turns these warnings off", async () => {
+  sent.length = 0;
+  await channel.notify({
+    address: "ana@example.com",
+    language: "en",
+    notice: { kind: "inactivity-warning", monthsLeft: 6, deletionOn: "2027-06-06", ticket: "t+1" },
+  });
+  const link = "https://account.luispiresdecor.com/communication-disabling?ticket=t%2B1";
+  expect(sent[0]).toMatchObject({ to: "ana@example.com", subject: "Account · Inactivity Warning" });
+  expect(sent[0]!.text!.split("\n")[0]).toBe("Your Account Will Be Deleted");
+  expect(sent[0]!.text).toContain("in 6 months, on June 6, 2027");
+  expect(sent[0]!.text).toContain("sign in before then");
+  expect(sent[0]!.text).toContain(`Turn Off Inactivity Warnings: ${link}`);
+  expect(sent[0]!.html).toContain(`href="${link}"`);
+  await channel.notify({
+    address: "ana@example.com",
+    language: "pt-PT",
+    notice: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31", ticket: "t" },
+  });
+  expect(sent[1]!.subject).toBe("Conta · Aviso de Inatividade");
+  expect(sent[1]!.text!.split("\n")[0]).toBe("A Sua Conta Vai Ser Eliminada");
+  expect(sent[1]!.text).toContain("dentro de 1 mês, a 31 de janeiro de 2027");
+  expect(sent[1]!.text).toContain("Desligar os Avisos de Inatividade: https://account.luispiresdecor.com/");
+  await channel.notify({
+    address: "ana@example.com",
+    language: "en",
+    notice: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31", ticket: "t" },
+  });
+  expect(sent[2]!.text).toContain("in 1 month, on January 31, 2027");
+  await channel.notify({
+    address: "ana@example.com",
+    language: "pt",
+    notice: { kind: "inactivity-warning", monthsLeft: 3, deletionOn: "2027-03-01", ticket: "t" },
+  });
+  expect(sent[3]!.text).toContain("dentro de 3 meses, a 1 de março de 2027");
 });

@@ -10,6 +10,11 @@ export interface EmailChannelOptions {
   from: EmailAddress;
   /** The company's name, logo size and signature (email-web-library's layout). */
   design: EmailDesign;
+  /**
+   * The account site's address (`https://account.luispiresdecor.com`): links in emails go to its routes (an
+   * inactivity warning's link to `COMMUNICATION_DISABLING_PATH`).
+   */
+  siteAddress: string;
   /** The inline images "logo" and "logo-dark", when the design shows a logo. */
   logos?: InlineImage[];
   /** The clock, for how long the code still works (Date.now by default). */

@@ -1,4 +1,5 @@
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
+import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { serverApplicationId } from "@sharadox/account-web-library/account-application";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { markAccessAuthenticated } from "@sharadox/account-web-library/access-authentication";
@@ -13,7 +14,7 @@ import { checkProofOfWork } from "@sharadox/account-web-library/proof-of-work-ch
  * Completes an Authentication once every method it needs is proven (checked again against the account's methods
  * now), after the page's single-use proof of work (refused `proof` when it is missing, invalid or reused): Sign In creates an Access without specific Authorizations for the server's Application (never expiring, or for
  * 30 days when `deleteAfterThirtyDays`, the Authentication screen's checkbox); an Action's
- * Authentication marks its Access as authenticated (for 10 minutes). An Email without an account goes to Create
+ * Authentication marks its Access as authenticated (for 10 minutes). A Sign In is activity (`recordActivity`). An Email without an account goes to Create
  * Account instead (`createAccountFromAuthentication`).
  *
  * @example
@@ -55,5 +56,6 @@ export async function completeAuthentication(
     authenticatedAt: new Date(now),
     now,
   });
+  await recordActivity(server.database, { accountId, now });
   return { status: "signed-in", accountId, accessId, token, expiresAt };
 }
