@@ -24,6 +24,9 @@ test("the account system's own Actions, those requiring Authentication, and thos
     true,
   );
   expect(ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "sign-out")?.requiresAuthentication).toBe(false);
+  expect(
+    ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "account-language-change")?.requiresAuthentication,
+  ).toBe(false);
 });
 
 test("sets up the server's Application once: its Actions, all granted to its Index group, every account in it", async () => {

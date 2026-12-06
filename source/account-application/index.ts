@@ -11,6 +11,7 @@ import { identifierConflict, identifierIs } from "@sharadox/account-web-library/
 export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
   { identifier: "account-read", requiresAuthentication: false },
   { identifier: "account-name-change", requiresAuthentication: false },
+  { identifier: "account-language-change", requiresAuthentication: false },
   { identifier: "identifier-change", requiresAuthentication: true },
   { identifier: "contact-addition", requiresAuthentication: true },
   { identifier: "contact-removal", requiresAuthentication: true },

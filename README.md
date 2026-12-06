@@ -190,7 +190,8 @@ accountId })`, `deleteApplication(server, { actorAccountId, applicationId })` (i
   `deleteAuthorizationGroup`, `grantAuthorizationGroupAction`, `revokeAuthorizationGroupAction`,
   `addAuthorizationGroupMember`, `removeAuthorizationGroupMember` (each `{ actorAccountId, applicationId, … }`),
   `listAccountAuthorizationGroups(database, { accountId, includeIndex? })`, `listApplicationAuthorizationGroups`.
-- `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, with `requiresAuthentication`),
+- `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, with `requiresAuthentication`;
+  `account-language-change` for the account's language),
   `BANNED_ACCOUNT_ACTIONS`, `setUpAccountApplication(server, { ownerAccountId })` (the account system's own
   Application, its Actions, Index Authorization Group and languages), `serverApplicationId(server)`.
 - `/application-language`: `listApplicationLanguages(database, { applicationId })` (English first, always),

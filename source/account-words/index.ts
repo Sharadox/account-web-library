@@ -435,6 +435,7 @@ export const ACCOUNT_WORDS = {
   action: {
     "account-read": { en: "See the Account", pt: "Ver a Conta" },
     "account-name-change": { en: "Change the Name", pt: "Mudar o Nome" },
+    "account-language-change": { en: "Change the Language", pt: "Mudar o Idioma" },
     "identifier-change": { en: "Change the Identifier", pt: "Mudar o Identificador" },
     "contact-addition": { en: "Add an Email", pt: "Adicionar um Email" },
     "contact-removal": { en: "Remove an Email", pt: "Remover um Email" },
