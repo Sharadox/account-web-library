@@ -1,2 +1,3 @@
-export type IdentifierChangeResult =
-  { changed: true } | { changed: false; reason: "identifier-invalid" | "identifier-taken" | "no-account" };
+/** What changing an account's Identifier came to. */
+export type IdentifierChange =
+  { changed: true; identifierId: string } | { changed: false; reason: "invalid" | "taken" | "penalty" | "ban" };

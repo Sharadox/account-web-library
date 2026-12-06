@@ -1,72 +1,132 @@
 import type { Kysely } from "kysely";
-import { uuidVersion7 } from "@sharadox/web-library/identifier/uuid-version-7";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import type { AuthorizationCodeOptions } from "@sharadox/account-web-library/authorization-code/type";
-import { createSessionToken } from "@sharadox/account-web-library/session-token";
+import { accountLimits, accountTables } from "@sharadox/account-web-library/account-server";
+import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
+import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccessToken, hashAccessToken } from "@sharadox/account-web-library/access-token";
+import { verifyApplicationSecret } from "@sharadox/account-web-library/application-secret";
+import { limitApplicationRequest } from "@sharadox/account-web-library/application-request-limit";
+import type {
+  AuthorizationCodeExchange,
+  AuthorizationCodeExchangeResult,
+  AuthorizationCodeIssue,
+  AuthorizationCodeRequest,
+} from "@sharadox/account-web-library/authorization-code/type";
+import { INDEX_AUTHORIZATION_GROUP } from "@sharadox/account-web-library/authorization-group";
+import { verifiesChallenge } from "@sharadox/account-web-library/code-challenge";
 
-/** How long a client has to exchange a code. */
-const CODE_SECONDS = 60;
+/** How long an authorization code works, in seconds. */
+export const AUTHORIZATION_CODE_LIFETIME_SECONDS = 60;
+
+/** A PKCE S256 challenge: 32 bytes in base64url. */
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 
 /**
- * Once a person is signed in (and agreed, when the client must ask): a grant for the client, and the single-use code
- * it exchanges for tokens within 60 seconds. Throws when the session has ended. Only the code's hash is stored.
+ * Issues an authorization code for Sign In with… an Application: only to one of its registered return addresses
+ * (exact match), bound to a PKCE S256 challenge, random (only its hash is stored), single use, for 60 seconds. The
+ * account joins the Application's Index Authorization Group if it hadn't.
  *
  * @example
- * const { code } = await issueAuthorizationCode(database, { clientId, accountId, ...request });
+ * const result = await issueAuthorizationCode(database, { accountId, applicationKey, returnAddress, codeChallenge, codeChallengeMethod });
+ * if (result.issued) redirect(`${returnAddress}?code=${result.code}&state=${state}`);
  */
 export async function issueAuthorizationCode(
   database: Kysely<AccountDatabase>,
   {
-    clientId,
     accountId,
-    sessionId,
-    signedInAt,
-    scope,
-    redirectAddress,
+    applicationKey,
+    returnAddress,
     codeChallenge,
-    nonce,
+    codeChallengeMethod,
     now = Date.now(),
-  }: AuthorizationCodeOptions,
-): Promise<{ code: string; grantId: string }> {
-  const { token: code, hash } = createSessionToken();
-  const grantId = uuidVersion7({ now });
+  }: AuthorizationCodeRequest,
+): Promise<AuthorizationCodeIssue> {
+  const application = await database
+    .selectFrom("application")
+    .select("id")
+    .where("key", "=", applicationKey)
+    .executeTakeFirst();
+  if (!application) return { issued: false, reason: "application" };
+  const address = await database
+    .selectFrom("application_address")
+    .select("id")
+    .where("application_id", "=", application.id)
+    .where("address", "=", returnAddress)
+    .executeTakeFirst();
+  if (!address) return { issued: false, reason: "address" };
+  if (codeChallengeMethod !== "S256" || !CHALLENGE.test(codeChallenge)) return { issued: false, reason: "challenge" };
+  const { token: code, hash } = createAccessToken();
+  const expiresAt = new Date(now + AUTHORIZATION_CODE_LIFETIME_SECONDS * 1000);
   await database.transaction().execute(async (transaction) => {
-    if (sessionId !== null) {
-      // Held until the grant is saved: a session ending at the same moment ends the grant too.
-      const session = await transaction
-        .selectFrom("account_session")
-        .select("id")
-        .where("id", "=", sessionId)
-        .where("account_id", "=", accountId)
-        .forShare()
-        .executeTakeFirst();
-      if (!session) throw new Error("no session to give a code for");
-    }
-    await transaction
-      .insertInto("client_grant")
-      .values({
-        id: grantId,
-        client_id: clientId,
-        account_id: accountId,
-        session_id: sessionId,
-        scope,
-        signed_in_at: signedInAt,
-        created_at: new Date(now),
-      })
-      .execute();
     await transaction
       .insertInto("authorization_code")
       .values({
-        id: uuidVersion7({ now }),
-        grant_id: grantId,
+        application_id: application.id,
+        account_id: accountId,
         code_hash: hash,
-        redirect_address: redirectAddress,
         code_challenge: codeChallenge,
-        nonce,
-        created_at: new Date(now),
-        expires_at: new Date(now + CODE_SECONDS * 1000),
+        expires_at: expiresAt,
       })
       .execute();
+    const group = await transaction
+      .selectFrom("authorization_group")
+      .select("id")
+      .where("application_id", "=", application.id)
+      .where("key", "=", INDEX_AUTHORIZATION_GROUP)
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("account_authorization_group")
+      .values({ account_id: accountId, authorization_group_id: group.id })
+      .onConflict((conflict) => conflict.columns(["account_id", "authorization_group_id"]).doNothing())
+      .execute();
   });
-  return { code, grantId };
+  return { issued: true, code, expiresAt };
+}
+
+/**
+ * Exchanges an authorization code for an Access given to the Application (opaque: the Application reads it back
+ * through introspection). In order: the rate limit per address group; the Application, and its secret when it has
+ * one; the code, spent at once whatever happens next (single use), refused once expired or for a wrong PKCE
+ * verifier. The Access lasts as long as a sign-in Access.
+ *
+ * @example
+ * const result = await exchangeAuthorizationCode(server, { applicationKey, code, codeVerifier, clientAddress });
+ */
+export async function exchangeAuthorizationCode(
+  server: AccountServer,
+  { applicationKey, code, codeVerifier, applicationSecret, clientAddress, now = Date.now() }: AuthorizationCodeExchange,
+): Promise<AuthorizationCodeExchangeResult> {
+  const limit = await limitApplicationRequest(server, { clientAddress, now });
+  if (!limit.allowed) return { exchanged: false, reason: "rate-limit", retryAfterSeconds: limit.retryAfterSeconds };
+  const application = await server.database
+    .selectFrom("application")
+    .select("id")
+    .where("key", "=", applicationKey)
+    .executeTakeFirst();
+  if (!application) return { exchanged: false, reason: "application" };
+  const secret = await verifyApplicationSecret(server.database, {
+    applicationId: application.id,
+    secret: applicationSecret ?? "",
+  });
+  if (secret === "invalid") return { exchanged: false, reason: "secret" };
+  return accountTables(server)
+    .transaction()
+    .execute(async (transaction): Promise<AuthorizationCodeExchangeResult> => {
+      const stored = await transaction
+        .deleteFrom("authorization_code")
+        .where("code_hash", "=", hashAccessToken(code))
+        .where("application_id", "=", application.id)
+        .returning(["account_id", "code_challenge", "expires_at"])
+        .executeTakeFirst();
+      if (!stored || stored.expires_at.getTime() <= now || !verifiesChallenge(codeVerifier, stored.code_challenge))
+        return { exchanged: false, reason: "code" };
+      const expiresAt = new Date(now + accountLimits(server).signInAccessSeconds * 1000);
+      const access = await createAccess(transaction, {
+        accountId: stored.account_id,
+        applicationId: application.id,
+        expiresAt,
+        now,
+      });
+      return { exchanged: true, token: access.token, accessId: access.accessId, expiresAt };
+    });
 }

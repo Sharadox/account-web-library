@@ -1,0 +1,63 @@
+@use "style/account" as *;
+
+.inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.item {
+  position: relative;
+  min-width: 0;
+  transition: opacity 0.3s $ease;
+  &[aria-busy="true"] {
+    opacity: 0.6;
+  }
+}
+/* An unread Notification: a dot of the accent at its start. */
+.unread::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: $accent;
+  transform: translateY(-50%);
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: start;
+}
+.text {
+  color: $text;
+  font-size: 15px;
+  font-weight: 600;
+}
+.unread .text {
+  font-weight: 700;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: $soft;
+  font-size: 13px;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.empty {
+  margin: 0;
+  color: $soft;
+  font-size: 14px;
+}

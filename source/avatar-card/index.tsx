@@ -1,0 +1,120 @@
+"use client";
+import { Suspense, use, useRef, useState, type ChangeEvent } from "react";
+import { Button } from "@sharadox/interface-web-library/button";
+import { Card } from "@sharadox/interface-web-library/card";
+import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
+import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
+import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
+import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
+import { useScreenAction } from "@sharadox/account-web-library/screen-action";
+import styles from "./index.module.scss";
+import type { AvatarCardProperties } from "@sharadox/account-web-library/avatar-card/type";
+
+/** How big the Avatar shows on its card. */
+const SIZE = 96;
+
+type Loaded = Awaited<AvatarCardProperties["account"]>;
+
+/** The card, with the account's Avatar or (still on its way) a round skeleton and disabled buttons. */
+function AvatarView({
+  locale,
+  account,
+  changeAvatar,
+  removeAvatar,
+}: Omit<AvatarCardProperties, "account"> & { account?: Loaded }) {
+  const run = useScreenAction(locale);
+  const input = useRef<HTMLInputElement>(null);
+  // The Avatar shown before the page has it (a chosen picture, or none once removed), while `over` is still the
+  // account given.
+  const [shown, setShown] = useState<{ url: string | null; over: Loaded | undefined } | null>(null);
+  const [pending, setPending] = useState<"uploading" | "removing" | null>(null);
+  const words = ACCOUNT_WORDS.profile;
+  const url = shown && Object.is(shown.over, account) ? shown.url : (account?.avatarUrl ?? null);
+
+  const change = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    const chosen = URL.createObjectURL(file);
+    const form = new FormData();
+    form.set("avatar", file);
+    setShown({ url: chosen, over: account });
+    setPending("uploading");
+    const changed = await run(() => changeAvatar(form), ACCOUNT_WORDS.common.saved);
+    setPending(null);
+    if (!changed) {
+      setShown(null);
+      URL.revokeObjectURL(chosen);
+    }
+  };
+
+  const remove = async () => {
+    setShown({ url: null, over: account });
+    setPending("removing");
+    if (!(await run(removeAvatar, ACCOUNT_WORDS.common.removed))) setShown(null);
+    setPending(null);
+  };
+
+  return (
+    <Card
+      description={say(words.avatarText, locale)}
+      action={
+        <div className={styles.buttons}>
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            hidden
+            aria-label={say(words.chooseAvatar, locale)}
+            onChange={(event) => void change(event)}
+          />
+          <Button
+            look="secondary"
+            icon="plus"
+            disabled={!account || pending !== null}
+            onClick={() => input.current!.click()}
+          >
+            {say(words.chooseAvatar, locale)}
+          </Button>
+          {url && (
+            <Button look="secondary" icon="trash" disabled={pending !== null} onClick={() => void remove()}>
+              {say(words.removeAvatar, locale)}
+            </Button>
+          )}
+        </div>
+      }
+    >
+      <div className={styles.avatar}>
+        {account ? (
+          <AccountAvatar name={account.name} avatarUrl={url} size={SIZE} />
+        ) : (
+          <SkeletonValue circle={SIZE} label={say(ACCOUNT_WORDS.common.loading, locale)} />
+        )}
+        {pending && (
+          <PendingMark label={say(pending === "uploading" ? words.uploading : ACCOUNT_WORDS.common.removing, locale)} />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** The card once the account is there. */
+function LoadedAvatar({ account, ...properties }: AvatarCardProperties) {
+  return <AvatarView {...properties} account={use(account)} />;
+}
+
+/**
+ * The account's Avatar: any image type, shown in its own format (SVG included), with Upload Avatar and, when there is
+ * one, Remove Avatar. A chosen picture shows at once with a loader, and goes back if the server refuses it (the
+ * reason in a notification); removing works the same way.
+ *
+ * @example
+ * <AvatarCard locale="en" account={readAvatar()} changeAvatar={changeAvatar} removeAvatar={removeAvatar} />
+ */
+export function AvatarCard(properties: AvatarCardProperties) {
+  return (
+    <Suspense fallback={<AvatarView {...properties} account={undefined} />}>
+      <LoadedAvatar {...properties} />
+    </Suspense>
+  );
+}

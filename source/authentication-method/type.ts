@@ -1,10 +1,4 @@
-/** One way to sign in to an account, as its owner sees it. */
+/** One of an account's Authentication Methods. */
 export type AuthenticationMethod =
-  | { kind: "email"; id: string; value: string; required: boolean }
-  | { kind: "authenticator"; id: string; name: string | null; required: boolean; createdAt: Date };
-
-/** A way to sign in as someone who hasn't signed in yet sees it: no full addresses. */
-export type MethodChoice =
-  | { kind: "email"; id: string; hint: string }
-  /** `name` null when none was given: `createdAt` (ISO) tells it apart. */
-  | { kind: "authenticator"; id: string; name: string | null; createdAt: string };
+  | { id: string; kind: "email"; contactId: string; address: string; required: boolean; createdAt: Date }
+  | { id: string; kind: "authenticator-application"; required: boolean; createdAt: Date };

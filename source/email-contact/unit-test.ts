@@ -1,16 +1,32 @@
-import { expect, test } from "vitest";
-import { emailLedgerForm, normalizeEmail } from "@sharadox/account-web-library/email-contact";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
+import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
+import { findEmailContact, findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
-test("an email contact is stored trimmed and lowercase, so one address is one contact", () => {
-  expect(normalizeEmail("  Luis.Pires@Example.COM ")).toBe("luis.pires@example.com");
+let memory: MemoryDatabase<AccountServerDatabase>;
+beforeEach(async () => (memory = await createTestAccountDatabase()));
+afterEach(() => memory.close());
+
+test("one Contact per Email: found when it exists, made (without an account) when not", async () => {
+  expect(await findEmailContact(memory.database, "Ana@Example.com")).toBeUndefined();
+  const made = await findOrCreateEmailContact(memory.database, " Ana@Example.com ");
+  expect(made).toEqual({ contactId: expect.stringMatching(/^[0-9a-f-]{36}$/), address: "ana@example.com" });
+  expect(await findOrCreateEmailContact(memory.database, "ana@example.com")).toEqual(made);
+  expect(await findEmailContact(memory.database, "ANA@example.com")).toEqual({ ...made, accountId: null });
+  expect(await memory.database.selectFrom("contact").select("id").execute()).toHaveLength(1);
 });
 
-test("the ban ledger also drops +tags, so a banned address can't come back as address+1", () => {
-  expect(emailLedgerForm("Luis+Shop@Example.com")).toBe("luis@example.com");
-  expect(emailLedgerForm("luis@example.com")).toBe("luis@example.com");
+test("throws for text that isn't an email address; finding one gives undefined", async () => {
+  await expect(findOrCreateEmailContact(memory.database, "nope")).rejects.toThrow("not an email address");
+  expect(await findEmailContact(memory.database, "nope")).toBeUndefined();
 });
 
-test("refuses text that isn't an email address", () => {
-  expect(() => normalizeEmail("not an address")).toThrow("not an email address");
-  expect(() => normalizeEmail("a@b@c")).toThrow("not an email address");
+test("two at once for the same address end with one Contact with an Email", async () => {
+  const [a, b] = await Promise.all([
+    findOrCreateEmailContact(memory.database, "race@example.com"),
+    findOrCreateEmailContact(memory.database, "race@example.com"),
+  ]);
+  expect(a).toEqual(b);
+  expect(await memory.database.selectFrom("email").select("contact_id").execute()).toHaveLength(1);
 });

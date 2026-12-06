@@ -1,83 +1,96 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { uuidVersion7 } from "@sharadox/web-library/identifier/uuid-version-7";
+import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { runAccountMaintenance } from "@sharadox/account-web-library/account-maintenance";
-import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { recordAuditEvent } from "@sharadox/account-web-library/audit-event";
-import { createMemoryPictureStorage } from "@sharadox/account-web-library/memory-picture-storage";
-import { createTestPerson } from "@sharadox/account-web-library/test-person";
-import { createTestServerDatabase } from "@sharadox/account-web-library/test-server";
+import { createAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
+import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestServer } from "@sharadox/account-web-library/test-server";
+import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
-const YEAR = 365 * 86_400_000;
-const now = Date.parse("2026-11-25T03:00:00Z");
-let server: AccountServer;
-let close: () => Promise<void>;
-beforeEach(async () => {
-  const memory = await createTestServerDatabase();
-  close = memory.close;
-  server = { database: memory.database, secret: "a-root-secret-of-at-least-thirty-two-characters", channels: [] };
-});
-afterEach(() => close());
+let test_: TestServer;
+beforeEach(async () => (test_ = await createTestServer()));
+afterEach(() => test_.close());
 
-test("prunes what has expired, keeps a year of audit log and notifications, and runs the inactivity job", async () => {
-  await createTestPerson(server.database, "old", Date.parse("2020-01-01T00:00:00Z"));
-  const { accountId } = await createTestPerson(server.database, "new", now);
-  await server.database
-    .insertInto("code_request")
+test("deletes what has no use anymore, and keeps the rest", async () => {
+  const database = test_.server.database;
+  const ana = await createTestAccount(database, "ana");
+  // Expired and live codes, Accesses and authorization codes.
+  const orphan = await findOrCreateEmailContact(database, "orphan@example.com");
+  await createAuthenticationCode(database, { contactId: ana.contactId, secret: test_.server.secret, now: 0 });
+  await createAccess(database, { accountId: ana.accountId, expiresAt: new Date(1_000) });
+  await createAccess(database, { accountId: ana.accountId });
+  const application = await database
+    .insertInto("application")
+    .values({ key: "shop", owner_account_id: ana.accountId })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await database
+    .insertInto("authorization_code")
+    .values({
+      application_id: application.id,
+      account_id: ana.accountId,
+      code_hash: "h",
+      code_challenge: "a".repeat(43),
+      expires_at: new Date(1_000),
+    })
+    .execute();
+  // An ended Penalty holding an Identifier and a Contact without an account; an active one holding others.
+  const rule = await database
+    .insertInto("rule")
+    .values({ application_id: application.id, key: "spam" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const ended = await database
+    .insertInto("penalty")
+    .values({ rule_id: rule.id, created_at: new Date(0), ends_at: new Date(1_000) })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const active = await database
+    .insertInto("penalty")
+    .values({ rule_id: rule.id, created_at: new Date(0), ends_at: null })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const [left, held] = await database
+    .insertInto("identifier")
+    .values([{ value: "left" }, { value: "held" }])
+    .returning("id")
+    .execute();
+  const kept = await findOrCreateEmailContact(database, "kept@example.com");
+  const freed = await findOrCreateEmailContact(database, "freed@example.com");
+  await database
+    .insertInto("penalty_identifier")
     .values([
-      {
-        id: uuidVersion7({ now: now - 700_000 }),
-        purpose: "sign-in",
-        account_id: null,
-        kind: "email",
-        value: "gone@example.com",
-        code_hash: "h",
-        created_at: new Date(now - 700_000),
-        expires_at: new Date(now - 100_000),
-      },
-      {
-        id: uuidVersion7({ now }),
-        purpose: "sign-in",
-        account_id: null,
-        kind: "email",
-        value: "waiting@example.com",
-        code_hash: "h",
-        created_at: new Date(now),
-        expires_at: new Date(now + 600_000),
-      },
+      { penalty_id: ended.id, identifier_id: left!.id },
+      { penalty_id: active.id, identifier_id: held!.id },
     ])
     .execute();
-  await recordAuditEvent(server.database, { accountId, action: "ancient", now: now - YEAR - 1 });
-  await recordAuditEvent(server.database, { accountId, action: "recent", now: now - YEAR + 1 });
-  for (const at of [now - YEAR - 1, now - 1]) {
-    await server.database
-      .insertInto("notification")
-      .values({ id: uuidVersion7({ now: at }), account_id: accountId, kind: "new-sign-in", created_at: new Date(at) })
-      .execute();
-  }
-  await server.database
-    .insertInto("used_assertion")
-    .values({ id: uuidVersion7({ now }), assertion_hash: "old", expires_at: new Date(now - 1) })
+  await database
+    .insertInto("penalty_contact")
+    .values([
+      { penalty_id: ended.id, contact_id: freed.contactId },
+      { penalty_id: active.id, contact_id: kept.contactId },
+    ])
     .execute();
-  const report = await runAccountMaintenance(server, createMemoryPictureStorage(), { now });
-  expect(report).toMatchObject({
-    usedAssertions: 1,
-    accessTokens: 0,
-    accessGrants: 0,
-    signingKeys: 0,
-    logoutTargets: 0,
-    apiKeys: 0,
-    deviceCodes: 0,
+  await database.insertInto("contact").defaultValues().execute();
+  expect(await runAccountMaintenance(test_.server, { now: 700_000 })).toEqual({
+    authenticationCodes: 1,
+    accesses: 1,
+    authorizationCodes: 1,
+    penalties: 1,
+    contacts: 3,
+    identifiers: 1,
+    rateLimitBuckets: 0,
+    usedChallenges: 0,
   });
-  expect(report).toMatchObject({ codeRequests: 1, auditEvents: expect.any(Number), notifications: 1, deleted: 1 });
-  const left = await server.database.selectFrom("code_request").select("value").execute();
-  expect(left).toEqual([{ value: "waiting@example.com" }]);
-  const actions = await server.database.selectFrom("audit_event").select("action").execute();
-  expect(actions.map(({ action }) => action)).not.toContain("ancient");
-  expect(actions.map(({ action }) => action)).toContain("recent");
-  for (const key of ["rateLimits", "usedChallenges", "bannedContacts", "accountSessions", "browserSessions", "warned"])
-    expect(report).toHaveProperty(key);
-  expect(await runAccountMaintenance(server, createMemoryPictureStorage(), { now: now + 1 })).toMatchObject({
-    codeRequests: 0,
-  });
-  expect(await runAccountMaintenance(server, createMemoryPictureStorage())).toHaveProperty("codeRequests");
+  expect(await database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
+    { address: "ana@example.com" },
+    { address: "kept@example.com" },
+  ]);
+  expect(await database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
+    { value: "ana" },
+    { value: "held" },
+  ]);
+  expect(await database.selectFrom("access").select("id").execute()).toHaveLength(1);
+  expect(orphan.contactId).toBeDefined();
+  expect((await runAccountMaintenance(test_.server)).accesses).toBe(0);
 });

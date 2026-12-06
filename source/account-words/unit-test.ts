@@ -17,7 +17,7 @@ test("every phrase is in both languages, never empty", () => {
 test("explains refusals, waits and anything unknown", () => {
   expect(explainRefusal({ reason: "identifier-taken" }, "en")).toBe("That identifier is taken. Try another.");
   expect(explainRefusal({ reason: "banned" }, "en")).toBe(
-    "While your account is banned, you can only download your data, appeal, change your notification preferences or delete your account.",
+    "While your Account is under a Ban, you can only see the Ban, ask for a Penalty Review, delete the Account, sign out or add another Account.",
   );
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 30 }, "en")).toBe("Too many tries. Wait 1 minute.");
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 150 }, "pt")).toBe(
@@ -27,16 +27,60 @@ test("explains refusals, waits and anything unknown", () => {
   expect(explainRefusal({ reason: "who-knows" }, "en")).toBe("Something went wrong. Please try again.");
 });
 
-test("every action of applications, agents and keys has words in the activity", () => {
-  for (const action of [
-    "grant.approved",
-    "grant.revoked",
-    "agent.created",
-    "agent.removed",
-    "agent-key.added",
-    "agent-key.revoked",
-    "api-key.created",
-    "api-key.revoked",
-  ])
-    expect(ACCOUNT_WORDS.activity).toHaveProperty([action]);
+test("every Action of the account system has its words", async () => {
+  const { ACCOUNT_ACTIONS } = await import("@sharadox/account-web-library/account-application");
+  for (const { key } of ACCOUNT_ACTIONS) expect(ACCOUNT_WORDS.action).toHaveProperty([key]);
+});
+
+test("the specification's words, exactly, in Title Case", () => {
+  const words = ACCOUNT_WORDS.account;
+  expect(
+    [
+      words.createAccount,
+      words.signIn,
+      words.signOut,
+      words.account,
+      words.addAccount,
+      words.signOutOfAllAccounts,
+      words.access,
+      words.authorizationGroup,
+      words.authenticationMethod,
+      words.authenticatorApplication,
+      words.required,
+      words.penalty,
+      words.ban,
+      words.penaltyReview,
+      words.communication,
+      words.notification,
+      words.avatar,
+      words.accountSettings,
+    ].map(({ en }) => en),
+  ).toEqual([
+    "Create Account",
+    "Sign In",
+    "Sign Out",
+    "Account",
+    "Add Account",
+    "Sign Out of All Accounts",
+    "Access",
+    "Authorization Group",
+    "Authentication Method",
+    "Authenticator Application",
+    "Required",
+    "Penalty",
+    "Ban",
+    "Penalty Review",
+    "Communication",
+    "Notification",
+    "Avatar",
+    "Account Settings",
+  ]);
+  expect(ACCOUNT_WORDS.area.authentication.en).toBe("Authentication");
+  expect(ACCOUNT_WORDS.menu.signOutAll.pt).toBe("Terminar Sessão em Todas as Contas");
+});
+
+test("explains the refusals of Applications, Rules and Penalty Reviews", () => {
+  expect(explainRefusal({ reason: "key-taken" }, "en")).toBe("That key is taken. Try another.");
+  expect(explainRefusal({ reason: "owner" }, "pt")).toBe("Só o dono da Aplicação pode fazer isso.");
+  expect(explainRefusal({ reason: "incomplete" }, "en")).toBe("Prove every Authentication Method first.");
 });

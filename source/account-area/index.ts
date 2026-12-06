@@ -7,34 +7,40 @@ const S = ACCOUNT_WORDS.section;
 /** The end of an address that opens the account menu on the browser's accounts, to pick one (after a deletion). */
 export const CHOOSE_ACCOUNT = "#choose-account";
 
-/** Every area, one page (`/<locale>/<area>`; the overview is `/<locale>`), and its sections, one under another. */
+/**
+ * Every area of Account Settings, one page each (`/<locale>/account` for the Profile, `/<locale>/account/<path>`
+ * for the rest), and its sections, one under another.
+ */
 export const ACCOUNT_AREAS: readonly {
   key: AccountAreaKey;
-  /** Its address after the locale (the privacy area's is `data`: `/privacy` is the privacy policy). */
+  /** Its address after `/<locale>/account` (the Authentication area's leaves `/authentication` to the Authentication page). */
   path: string;
   sections: readonly [string, Words][];
 }[] = [
-  { key: "overview", path: "", sections: [["summary", S.summary]] },
   {
     key: "profile",
-    path: "profile",
+    path: "",
     sections: [
-      ["picture", S.picture],
+      ["avatar", S.avatar],
       ["name", S.name],
       ["identifier", S.identifier],
-      ["birthday", S.birthday],
+      ["authorization-groups", S.authorizationGroups],
     ],
   },
   {
-    key: "security",
-    path: "security",
+    key: "authentication",
+    path: "authentication-methods",
     sections: [
-      ["methods", S.methods],
-      ["devices", S.devices],
-      ["connected", S.connected],
-      ["agents", S.agents],
-      ["keys", S.keys],
-      ["activity", S.activity],
+      ["emails", S.emails],
+      ["authenticator-applications", S.authenticatorApplications],
+    ],
+  },
+  {
+    key: "access",
+    path: "access",
+    sections: [
+      ["accesses", S.accesses],
+      ["create-access", S.createAccess],
     ],
   },
   {
@@ -42,65 +48,70 @@ export const ACCOUNT_AREAS: readonly {
     path: "notifications",
     sections: [
       ["inbox", S.inbox],
-      ["preferences", S.preferences],
+      ["communications", S.communications],
     ],
   },
   {
-    key: "privacy",
+    key: "applications",
+    path: "applications",
+    sections: [
+      ["applications", S.applications],
+      ["penalty-reviews", S.penaltyReviews],
+    ],
+  },
+  {
+    key: "data",
     path: "data",
     sections: [
       ["download", S.download],
-      ["bans", S.bans],
       ["deletion", S.deletion],
-    ],
-  },
-  {
-    key: "administration",
-    path: "administration",
-    sections: [
-      ["accounts", S.accounts],
-      ["roles", S.roles],
-      ["bans", S.banList],
-      ["appeals", S.appeals],
-      ["rules", S.rules],
     ],
   },
 ];
 
 /**
- * The address of an area, or of one of its sections on the area's page: the overview at the locale's root, the rest
- * `/<locale>/<area>` (the privacy area `/<locale>/data`), a section `/<locale>/<area>#<section>`.
+ * The address of an area, or of one of its sections on the area's page.
  *
  * @example
- * accountSectionPath("en", "security", "devices"); // "/en/security#devices"
+ * accountSectionPath("en", "access", "accesses"); // "/en/account/access#accesses"
  */
 export function accountSectionPath(locale: string, area: AccountAreaKey, section?: string): string {
-  if (area === "overview") return `/${locale}`;
   const { path } = ACCOUNT_AREAS.find(({ key }) => key === area)!;
-  return `/${locale}/${path}${section ? `#${section}` : ""}`;
+  return `/${locale}/account${path ? `/${path}` : ""}${section ? `#${section}` : ""}`;
 }
 
 /**
- * Which area an address is in (`/<locale>` is the overview); undefined outside the areas (the rules, signing in).
+ * The Authentication page (signing in, creating an Account, or an Action's Authentication), with the address it goes
+ * back to afterwards.
  *
  * @example
- * accountAreaOfPath("/en/security"); // "security"
+ * accountAuthenticationPath("en", "/en/account/data"); // "/en/account/authentication?return=%2Fen%2Faccount%2Fdata"
+ */
+export function accountAuthenticationPath(locale: string, returnAddress?: string): string {
+  const path = `/${locale}/account/authentication`;
+  return returnAddress ? `${path}?return=${encodeURIComponent(returnAddress)}` : path;
+}
+
+/**
+ * Which area of Account Settings an address is in; undefined outside them (the Authentication page, the rules).
+ *
+ * @example
+ * accountAreaOfPath("/en/account/access"); // "access"
  */
 export function accountAreaOfPath(path: string): AccountAreaKey | undefined {
-  const [, , segment] = path.split("/");
-  if (!segment) return "overview";
+  const [, , account, segment = ""] = path.split("/");
+  if (account !== "account") return undefined;
   return ACCOUNT_AREAS.find((area) => area.path === segment)?.key;
 }
 
 /**
- * The areas the reader can open, with their sections, labelled and linked in their language (the administration
- * only for administrators).
+ * The areas of Account Settings with their sections, labelled and linked in the reader's language.
  *
  * @example
- * const areas = accountAreas({ locale: "en", administrator: false });
+ * const areas = accountAreas({ locale: "en" });
  */
-export function accountAreas({ locale, administrator }: AccountAreaOptions): AccountArea[] {
-  return ACCOUNT_AREAS.filter(({ key }) => administrator || key !== "administration").map(({ key, sections }) => ({
+export function accountAreas({ locale }: AccountAreaOptions): AccountArea[] {
+  return ACCOUNT_AREAS.map(({ key, sections }) => ({
     key,
     label: say(ACCOUNT_WORDS.area[key], locale),
     href: accountSectionPath(locale, key),
@@ -113,13 +124,11 @@ export function accountAreas({ locale, administrator }: AccountAreaOptions): Acc
 }
 
 /**
- * Whether an area has that section (the old `/<area>/<section>` addresses lead to it on the area's page).
+ * Whether an area has that section.
  *
  * @example
- * isAccountSection("security", "devices"); // true
+ * isAccountSection("data", "deletion"); // true
  */
-export function isAccountSection(area: string, section: string): area is Exclude<AccountAreaKey, "overview"> {
-  return ACCOUNT_AREAS.some(
-    ({ key, sections }) => key === area && key !== "overview" && sections.some(([name]) => name === section),
-  );
+export function isAccountSection(area: string, section: string): area is AccountAreaKey {
+  return ACCOUNT_AREAS.some(({ key, sections }) => key === area && sections.some(([name]) => name === section));
 }

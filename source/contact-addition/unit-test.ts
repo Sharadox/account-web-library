@@ -1,74 +1,125 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
-import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { addContact } from "@sharadox/account-web-library/contact-addition";
-import { createPersonAccount } from "@sharadox/account-web-library/person-account";
-import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
+import { confirmContactAddition, requestContactAddition } from "@sharadox/account-web-library/contact-addition";
+import { listAuthenticationMethods } from "@sharadox/account-web-library/authentication-method";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestServer } from "@sharadox/account-web-library/test-server";
+import type { TestServer } from "@sharadox/account-web-library/test-server/type";
+import { createTestSolution } from "@sharadox/account-web-library/test-solution";
 
-let memory: MemoryDatabase<AccountDatabase>;
-let accountId: string;
-beforeEach(async () => {
-  memory = await createTestAccountDatabase();
-  const result = await createPersonAccount(memory.database, {
-    name: "A Person",
-    identifier: "luis",
-    contact: { kind: "email", value: "a@example.com" },
-  });
-  if (!result.created) throw new Error("not created");
-  accountId = result.accountId;
-});
-afterEach(() => memory.close());
+let test_: TestServer;
+beforeEach(async () => (test_ = await createTestServer()));
+afterEach(() => test_.close());
 
-test("adds an unverified contact, normalized, and records it", async () => {
-  const result = await addContact(memory.database, {
+const request = async (accountId: string, address: string, now = 0) =>
+  requestContactAddition(test_.server, {
     accountId,
-    contact: { kind: "email", value: "B@Example.com" },
-    now: 7_000,
+    address,
+    language: "en",
+    clientAddress: "203.0.113.7",
+    solution: await createTestSolution(test_.server, now),
+    now,
   });
-  if (!result.added) throw new Error("not added");
-  const row = await memory.database
-    .selectFrom("contact")
-    .selectAll()
-    .where("id", "=", result.contactId)
-    .executeTakeFirstOrThrow();
-  expect(row).toMatchObject({
-    account_id: accountId,
-    value: "b@example.com",
-    verified_at: null,
-    created_at: new Date(7_000),
+
+test("an Email joins the account once its code is proven, and the account's other Emails are told", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const sent = await request(ana.accountId, " New@Example.com ");
+  if (sent.status !== "sent") throw new Error(sent.reason);
+  await sent.deliver();
+  const code = test_.codes[0]!.code;
+  expect(test_.codes[0]!.address).toBe("new@example.com");
+  const wrong = await confirmContactAddition(test_.server, {
+    accountId: ana.accountId,
+    contactId: sent.contactId,
+    code: code === "000000" ? "111111" : "000000",
+    language: "en",
+    clientAddress: "203.0.113.7",
+    now: 1,
   });
-  expect(
-    await memory.database.selectFrom("audit_event").select("action").where("action", "=", "contact.added").execute(),
-  ).toHaveLength(1);
+  expect(wrong).toEqual({ added: false, reason: "incorrect" });
+  const added = await confirmContactAddition(test_.server, {
+    accountId: ana.accountId,
+    contactId: sent.contactId,
+    code,
+    required: true,
+    language: "en",
+    clientAddress: "203.0.113.7",
+    now: 1,
+  });
+  if (!added.added) throw new Error(added.reason);
+  await added.deliver();
+  expect(test_.notices).toEqual([
+    { address: "ana@example.com", language: "en", notice: { kind: "contact-added", address: "new@example.com" } },
+  ]);
+  const methods = await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId });
+  expect(methods.map((method) => (method.kind === "email" ? [method.address, method.required] : []))).toEqual([
+    ["ana@example.com", false],
+    ["new@example.com", true],
+  ]);
 });
 
-test("refuses a contact the account already has, or another account has verified", async () => {
-  expect(await addContact(memory.database, { accountId, contact: { kind: "email", value: "A@example.com" } })).toEqual({
-    added: false,
-    reason: "already-added",
+test("an account that disabled the notice isn't told", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  await test_.server.database
+    .insertInto("communication_disabled")
+    .values({ account_id: ana.accountId, key: "contact-added" })
+    .execute();
+  const sent = await request(ana.accountId, "new@example.com");
+  if (sent.status !== "sent") throw new Error(sent.reason);
+  await sent.deliver();
+  const added = await confirmContactAddition(test_.server, {
+    accountId: ana.accountId,
+    contactId: sent.contactId,
+    code: test_.codes[0]!.code,
+    language: "en",
+    clientAddress: "203.0.113.7",
+    now: 1,
   });
-  await createPersonAccount(memory.database, {
-    name: "A Person",
-    identifier: "other",
-    contact: { kind: "email", value: "other@example.com" },
-  });
-  expect(
-    await addContact(memory.database, { accountId, contact: { kind: "email", value: "other@example.com" } }),
-  ).toEqual({
-    added: false,
-    reason: "contact-taken",
-  });
+  if (!added.added) throw new Error(added.reason);
+  await added.deliver();
+  expect(test_.notices).toEqual([]);
 });
 
-test("refuses unknown accounts and passes on other errors", async () => {
+test("refuses an invalid address, one already the account's, and (once proven) one of another account", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  await createTestAccount(test_.server.database, "bea");
+  expect(await request(ana.accountId, "nope")).toEqual({ status: "refused", reason: "address" });
+  expect(await request(ana.accountId, "ana@example.com")).toEqual({ status: "refused", reason: "already" });
+  const sent = await request(ana.accountId, "bea@example.com");
+  if (sent.status !== "sent") throw new Error(sent.reason);
+  await sent.deliver();
   expect(
-    await addContact(memory.database, {
-      accountId: "0198f5a2-7a4c-7000-8000-000000000009",
-      contact: { kind: "email", value: "c@example.com" },
+    await confirmContactAddition(test_.server, {
+      accountId: ana.accountId,
+      contactId: sent.contactId,
+      code: test_.codes[0]!.code,
+      language: "en",
+      clientAddress: "203.0.113.7",
+      now: 1,
     }),
-  ).toEqual({ added: false, reason: "no-account" });
-  await memory.database.schema.dropTable("audit_event").execute();
-  await expect(
-    addContact(memory.database, { accountId, contact: { kind: "email", value: "d@example.com" } }),
-  ).rejects.toThrow();
+  ).toEqual({ added: false, reason: "taken" });
+  test_.server.limits = { difficulty: 1, verificationsPerAddress: { capacity: 1, refillPerSecond: 1 / 60 } };
+  await confirmContactAddition(test_.server, {
+    accountId: ana.accountId,
+    contactId: sent.contactId,
+    code: "1",
+    language: "en",
+    clientAddress: "198.51.100.1",
+    now: 0,
+  });
+  expect(
+    await confirmContactAddition(test_.server, {
+      accountId: ana.accountId,
+      contactId: sent.contactId,
+      code: "1",
+      language: "en",
+      clientAddress: "198.51.100.1",
+      now: 0,
+    }),
+  ).toEqual({ added: false, reason: "rate-limit", retryAfterSeconds: 60 });
+  const refused = await request(ana.accountId, "other@example.com", 0);
+  expect(refused.status).toBe("sent");
+  expect(await request(ana.accountId, "other@example.com", 1_000)).toMatchObject({
+    status: "refused",
+    reason: "too-soon",
+  });
 });

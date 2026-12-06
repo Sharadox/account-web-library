@@ -1,126 +1,69 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { AuthorizationScreen } from "@sharadox/account-web-library/authorization-screen";
 import type { AuthorizationScreenProperties } from "@sharadox/account-web-library/authorization-screen/type";
-import { ToastProvider } from "@sharadox/interface-web-library/toast";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+afterEach(cleanup);
+
 const assign = vi.fn();
-beforeEach(() => void vi.spyOn(window.location, "assign").mockImplementation(assign));
-afterEach(() => {
-  cleanup();
-  assign.mockClear();
-  vi.restoreAllMocks();
-});
+Object.defineProperty(window, "location", { value: { ...window.location, assign }, configurable: true });
 
-const ana = { id: "ana", name: "Ana Silva", identifier: "ana", pictureUrl: null };
-const rui = { id: "rui", name: "Rui Pires", identifier: "rui", pictureUrl: null };
-const leave = { status: "leave" as const, address: "https://robot.example.com/callback?code=c" };
-const setUp = (change: Partial<AuthorizationScreenProperties> = {}) => {
-  const properties: AuthorizationScreenProperties = {
-    locale: "en",
-    mode: "consent",
-    client: { name: "Robot", trusted: false, address: "robot.example.com" },
-    accounts: [ana, rui],
-    currentId: "ana",
-    scope: [
-      { key: "profile", text: null },
-      { key: "email", text: null },
-      { key: "offline_access", text: null },
-      { key: "platform.job.read", text: "See jobs" },
-    ],
-    useAnotherHref: "/en/sign-in?request=ticket",
-    choose: vi.fn(async () => leave),
-    approve: vi.fn(async () => leave),
-    deny: vi.fn(async () => leave),
-    ...change,
-  };
-  render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
-      <AuthorizationScreen {...properties} />
-    </ToastProvider>,
-  );
-  return properties;
+const request = {
+  applicationKey: "shop",
+  returnHost: "shop.example.com",
+  account: { name: "Ana Silva", identifier: "ana", avatarUrl: null },
 };
-const press = (name: string | RegExp) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
 
-test("says who asks, where they come from, for which account, and for what", () => {
-  setUp();
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Allow Robot to Use Your Account?");
-  expect(screen.getByText("robot.example.com")).toBeTruthy();
+const screenWith = (properties: Partial<AuthorizationScreenProperties>) => (
+  <AuthorizationScreen
+    locale="en"
+    request={Promise.resolve(request)}
+    words={{ shop: "The Shop" }}
+    proceed={vi.fn(async () => ({ status: "leave" as const, address: "https://shop.example.com/back?code=1" }))}
+    cancel={vi.fn(async () => ({ status: "leave" as const, address: "https://shop.example.com/back?error=1" }))}
+    addAccountHref="/en/account/authentication"
+    {...properties}
+  />
+);
+
+test("while the request is on its way: the screen with skeletons, Continue and Cancel disabled", () => {
+  render(screenWith({ request: new Promise(() => {}) }));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sign In with an Application");
+  expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
+});
+
+test("which account, what Application, where it goes back; Continue leaves for the Application", async () => {
+  const proceed = vi.fn(async () => ({ status: "leave" as const, address: "https://shop.example.com/back?code=1" }));
+  await act(async () => render(screenWith({ proceed })));
+  expect(screen.getByText("Ana Silva")).toBeTruthy();
   expect(screen.getByText("@ana")).toBeTruthy();
-  expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-    "See your name and identifier",
-    "See your email",
-    "Keep access until you take it back",
-    "See jobs",
-  ]);
-  expect(screen.getByText(/isn't one of our applications/)).toBeTruthy();
-});
-
-test("one of ours isn't called anyone else's, and knowing who you are isn't listed", () => {
-  setUp({ client: { name: "Platform", trusted: true, address: "x" }, scope: [{ key: "openid", text: null }] });
-  expect(screen.queryByText(/isn't one of our applications/)).toBeNull();
-  expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Know which account is yours"]);
-});
-
-test("allowing goes back to the application", async () => {
-  const { approve } = setUp();
-  await press("Allow");
-  expect(approve).toHaveBeenCalledWith("ana");
-  expect(assign).toHaveBeenCalledWith(leave.address);
-});
-
-test("refusing goes back to the application too", async () => {
-  const { deny } = setUp();
-  await press("Don't Allow");
-  expect(deny).toHaveBeenCalledTimes(1);
-  expect(assign).toHaveBeenCalledWith(leave.address);
-});
-
-test("a refusal is explained, and nothing is left", async () => {
-  setUp({ approve: async () => ({ status: "refused", reason: "expired" }) });
-  await press("Allow");
-  expect(screen.getByRole("alert").textContent).toContain("took too long");
-  expect(assign).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Allow" }).hasAttribute("disabled")).toBe(false);
-});
-
-test("a failure on the way is explained too", async () => {
-  setUp({ approve: async () => Promise.reject(new Error("unreachable")) });
-  await press("Allow");
-  expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
-});
-
-test("picking an account, or using another one", async () => {
-  const { choose } = setUp({ mode: "select-account" });
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Which Account for Robot?");
+  expect(screen.getByText("The Shop")).toBeTruthy();
+  expect(screen.getByText("shop.example.com")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Use Another Account" }).getAttribute("href")).toBe(
-    "/en/sign-in?request=ticket",
+    "/en/account/authentication",
   );
-  await press(/Rui Pires/);
-  expect(choose).toHaveBeenCalledWith("rui");
-  expect(assign).toHaveBeenCalledWith(leave.address);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
+  expect(proceed).toHaveBeenCalledOnce();
+  expect(assign).toHaveBeenCalledWith("https://shop.example.com/back?code=1");
+  // The loader stays until the page goes.
+  expect(screen.getByRole("button", { name: "One moment…" }).getAttribute("aria-busy")).toBe("true");
 });
 
-test("while it works, one loader shows and nothing else can be pressed", async () => {
-  let finish: (answer: typeof leave) => void = () => {};
-  setUp({ approve: () => new Promise((resolve) => (finish = resolve)) });
-  await press("Allow");
-  expect(screen.getByRole("button", { name: "Don't Allow" }).hasAttribute("disabled")).toBe(true);
-  await act(async () => finish(leave));
-  // Leaving takes a moment: still nothing to press.
-  expect(screen.getByRole("button", { name: "Don't Allow" }).hasAttribute("disabled")).toBe(true);
-});
-
-test("speaks Portuguese", () => {
-  setUp({ locale: "pt" });
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Permitir que Robot Use a Sua Conta?");
-  expect(screen.getByRole("button", { name: "Permitir" })).toBeTruthy();
-});
-
-test("a permission without a description shows its own name", () => {
-  setUp({ scope: [{ key: "platform.job.delete", text: null }] });
-  expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["platform.job.delete"]);
+test("Cancel leaves too; a refusal or a failure is said, and the buttons come back", async () => {
+  const cancel = vi
+    .fn()
+    .mockResolvedValueOnce({ reason: "ticket" })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ status: "leave", address: "https://shop.example.com/back?error=1" });
+  await act(async () => render(screenWith({ cancel, words: {} })));
+  expect(screen.getByText("shop")).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+  expect(screen.getByRole("alert").textContent).toBe("That took too long. Please start again.");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+  expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Please try again.");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+  expect(assign).toHaveBeenCalledWith("https://shop.example.com/back?error=1");
 });

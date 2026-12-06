@@ -114,8 +114,7 @@
     font-weight: 600;
   }
 }
-.item,
-.back {
+.item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -139,13 +138,6 @@
     color: $soft;
     font-size: 16px;
   }
-}
-.after {
-  margin-left: auto;
-}
-.back {
-  color: $soft;
-  font-size: 14px;
 }
 .heading {
   margin: 4px 10px 6px;

@@ -1,28 +1,26 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
+import type { KeyWords } from "@sharadox/account-web-library/key-words/type";
+import type { NotificationView } from "@sharadox/account-web-library/notification-inbox/type";
+import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-/** A notification as the browser gets it (dates as ISO strings). */
-export interface BellNotification {
-  id: string;
-  kind: string;
-  createdAt: string;
-  readAt: string | null;
-}
-
-/** The latest notifications and how many are unread. */
+/** The latest Notifications and how many are unread. */
 export interface BellPage {
-  notifications: BellNotification[];
+  notifications: NotificationView[];
   unread: number;
 }
 
 export interface NotificationBellProperties {
   locale: AccountLocale;
-  /** How many are unread when the page was made (the badge). */
-  unread: number;
+  /** How many Notifications are unread (the badge), on its way. */
+  unread: Promise<number>;
+  /** The words of Notification keys. */
+  words: KeyWords;
   /** Reads the latest ones (a server action), when the bell opens. */
   load: () => Promise<BellPage>;
-  /** Marks these as read, or all of them without ids. */
-  markRead: (ids?: string[]) => Promise<void>;
-  remove: (id: string) => Promise<void>;
-  /** The inbox page. */
+  /** Marks these as read, or all of them without ids (a server action around `markNotificationRead`). */
+  markRead: (ids?: string[]) => Promise<ScreenAnswer>;
+  /** Deletes one for good (a server action around `deleteNotification`). */
+  deleteNotification: (id: string) => Promise<ScreenAnswer>;
+  /** The inbox (`accountSectionPath(locale, "notifications", "inbox")`). */
   inboxHref: string;
 }

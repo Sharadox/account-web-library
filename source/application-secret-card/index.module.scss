@@ -1,0 +1,73 @@
+@use "style/account" as *;
+
+:where(.secret) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+:where(.row) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+:where(.text) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  text-align: start;
+}
+:where(.title) {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+:where(.state) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: $soft;
+  font-size: 14px;
+  text-align: start;
+}
+:where(.buttons) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+:where(.once) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border: 1px solid $line;
+  border-radius: $small-radius;
+  background: $surface;
+  animation: appear 0.3s $ease;
+}
+:where(.value) {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.once) {
+    animation: none;
+  }
+}

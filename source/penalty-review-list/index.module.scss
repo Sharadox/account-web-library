@@ -1,0 +1,60 @@
+@use "style/account" as *;
+
+:where(.reviews) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+:where(.text),
+:where(.empty) {
+  width: 100%;
+  margin: 0;
+  color: $soft;
+  font-size: 14px;
+  text-align: start;
+}
+:where(.list) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.values) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  text-align: start;
+  dt {
+    color: $soft;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  dd {
+    margin: 0;
+  }
+}
+:where(.value) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+:where(.statement) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:where(.decision),
+:where(.buttons) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+:where(.upheld) {
+  color: $soft;
+  font-weight: 600;
+}

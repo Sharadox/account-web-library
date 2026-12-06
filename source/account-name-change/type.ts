@@ -1,1 +1,2 @@
-export type AccountNameChangeResult = { changed: true } | { changed: false; reason: "name-invalid" | "no-account" };
+/** What changing the Name came to. */
+export type AccountNameChange = { changed: true; name: string } | { changed: false; reason: "name" };

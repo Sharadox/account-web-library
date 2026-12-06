@@ -1,21 +1,20 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { listAgents } from "@sharadox/account-web-library/agent-account";
-import { listApiKeys } from "@sharadox/account-web-library/api-key";
-import { listConnectedApplications } from "@sharadox/account-web-library/connected-application";
 import type { AccountExport } from "@sharadox/account-web-library/account-export/type";
+import { activePenalties } from "@sharadox/account-web-library/penalty-list";
 
 const iso = (date: Date) => date.toISOString();
-const isoOrNull = (date: Date | null) => (date ? date.toISOString() : null);
+const isoOrNull = (date: Date | null) => (date === null ? null : date.toISOString());
 
 /**
- * Everything stored about an account, ready to download as JSON: the account, its identifier, contacts, picture,
- * two-factor status, devices, applications, agents, API keys and full history. Never secrets: no token, code or key hashes, no TOTP secret.
- * Undefined for an unknown account.
+ * Everything the account model keeps about an account, for downloading one's own data (GDPR articles 15 and 20):
+ * its Name, Identifier, Emails, Authentication Methods, Accesses, Authorization Groups, Applications owned,
+ * Notifications, disabled Communications, Avatar and the Penalties in force with their Reviews. Never a secret, a
+ * token or a hash. Undefined for an account that doesn't exist.
  *
  * @example
  * const data = await exportAccount(database, { accountId });
- * return Response.json(data, { headers: { "content-disposition": 'attachment; filename="account.json"' } });
+ * return Response.json(data, { headers: { "Content-Disposition": 'attachment; filename="account.json"' } });
  */
 export async function exportAccount(
   database: Kysely<AccountDatabase>,
@@ -23,100 +22,157 @@ export async function exportAccount(
 ): Promise<AccountExport | undefined> {
   const account = await database
     .selectFrom("account")
-    .innerJoin("identifier", "identifier.account_id", "account.id")
-    .select([
-      "account.id",
-      "account.kind",
-      "account.name",
-      "identifier.value as identifier",
-      "account.created_at",
-      "account.last_active_at",
-    ])
+    .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
+    .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
+    .select(["account.name", "account.created_at", "identifier.value"])
     .where("account.id", "=", accountId)
     .executeTakeFirst();
   if (!account) return undefined;
-  const [contacts, picture, totp, recovery, sessions, activity, applications, agents, apiKeys] = await Promise.all([
-    database.selectFrom("contact").selectAll().where("account_id", "=", accountId).orderBy("id").execute(),
-    database.selectFrom("account_picture").selectAll().where("account_id", "=", accountId).executeTakeFirst(),
-    database
-      .selectFrom("totp_credential")
-      .select("id")
-      .where("account_id", "=", accountId)
-      .where("confirmed_at", "is not", null)
-      .executeTakeFirst(),
-    database
-      .selectFrom("recovery_code")
-      .select("id")
-      .where("account_id", "=", accountId)
-      .where("used_at", "is", null)
-      .execute(),
-    database
-      .selectFrom("account_session")
-      .innerJoin("browser_session", "browser_session.id", "account_session.browser_session_id")
-      .select(["browser_session.user_agent", "account_session.created_at", "account_session.last_seen_at"])
-      .where("account_session.account_id", "=", accountId)
-      .orderBy("account_session.id")
-      .execute(),
-    database
-      .selectFrom("audit_event")
-      .select(["id", "at", "action", "detail"])
-      .where("account_id", "=", accountId)
-      .orderBy("id", "desc")
-      .execute(),
-    listConnectedApplications(database, { accountId }),
-    listAgents(database, { ownerId: accountId }),
-    listApiKeys(database, { accountId, now }),
-  ]);
+  const methods = await database
+    .selectFrom("authentication_method")
+    .leftJoin(
+      "contact_authentication_method",
+      "contact_authentication_method.authentication_method_id",
+      "authentication_method.id",
+    )
+    .leftJoin("account_contact", "account_contact.id", "contact_authentication_method.account_contact_id")
+    .leftJoin("email", "email.contact_id", "account_contact.contact_id")
+    .leftJoin("contact", "contact.id", "account_contact.contact_id")
+    .select([
+      "authentication_method.required",
+      "authentication_method.created_at",
+      "email.address",
+      "contact.created_at as contact_created_at",
+    ])
+    .where("authentication_method.account_id", "=", accountId)
+    .orderBy("authentication_method.created_at")
+    .orderBy("authentication_method.id")
+    .execute();
+  const accesses = await database
+    .selectFrom("access")
+    .leftJoin("access_application", "access_application.access_id", "access.id")
+    .leftJoin("application", "application.id", "access_application.application_id")
+    .select(["access.id", "access.created_at", "access.expires_at", "access.authenticated_at", "application.key"])
+    .where("access.account_id", "=", accountId)
+    .orderBy("access.created_at")
+    .orderBy("access.id")
+    .execute();
+  const accessActions = await database
+    .selectFrom("access_action")
+    .innerJoin("access", "access.id", "access_action.access_id")
+    .innerJoin("action", "action.id", "access_action.action_id")
+    .innerJoin("application", "application.id", "action.application_id")
+    .select(["access_action.access_id", "application.key as application_key", "action.key as action_key"])
+    .where("access.account_id", "=", accountId)
+    .orderBy("application.key")
+    .orderBy("action.key")
+    .execute();
+  const groups = await database
+    .selectFrom("account_authorization_group")
+    .innerJoin("authorization_group", "authorization_group.id", "account_authorization_group.authorization_group_id")
+    .innerJoin("application", "application.id", "authorization_group.application_id")
+    .select(["application.key as application_key", "authorization_group.key as group_key"])
+    .where("account_authorization_group.account_id", "=", accountId)
+    .orderBy("application.key")
+    .orderBy("authorization_group.key")
+    .execute();
+  const applications = await database
+    .selectFrom("application")
+    .select(["key", "created_at"])
+    .where("owner_account_id", "=", accountId)
+    .orderBy("key")
+    .execute();
+  const notifications = await database
+    .selectFrom("notification")
+    .leftJoin("notification_read", "notification_read.notification_id", "notification.id")
+    .select(["notification.key", "notification.created_at", "notification_read.read_at"])
+    .where("notification.account_id", "=", accountId)
+    .orderBy("notification.created_at")
+    .orderBy("notification.id")
+    .execute();
+  const disabled = await database
+    .selectFrom("communication_disabled")
+    .select("key")
+    .where("account_id", "=", accountId)
+    .orderBy("key")
+    .execute();
+  const avatar = await database
+    .selectFrom("account_avatar")
+    .innerJoin("file", "file.id", "account_avatar.file_id")
+    .select(["file.content_type", "file.byte_size", "file.created_at"])
+    .where("account_avatar.account_id", "=", accountId)
+    .executeTakeFirst();
+  const penalties = await activePenalties(database, { accountId, now });
+  const reviews =
+    penalties.length === 0
+      ? []
+      : await database
+          .selectFrom("penalty_review")
+          .leftJoin("penalty_review_decision", "penalty_review_decision.penalty_review_id", "penalty_review.id")
+          .select([
+            "penalty_review.penalty_id",
+            "penalty_review.statement",
+            "penalty_review.created_at",
+            "penalty_review_decision.outcome",
+            "penalty_review_decision.decided_at",
+          ])
+          .where(
+            "penalty_review.penalty_id",
+            "in",
+            penalties.map(({ penaltyId }) => penaltyId),
+          )
+          .orderBy("penalty_review.created_at")
+          .orderBy("penalty_review.id")
+          .execute();
   return {
     exportedAt: iso(new Date(now)),
-    account: {
-      id: account.id,
-      kind: account.kind,
-      name: account.name,
-      identifier: account.identifier,
-      createdAt: iso(account.created_at),
-      lastActiveAt: iso(account.last_active_at),
-    },
-    contacts: contacts.map((contact) => ({
-      id: contact.id,
-      kind: contact.kind,
-      value: contact.value,
-      verifiedAt: isoOrNull(contact.verified_at),
-      signIn: contact.sign_in,
-      createdAt: iso(contact.created_at),
-    })),
-    picture: picture
-      ? { id: picture.id, width: picture.width, height: picture.height, createdAt: iso(picture.created_at) }
-      : null,
-    secondFactor: { authenticatorApp: totp !== undefined, recoveryCodesLeft: recovery.length },
-    sessions: sessions.map((session) => ({
-      userAgent: session.user_agent,
-      signedInAt: iso(session.created_at),
-      lastSeenAt: iso(session.last_seen_at),
-    })),
-    applications: applications.map(({ client, scope, createdAt, lastUsedAt }) => ({
-      name: client.name,
-      scope,
-      createdAt: iso(createdAt),
-      lastUsedAt: isoOrNull(lastUsedAt),
-    })),
-    agents: agents.map(({ name, identifier, createdAt, keys }) => ({
-      name,
-      identifier,
-      createdAt: iso(createdAt),
-      keys: keys.map((key) => ({
-        name: key.name,
-        createdAt: iso(key.createdAt),
-        lastUsedAt: isoOrNull(key.lastUsedAt),
+    account: { name: account.name, createdAt: iso(account.created_at) },
+    identifier: account.value,
+    emails: methods
+      .filter((method) => method.address !== null)
+      .map((method) => ({
+        address: method.address!,
+        required: method.required,
+        createdAt: iso(method.contact_created_at!),
       })),
+    authenticationMethods: methods.map((method) => ({
+      kind: method.address === null ? "authenticator-application" : "email",
+      required: method.required,
+      createdAt: iso(method.created_at),
     })),
-    apiKeys: apiKeys.map(({ name, scope, createdAt, expiresAt, lastUsedAt }) => ({
-      name,
-      scope,
-      createdAt: iso(createdAt),
-      expiresAt: iso(expiresAt),
-      lastUsedAt: isoOrNull(lastUsedAt),
+    accesses: accesses.map((access) => ({
+      createdAt: iso(access.created_at),
+      expiresAt: isoOrNull(access.expires_at),
+      authenticatedAt: isoOrNull(access.authenticated_at),
+      applicationKey: access.key,
+      actions: accessActions
+        .filter(({ access_id }) => access_id === access.id)
+        .map((action) => ({ applicationKey: action.application_key, actionKey: action.action_key })),
     })),
-    activity: activity.map((event) => ({ ...event, at: iso(event.at) })),
+    authorizationGroups: groups.map((group) => ({ applicationKey: group.application_key, groupKey: group.group_key })),
+    applications: applications.map((application) => ({ key: application.key, createdAt: iso(application.created_at) })),
+    notifications: notifications.map((notification) => ({
+      key: notification.key,
+      createdAt: iso(notification.created_at),
+      readAt: isoOrNull(notification.read_at),
+    })),
+    disabledCommunications: disabled.map(({ key }) => key),
+    avatar: avatar
+      ? { contentType: avatar.content_type, byteSize: avatar.byte_size, createdAt: iso(avatar.created_at) }
+      : null,
+    penalties: penalties.map((penalty) => ({
+      applicationKey: penalty.applicationKey,
+      ruleKey: penalty.ruleKey,
+      ban: penalty.ban,
+      createdAt: iso(penalty.createdAt),
+      endsAt: isoOrNull(penalty.endsAt),
+      reviews: reviews
+        .filter(({ penalty_id }) => penalty_id === penalty.penaltyId)
+        .map((review) => ({
+          statement: review.statement,
+          createdAt: iso(review.created_at),
+          decision: review.outcome === null ? null : { outcome: review.outcome, decidedAt: iso(review.decided_at!) },
+        })),
+    })),
   };
 }

@@ -1,52 +1,66 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
-import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { addContact } from "@sharadox/account-web-library/contact-addition";
+import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
+import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { removeContact } from "@sharadox/account-web-library/contact-removal";
-import { verifyContact } from "@sharadox/account-web-library/contact-verification";
-import { createPersonAccount } from "@sharadox/account-web-library/person-account";
+import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
-let memory: MemoryDatabase<AccountDatabase>;
-let accountId: string;
-let firstContactId: string;
-beforeEach(async () => {
-  memory = await createTestAccountDatabase();
-  const result = await createPersonAccount(memory.database, {
-    name: "A Person",
-    identifier: "luis",
-    contact: { kind: "email", value: "a@example.com" },
-  });
-  if (!result.created) throw new Error("not created");
-  ({ accountId, contactId: firstContactId } = result);
-});
+let memory: MemoryDatabase<AccountServerDatabase>;
+beforeEach(async () => (memory = await createTestAccountDatabase()));
 afterEach(() => memory.close());
 
-test("won't remove the last verified sign-in contact", async () => {
-  expect(await removeContact(memory.database, { accountId, contactId: firstContactId })).toEqual({
-    removed: false,
-    reason: "last-sign-in-contact",
+test("removes a Contact and its method; the Contact itself goes unless a Penalty holds it", async () => {
+  const ana = await createTestAccount(memory.database, "ana");
+  const second = await findOrCreateEmailContact(memory.database, "second@example.com");
+  await linkContact(memory.database, { accountId: ana.accountId, contactId: second.contactId });
+  expect(await removeContact(memory.database, { accountId: ana.accountId, contactId: second.contactId })).toEqual({
+    removed: true,
   });
-  expect(await memory.database.selectFrom("contact").select("id").execute()).toHaveLength(1);
+  expect(await memory.database.selectFrom("email").select("address").execute()).toEqual([
+    { address: "ana@example.com" },
+  ]);
+  const third = await findOrCreateEmailContact(memory.database, "third@example.com");
+  await linkContact(memory.database, { accountId: ana.accountId, contactId: third.contactId });
+  const application = await memory.database
+    .insertInto("application")
+    .values({ key: "shop", owner_account_id: ana.accountId })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const rule = await memory.database
+    .insertInto("rule")
+    .values({ application_id: application.id, key: "spam" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const penalty = await memory.database
+    .insertInto("penalty")
+    .values({ rule_id: rule.id, ends_at: null })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await memory.database
+    .insertInto("penalty_contact")
+    .values({ penalty_id: penalty.id, contact_id: third.contactId })
+    .execute();
+  expect(await removeContact(memory.database, { accountId: ana.accountId, contactId: third.contactId })).toEqual({
+    removed: true,
+  });
+  expect(await memory.database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
+    { address: "ana@example.com" },
+    { address: "third@example.com" },
+  ]);
+  expect(await memory.database.selectFrom("authentication_method").select("id").execute()).toHaveLength(1);
 });
 
-test("removes a contact once another verified one exists, and records it", async () => {
-  const added = await addContact(memory.database, { accountId, contact: { kind: "email", value: "b@example.com" } });
-  if (!added.added) throw new Error("not added");
-  await verifyContact(memory.database, { accountId, contactId: added.contactId });
-  expect(await removeContact(memory.database, { accountId, contactId: firstContactId })).toEqual({ removed: true });
-  expect(
-    await memory.database.selectFrom("audit_event").select("action").where("action", "=", "contact.removed").execute(),
-  ).toHaveLength(1);
-});
-
-test("refuses a contact that isn't the account's, and passes on other errors", async () => {
-  expect(
-    await removeContact(memory.database, { accountId, contactId: "0198f5a2-7a4c-7000-8000-000000000009" }),
-  ).toEqual({
+test("refuses to remove the last Contact, or a Contact that isn't the account's", async () => {
+  const ana = await createTestAccount(memory.database, "ana");
+  const bea = await createTestAccount(memory.database, "bea");
+  expect(await removeContact(memory.database, { accountId: ana.accountId, contactId: ana.contactId })).toEqual({
     removed: false,
-    reason: "no-contact",
+    reason: "last",
   });
-  await memory.database.schema.dropTable("audit_event").execute();
-  await expect(removeContact(memory.database, { accountId, contactId: firstContactId })).rejects.toThrow();
+  expect(await removeContact(memory.database, { accountId: ana.accountId, contactId: bea.contactId })).toEqual({
+    removed: false,
+    reason: "none",
+  });
 });

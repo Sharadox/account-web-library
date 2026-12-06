@@ -1,119 +1,173 @@
-import { generateKeyPairSync } from "node:crypto";
-import { uuidVersion7 } from "@sharadox/web-library/identifier/uuid-version-7";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
-import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { addAgentKey, createAgent } from "@sharadox/account-web-library/agent-account";
-import { createApiKey } from "@sharadox/account-web-library/api-key";
+import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
-import { signIn } from "@sharadox/account-web-library/account-sign-in";
-import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
-import { createTestClient } from "@sharadox/account-web-library/test-client";
-import { createTestPerson } from "@sharadox/account-web-library/test-person";
+import { setAvatar } from "@sharadox/account-web-library/avatar-change";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestServer } from "@sharadox/account-web-library/test-server";
+import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
-let memory: MemoryDatabase<AccountDatabase>;
-beforeEach(async () => (memory = await createTestAccountDatabase()));
-afterEach(() => memory.close());
+let test_: TestServer;
+beforeEach(async () => (test_ = await createTestServer()));
+afterEach(() => test_.close());
 
-test("gives everything stored about the account, and no secrets", async () => {
-  const { accountId, contactId } = await createTestPerson(memory.database, "ana", 1_000);
-  await signIn(memory.database, { accountId, userAgent: "Phone", now: 2_000 });
-  const data = await exportAccount(memory.database, { accountId, now: 3_000 });
-  expect(data).toMatchObject({
-    exportedAt: new Date(3_000).toISOString(),
-    account: {
-      id: accountId,
-      kind: "person",
-      name: "ana",
-      identifier: "ana",
-      createdAt: new Date(1_000).toISOString(),
-    },
-    contacts: [{ id: contactId, kind: "email", value: "ana@example.com", signIn: true }],
-    picture: null,
-    secondFactor: { authenticatorApp: false, recoveryCodesLeft: 0 },
-    sessions: [{ userAgent: "Phone", signedInAt: new Date(2_000).toISOString() }],
+const at = (milliseconds: number) => new Date(milliseconds).toISOString();
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+
+test("a new account: its Name, Identifier, Email and Contact Authentication Method, and nothing else", async () => {
+  const ana = await createTestAccount(test_.server.database, "Ana", { now: 1_000 });
+  const exported = await exportAccount(test_.server.database, { accountId: ana.accountId, now: 2_000 });
+  expect(exported).toEqual({
+    exportedAt: at(2_000),
+    account: { name: "Ana", createdAt: at(1_000) },
+    identifier: "Ana",
+    emails: [{ address: "ana@example.com", required: false, createdAt: expect.any(String) }],
+    authenticationMethods: [{ kind: "email", required: false, createdAt: expect.any(String) }],
+    accesses: [],
+    authorizationGroups: [],
+    applications: [],
+    notifications: [],
+    disabledCommunications: [],
+    avatar: null,
+    penalties: [],
   });
-  expect(data!.activity.map(({ action }) => action)).toEqual(["session.signed-in", "account.created"]);
-  expect(JSON.stringify(data)).not.toMatch(/token|hash|secret_ciphertext/);
+  expect(JSON.parse(JSON.stringify(exported))).toEqual(exported);
+  expect(
+    await exportAccount(test_.server.database, { accountId: "01900000-0000-7000-8000-000000000000" }),
+  ).toBeUndefined();
 });
 
-test("is undefined for an account that doesn't exist", async () => {
-  expect(await exportAccount(memory.database, { accountId: "0198f5a2-7a4c-7000-8000-000000000009" })).toBeUndefined();
-});
-
-test("includes the picture and contacts not yet verified", async () => {
-  const { accountId } = await createTestPerson(memory.database, "ana", 1_000);
-  const { addContact } = await import("@sharadox/account-web-library/contact-addition");
-  await addContact(memory.database, { accountId, contact: { kind: "email", value: "new@example.com" }, now: 2_000 });
-  const pictureId = "0198f5a2-7a4c-7000-8000-00000000000a";
-  await memory.database
-    .insertInto("account_picture")
-    .values({
-      id: pictureId,
-      account_id: accountId,
-      content_type: "image/webp",
-      byte_size: 3,
-      width: 2,
-      height: 1,
-      created_at: new Date(3_000),
-    })
+test("everything the model keeps about the account, never a secret or a token", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana", { now: 1_000 });
+  const database = test_.server.database;
+  const application = await database
+    .insertInto("application")
+    .values({ key: "example", owner_account_id: ana.accountId, created_at: new Date(3_000) })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const action = await database
+    .insertInto("action")
+    .values({ application_id: application.id, key: "order" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const group = await database
+    .insertInto("authorization_group")
+    .values({ application_id: application.id, key: "index" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await database
+    .insertInto("account_authorization_group")
+    .values({ account_id: ana.accountId, authorization_group_id: group.id })
     .execute();
-  const data = await exportAccount(memory.database, { accountId });
-  expect(data!.picture).toEqual({ id: pictureId, width: 2, height: 1, createdAt: new Date(3_000).toISOString() });
-  expect(data!.contacts.map(({ verifiedAt }) => verifiedAt)).toEqual([new Date(1_000).toISOString(), null]);
-});
-
-test("includes the applications, agents and keys, never a key itself", async () => {
-  const { accountId } = await createTestPerson(memory.database, "ana", 1_000);
-  const clientId = await createTestClient(memory.database);
-  const now = Date.parse("2026-12-03T12:00:00Z");
-  const made = await createApiKey(memory.database, {
-    accountId,
-    name: "Reports",
-    scope: ["platform.job.read"],
-    days: 30,
-    prefix: "lpd_key_",
-    now,
+  await createAccess(database, { accountId: ana.accountId, now: 4_000 });
+  await createAccess(database, {
+    accountId: ana.accountId,
+    now: 5_000,
+    expiresAt: new Date(9_000_000_000_000),
+    actionIds: [action.id],
+    applicationId: application.id,
+    authenticatedAt: new Date(5_000),
   });
-  if (!made.created) throw new Error(made.reason);
-  const agent = await createAgent(memory.database, {
-    ownerId: accountId,
-    name: "Planner",
-    identifier: "planner",
-    now,
+  const device = await database.transaction().execute(async (transaction) => {
+    const method = await transaction
+      .insertInto("authentication_method")
+      .values({ account_id: ana.accountId, required: true, created_at: new Date(Date.now() + 60_000) })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const part = await transaction
+      .insertInto("device_authentication_method")
+      .values({ authentication_method_id: method.id })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("authenticator_application")
+      .values({ device_authentication_method_id: part.id, secret_ciphertext: "v1.secret" })
+      .execute();
+    return method.id;
   });
-  if (!agent.created) throw new Error(agent.reason);
-  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  await addAgentKey(memory.database, {
-    ownerId: accountId,
-    agentId: agent.agentId,
-    name: "Server",
-    publicKey: publicKey.export({ format: "jwk" }),
-    now,
-  });
-  await memory.database
-    .insertInto("client_grant")
-    .values({
-      id: uuidVersion7({ now }),
-      client_id: clientId,
-      account_id: accountId,
-      scope: ["openid"],
-      created_at: new Date(now),
-    })
+  expect(device).toBeDefined();
+  const [unread, read] = await database
+    .insertInto("notification")
+    .values([
+      { account_id: ana.accountId, key: "welcome", created_at: new Date(7_000) },
+      { account_id: ana.accountId, key: "contact-added", created_at: new Date(8_000) },
+    ])
+    .returning("id")
     .execute();
-  const data = await exportAccount(memory.database, { accountId, now });
-  const at = new Date(now).toISOString();
-  expect(data).toMatchObject({
-    applications: [{ name: "Platform", scope: ["openid"], createdAt: at, lastUsedAt: null }],
-    agents: [
+  expect(unread).toBeDefined();
+  await database
+    .insertInto("notification_read")
+    .values({ notification_id: read!.id, read_at: new Date(8_500) })
+    .execute();
+  await database
+    .insertInto("communication_disabled")
+    .values({ account_id: ana.accountId, key: "contact-added" })
+    .execute();
+  await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png", now: 9_000 });
+  const rule = await database
+    .insertInto("rule")
+    .values({ application_id: application.id, key: "spam" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await database.insertInto("rule_ban").values({ rule_id: rule.id, duration_seconds: null }).execute();
+  const penalty = await database
+    .insertInto("penalty")
+    .values({ rule_id: rule.id, created_at: new Date(10_000), ends_at: null })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await database.insertInto("penalty_contact").values({ penalty_id: penalty.id, contact_id: ana.contactId }).execute();
+  const [first] = await database
+    .insertInto("penalty_review")
+    .values([
+      { penalty_id: penalty.id, statement: "It wasn't me.", created_at: new Date(11_000) },
+      { penalty_id: penalty.id, statement: "Really.", created_at: new Date(12_000) },
+    ])
+    .returning("id")
+    .execute();
+  await database
+    .insertInto("penalty_review_decision")
+    .values({ penalty_review_id: first!.id, outcome: "upheld", decided_at: new Date(11_500) })
+    .execute();
+
+  const exported = await exportAccount(database, { accountId: ana.accountId, now: 20_000 });
+  expect(exported).toMatchObject({
+    authenticationMethods: [
+      { kind: "email", required: false },
+      { kind: "authenticator-application", required: true, createdAt: expect.any(String) },
+    ],
+    accesses: [
+      { createdAt: at(4_000), expiresAt: null, authenticatedAt: null, applicationKey: null, actions: [] },
       {
-        name: "Planner",
-        identifier: "planner",
-        createdAt: at,
-        keys: [{ name: "Server", createdAt: at, lastUsedAt: null }],
+        createdAt: at(5_000),
+        expiresAt: at(9_000_000_000_000),
+        authenticatedAt: at(5_000),
+        applicationKey: "example",
+        actions: [{ applicationKey: "example", actionKey: "order" }],
       },
     ],
-    apiKeys: [{ name: "Reports", scope: ["platform.job.read"], createdAt: at, lastUsedAt: null }],
+    authorizationGroups: [{ applicationKey: "example", groupKey: "index" }],
+    applications: [{ key: "example", createdAt: at(3_000) }],
+    notifications: [
+      { key: "welcome", createdAt: at(7_000), readAt: null },
+      { key: "contact-added", createdAt: at(8_000), readAt: at(8_500) },
+    ],
+    disabledCommunications: ["contact-added"],
+    avatar: { contentType: "image/png", byteSize: png.length, createdAt: at(9_000) },
+    penalties: [
+      {
+        applicationKey: "example",
+        ruleKey: "spam",
+        ban: true,
+        createdAt: at(10_000),
+        endsAt: null,
+        reviews: [
+          { statement: "It wasn't me.", createdAt: at(11_000), decision: { outcome: "upheld", decidedAt: at(11_500) } },
+          { statement: "Really.", createdAt: at(12_000), decision: null },
+        ],
+      },
+    ],
   });
-  expect(JSON.stringify(data)).not.toContain(made.key);
+  const text = JSON.stringify(exported);
+  expect(text).not.toContain("v1.secret");
+  expect(text).not.toContain("token");
+  expect(text).not.toContain("hash");
 });

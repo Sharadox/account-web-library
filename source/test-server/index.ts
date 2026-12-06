@@ -1,18 +1,36 @@
-import { createMemoryDatabase } from "@sharadox/database-web-library/memory-database";
-import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
-import { migrateProtection } from "@sharadox/protection-web-library/protection-migration";
-import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
-import { migrateAccount } from "@sharadox/account-web-library/account-migration";
+import { createMemoryFileStorage } from "@sharadox/account-web-library/memory-file-storage";
+import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
+import type { CodeDelivery, NoticeDelivery } from "@sharadox/account-web-library/contact-channel/type";
+import type { TestServer } from "@sharadox/account-web-library/test-server/type";
+
+/** The root secret every test server uses. */
+export const TEST_SECRET = "a-root-secret-of-at-least-thirty-two-characters";
 
 /**
- * A migrated account server database (account and protection tables) in memory, for tests of the sign-in flow.
+ * An account server for tests: a fresh database in memory, an Email channel that keeps what it sends, files in
+ * memory, the Application `example` on `development`, and a proof of work of 1 bit.
  *
  * @example
- * const memory = await createTestServerDatabase();
+ * const { server, codes, close } = await createTestServer();
  */
-export async function createTestServerDatabase(): Promise<MemoryDatabase<AccountServerDatabase>> {
-  const memory = await createMemoryDatabase<AccountServerDatabase>();
-  await migrateProtection(memory.database);
-  await migrateAccount(memory.database);
-  return memory;
+export async function createTestServer(): Promise<TestServer> {
+  const memory = await createTestAccountDatabase();
+  const codes: CodeDelivery[] = [];
+  const notices: NoticeDelivery[] = [];
+  return {
+    server: {
+      database: memory.database,
+      emailChannel: {
+        send: async (delivery) => void codes.push(delivery),
+        notify: async (delivery) => void notices.push(delivery),
+      },
+      fileStorage: createMemoryFileStorage(),
+      secret: TEST_SECRET,
+      application: { key: "example", environment: "development" },
+      limits: { difficulty: 1 },
+    },
+    codes,
+    notices,
+    close: memory.close,
+  };
 }

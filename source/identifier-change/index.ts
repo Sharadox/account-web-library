@@ -1,46 +1,68 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { recordAuditEvent } from "@sharadox/account-web-library/audit-event";
-import { databaseError } from "@sharadox/account-web-library/database-error";
-import { checkIdentifier } from "@sharadox/account-web-library/identifier";
-import type { IdentifierChangeResult } from "@sharadox/account-web-library/identifier-change/type";
+import { banState } from "@sharadox/account-web-library/ban-state";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import type { IdentifierChange } from "@sharadox/account-web-library/identifier-change/type";
+import { claimIdentifier } from "@sharadox/account-web-library/identifier-claim";
 
 /**
- * Changes an account's identifier whenever its owner wants; the old one is free for anyone at once. Accounts are
- * referenced by id, so nothing breaks; the audit log keeps the history. Changing only the case is allowed.
+ * Changes an account's Identifier, all at once, and frees the old one at once: refused while the account is under an
+ * active Ban; the new Identifier is claimed (see `claimIdentifier`); every Penalty that isn't a Ban moves from the
+ * old Identifier to the new one; the old Identifier is deleted unless a Penalty still holds it (an ended Ban, until
+ * the daily cleanup).
  *
  * @example
- * await changeIdentifier(database, { accountId, identifier: "Luis-Pires" }); // { changed: true }
+ * const result = await changeIdentifier(database, { accountId, value: "ana-pires" });
  */
-export async function changeIdentifier(
+export function changeIdentifier(
   database: Kysely<AccountDatabase>,
-  { accountId, identifier }: { accountId: string; identifier: string },
-): Promise<IdentifierChangeResult> {
-  if (!checkIdentifier(identifier).valid) return { changed: false, reason: "identifier-invalid" };
-  try {
-    return await database.transaction().execute(async (transaction): Promise<IdentifierChangeResult> => {
-      const current = await transaction
-        .selectFrom("identifier")
-        .select("value")
-        .where("account_id", "=", accountId)
-        .forUpdate()
-        .executeTakeFirst();
-      if (!current) return { changed: false, reason: "no-account" };
-      await transaction
-        .updateTable("identifier")
-        .set({ value: identifier })
-        .where("account_id", "=", accountId)
-        .execute();
-      await recordAuditEvent(transaction, {
-        accountId,
-        action: "account.identifier-changed",
-        detail: { from: current.value, to: identifier },
-      });
-      return { changed: true };
-    });
-  } catch (error) {
-    if (databaseError(error)?.constraint === "identifier_value_key")
-      return { changed: false, reason: "identifier-taken" };
-    throw error;
-  }
+  { accountId, value, now = Date.now() }: { accountId: string; value: string; now?: number },
+): Promise<IdentifierChange> {
+  return inTransaction(database, async (transaction): Promise<IdentifierChange> => {
+    const current = await transaction
+      .selectFrom("account_identifier")
+      .select(["id", "identifier_id"])
+      .where("account_id", "=", accountId)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    if ((await banState(transaction, { accountId, now })).banned) return { changed: false, reason: "ban" };
+    const claim = await claimIdentifier(transaction, { value, accountId, now });
+    if (!claim.claimed) return { changed: false, reason: claim.reason };
+    if (claim.identifierId === current.identifier_id) return { changed: true, identifierId: claim.identifierId };
+    await transaction
+      .updateTable("account_identifier")
+      .set({ identifier_id: claim.identifierId })
+      .where("id", "=", current.id)
+      .execute();
+    const moving = transaction
+      .selectFrom("penalty")
+      .leftJoin("rule_ban", "rule_ban.rule_id", "penalty.rule_id")
+      .select("penalty.id")
+      .where("rule_ban.id", "is", null);
+    await transaction
+      .deleteFrom("penalty_identifier")
+      .where("identifier_id", "=", current.identifier_id)
+      .where("penalty_id", "in", moving)
+      .where("penalty_id", "in", (expression) =>
+        expression
+          .selectFrom("penalty_identifier as held")
+          .select("held.penalty_id")
+          .where("held.identifier_id", "=", claim.identifierId),
+      )
+      .execute();
+    await transaction
+      .updateTable("penalty_identifier")
+      .set({ identifier_id: claim.identifierId })
+      .where("identifier_id", "=", current.identifier_id)
+      .where("penalty_id", "in", moving)
+      .execute();
+    await transaction
+      .deleteFrom("identifier")
+      .where("id", "=", current.identifier_id)
+      .where(({ not, exists, selectFrom }) =>
+        not(exists(selectFrom("penalty_identifier").select("id").where("identifier_id", "=", current.identifier_id))),
+      )
+      .execute();
+    return { changed: true, identifierId: claim.identifierId };
+  });
 }

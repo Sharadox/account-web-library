@@ -1,45 +1,87 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
-import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { deleteAccount } from "@sharadox/account-web-library/account-deletion";
-import { signIn } from "@sharadox/account-web-library/account-sign-in";
-import { createMemoryPictureStorage } from "@sharadox/account-web-library/memory-picture-storage";
-import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
-import { createTestPerson } from "@sharadox/account-web-library/test-person";
+import { setAvatar } from "@sharadox/account-web-library/avatar-change";
+import { linkContact } from "@sharadox/account-web-library/contact-link";
+import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestServer } from "@sharadox/account-web-library/test-server";
+import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
-let memory: MemoryDatabase<AccountDatabase>;
-beforeEach(async () => (memory = await createTestAccountDatabase()));
-afterEach(() => memory.close());
+let test_: TestServer;
+beforeEach(async () => (test_ = await createTestServer()));
+afterEach(() => test_.close());
 
-test("deletes the account, everything that belongs to it and its picture file, and frees its identifier", async () => {
-  const storage = createMemoryPictureStorage();
-  const { accountId } = await createTestPerson(memory.database, "ana");
-  await signIn(memory.database, { accountId });
-  const pictureId = "0198f5a2-7a4c-7000-8000-00000000000a";
-  await memory.database
-    .insertInto("account_picture")
-    .values({ id: pictureId, account_id: accountId, content_type: "image/webp", byte_size: 3, width: 1, height: 1 })
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+
+test("deletes the Avatar's object and rows, then the account, its Identifier and its Contacts", async () => {
+  const owner = await createTestAccount(test_.server.database, "owner");
+  await test_.server.database
+    .insertInto("application")
+    .values({ key: "example", owner_account_id: owner.accountId })
     .execute();
-  await storage.put(`account-picture/${pictureId}.webp`, new Uint8Array([1, 2, 3]), "image/webp");
-  expect(
-    await deleteAccount(memory.database, storage, {
-      accountId,
-      ledgerPepper: "a-ledger-pepper-of-at-least-thirty-two-characters",
-    }),
-  ).toEqual({ deleted: true });
-  expect(storage.files.size).toBe(0);
-  for (const table of ["account", "identifier", "contact", "account_session", "account_picture"] as const)
-    expect(await memory.database.selectFrom(table).select("id").execute()).toEqual([]);
-  const events = await memory.database.selectFrom("audit_event").select(["account_id", "action"]).execute();
-  expect(events).toContainEqual({ account_id: accountId, action: "account.deleted" });
-  await createTestPerson(memory.database, "ana");
+  const ana = await createTestAccount(test_.server.database, "ana");
+  await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png" });
+  expect(await deleteAccount(test_.server, { accountId: ana.accountId })).toEqual({ deleted: true });
+  expect(test_.server.fileStorage.objects.size).toBe(0);
+  expect(await test_.server.database.selectFrom("file").select("id").execute()).toEqual([]);
+  expect(await test_.server.database.selectFrom("account").select("name").execute()).toEqual([{ name: "owner" }]);
+  expect(await test_.server.database.selectFrom("identifier").select("value").execute()).toEqual([{ value: "owner" }]);
+  expect(await test_.server.database.selectFrom("email").select("address").execute()).toEqual([
+    { address: "owner@example.com" },
+  ]);
 });
 
-test("says so for an account that doesn't exist", async () => {
-  expect(
-    await deleteAccount(memory.database, createMemoryPictureStorage(), {
-      accountId: "0198f5a2-7a4c-7000-8000-000000000009",
-      ledgerPepper: "a-ledger-pepper-of-at-least-thirty-two-characters",
-    }),
-  ).toEqual({ deleted: false });
+test("an Identifier or Contact with a Penalty stays, so deleting the account doesn't escape it", async () => {
+  const owner = await createTestAccount(test_.server.database, "owner");
+  const application = await test_.server.database
+    .insertInto("application")
+    .values({ key: "shop", owner_account_id: owner.accountId })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
+  await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId });
+  const rule = await test_.server.database
+    .insertInto("rule")
+    .values({ application_id: application.id, key: "spam" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const penalty = await test_.server.database
+    .insertInto("penalty")
+    .values({ rule_id: rule.id, ends_at: null })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await test_.server.database
+    .insertInto("penalty_identifier")
+    .values({ penalty_id: penalty.id, identifier_id: ana.identifierId })
+    .execute();
+  await test_.server.database
+    .insertInto("penalty_contact")
+    .values({ penalty_id: penalty.id, contact_id: ana.contactId })
+    .execute();
+  expect(await deleteAccount(test_.server, { accountId: ana.accountId })).toEqual({ deleted: true });
+  expect(await test_.server.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
+    { value: "ana" },
+    { value: "owner" },
+  ]);
+  expect(await test_.server.database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
+    { address: "ana@example.com" },
+    { address: "owner@example.com" },
+  ]);
+});
+
+test("refuses while the account owns an Application, and for an account that doesn't exist", async () => {
+  const owner = await createTestAccount(test_.server.database, "owner");
+  await test_.server.database
+    .insertInto("application")
+    .values({ key: "shop", owner_account_id: owner.accountId })
+    .execute();
+  expect(await deleteAccount(test_.server, { accountId: owner.accountId })).toEqual({
+    deleted: false,
+    reason: "application-owner",
+  });
+  expect(await deleteAccount(test_.server, { accountId: "01900000-0000-7000-8000-000000000000" })).toEqual({
+    deleted: false,
+    reason: "account",
+  });
 });

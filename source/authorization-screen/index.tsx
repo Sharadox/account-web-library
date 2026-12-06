@@ -1,123 +1,108 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, use, useState } from "react";
 import { Button } from "@sharadox/interface-web-library/button";
+import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
-import { ScopeList } from "@sharadox/account-web-library/scope-list";
+import { keyWord } from "@sharadox/account-web-library/key-words";
 import type {
+  AuthorizationRequestView,
   AuthorizationScreenAnswer,
   AuthorizationScreenProperties,
 } from "@sharadox/account-web-library/authorization-screen/type";
 import styles from "./index.module.scss";
 
-const words = ACCOUNT_WORDS.authorization;
-/**
- * When an application asks for a person: which account to use, or whether to allow it, saying who asks, where the
- * answer goes, and exactly what it may do. Every answer leaves the site, back to the application.
- *
- * @example
- * <AuthorizationScreen locale="en" mode="consent" client={client} {...rest} />
- */
-export function AuthorizationScreen({
-  locale,
-  mode,
-  client,
-  accounts,
-  currentId,
-  scope,
-  useAnotherHref,
-  choose,
-  approve,
-  deny,
-}: AuthorizationScreenProperties) {
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+const words = ACCOUNT_WORDS.signInWithApplication;
 
-  const run = async (name: string, action: () => Promise<AuthorizationScreenAnswer>) => {
+type Shown = Omit<AuthorizationScreenProperties, "request"> & { request?: AuthorizationRequestView };
+
+/** The screen, with the request or (still on its way) skeletons and disabled buttons. */
+function AuthorizationView({ locale, request, words: keys, proceed, cancel, addAccountHref }: Shown) {
+  const [pending, setPending] = useState<"proceed" | "cancel" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const loading = say(ACCOUNT_WORDS.common.loading, locale);
+
+  const run = async (name: "proceed" | "cancel", action: () => Promise<AuthorizationScreenAnswer>) => {
     setPending(name);
     setError(null);
-    const answer = await action().catch(() => ({ status: "refused", reason: "failed" }) as const);
+    const answer = await action().catch((): AuthorizationScreenAnswer => ({ reason: "failed" }));
     // Leaving takes a moment: the loader stays until the page goes.
-    if (answer.status === "leave") return window.location.assign(answer.address);
+    if ("status" in answer) return window.location.assign(answer.address);
     setPending(null);
-    setError(answer.reason === "expired" ? say(words.expired, locale) : explainRefusal(answer, locale));
+    setError(explainRefusal(answer, locale));
   };
 
-  const current = accounts.filter(({ id }) => id === currentId);
+  const button = (name: "proceed" | "cancel", label: string, action: () => Promise<AuthorizationScreenAnswer>) => (
+    <Button
+      look={name === "proceed" ? "primary" : "secondary"}
+      pending={pending === name}
+      pendingLabel={say(words.leaving, locale)}
+      disabled={!request || (pending !== null && pending !== name)}
+      onClick={() => void run(name, action)}
+    >
+      {label}
+    </Button>
+  );
+
   return (
     <section className={styles.screen}>
-      <h1 className={styles.title}>
-        {mode === "consent"
-          ? `${say(words.allowBefore, locale)} ${client.name} ${say(words.allowAfter, locale)}`
-          : `${say(words.which, locale)} ${client.name}?`}
-      </h1>
-      <p className={styles.from}>
-        {say(words.from, locale)} <strong>{client.address}</strong>
+      <h1 className={styles.title}>{say(words.title, locale)}</h1>
+      <p className={styles.lead}>
+        <strong className={styles.application}>
+          {request ? keyWord(keys, request.applicationKey) : <SkeletonValue width="10ch" label={loading} />}
+        </strong>{" "}
+        {say(words.asks, locale)}
       </p>
-      {mode === "select-account" ? (
-        <div className={styles.accounts}>
-          {accounts.map((account) => (
-            <button
-              key={account.id}
-              type="button"
-              className={styles.account}
-              disabled={pending !== null}
-              aria-busy={pending === account.id || undefined}
-              onClick={() => void run(account.id, () => choose(account.id))}
-            >
-              <AccountAvatar name={account.name} pictureUrl={account.pictureUrl} />
-              <span className={styles.names}>
-                <strong>{account.name}</strong>
-                <span>@{account.identifier}</span>
-              </span>
-              {pending === account.id && <span className={styles.spinner} aria-hidden="true" />}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <>
-          {current.map((account) => (
-            <div key={account.id} className={styles.account}>
-              <AccountAvatar name={account.name} pictureUrl={account.pictureUrl} />
-              <span className={styles.names}>
-                <strong>{account.name}</strong>
-                <span>@{account.identifier}</span>
-              </span>
-            </div>
-          ))}
-          {!client.trusted && <p className={styles.warning}>{say(words.foreign, locale)}</p>}
-          <p className={styles.lead}>{say(words.will, locale)}</p>
-          <ScopeList locale={locale} scope={scope} />
-          <div className={styles.actions}>
-            <Button
-              pending={pending === "approve"}
-              pendingLabel={say(words.working, locale)}
-              disabled={pending !== null && pending !== "approve"}
-              onClick={() => void run("approve", () => approve(currentId))}
-            >
-              {say(words.allow, locale)}
-            </Button>
-            <Button
-              look="secondary"
-              pending={pending === "deny"}
-              pendingLabel={say(words.working, locale)}
-              disabled={pending !== null && pending !== "deny"}
-              onClick={() => void run("deny", deny)}
-            >
-              {say(words.deny, locale)}
-            </Button>
-          </div>
-        </>
-      )}
+      <p className={styles.label}>{say(words.as, locale)}</p>
+      <div className={styles.account}>
+        {request ? (
+          <AccountAvatar name={request.account.name} avatarUrl={request.account.avatarUrl} size={44} />
+        ) : (
+          <SkeletonValue circle={44} />
+        )}
+        <span className={styles.names}>
+          <strong>{request ? request.account.name : <SkeletonValue width="12ch" />}</strong>
+          <span>{request ? `@${request.account.identifier}` : <SkeletonValue width="8ch" />}</span>
+        </span>
+      </div>
+      <p className={styles.label}>
+        {say(words.to, locale)}{" "}
+        <strong className={styles.host}>{request ? request.returnHost : <SkeletonValue width="14ch" />}</strong>
+      </p>
+      <div className={styles.actions}>
+        {button("proceed", say(ACCOUNT_WORDS.common.continue, locale), proceed)}
+        {button("cancel", say(ACCOUNT_WORDS.common.cancel, locale), cancel)}
+      </div>
       {error && (
         <p className={styles.error} role="alert">
           {error}
         </p>
       )}
-      <Link href={useAnotherHref} prefetch={false} className={styles.another}>
+      <Link href={addAccountHref} prefetch={false} className={styles.another}>
         {say(words.another, locale)}
       </Link>
     </section>
+  );
+}
+
+/** The screen once the request is there. */
+function LoadedAuthorization({ request, ...properties }: AuthorizationScreenProperties) {
+  return <AuthorizationView {...properties} request={use(request)} />;
+}
+
+/**
+ * Sign In with an Application (the authorization request page): which account signs in, which Application asks,
+ * and where it goes back, with Continue and Cancel (each with its loader until the page leaves for the Application)
+ * and Use Another Account. The screen shows at once; the request streams in.
+ *
+ * @example
+ * <AuthorizationScreen locale="en" request={readRequest()} words={words} proceed={proceed} cancel={cancel} addAccountHref="/en/account/authentication?return=…" />
+ */
+export function AuthorizationScreen(properties: AuthorizationScreenProperties) {
+  return (
+    <Suspense fallback={<AuthorizationView {...properties} request={undefined} />}>
+      <LoadedAuthorization {...properties} />
+    </Suspense>
   );
 }

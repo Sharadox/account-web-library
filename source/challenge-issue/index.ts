@@ -1,6 +1,6 @@
 import { createChallenge } from "@sharadox/protection-web-library/proof-of-work";
 import type { Challenge } from "@sharadox/protection-web-library/proof-of-work/type";
-import { signInLimits } from "@sharadox/account-web-library/account-server";
+import { accountLimits } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
 
@@ -14,7 +14,7 @@ import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
 export function issueChallenge(server: AccountServer, { now = Date.now() }: { now?: number } = {}): Challenge {
   return createChallenge({
     secret: deriveSecret(server.secret, "proof-of-work"),
-    difficulty: signInLimits(server).difficulty,
+    difficulty: accountLimits(server).difficulty,
     now,
   });
 }

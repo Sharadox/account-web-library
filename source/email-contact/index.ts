@@ -1,27 +1,57 @@
-/** One `@`, something either side, no spaces: the shape, not deliverability (the one-time code proves that). */
-const SHAPE = /^[^\s@]+@[^\s@]+$/;
+import type { Kysely } from "kysely";
+import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { normalizeEmail } from "@sharadox/account-web-library/email-address";
+import type { EmailContact, FoundEmailContact } from "@sharadox/account-web-library/email-contact/type";
 
 /**
- * An email contact in the one form it is stored and compared in: trimmed and lowercase. Throws for text that isn't
- * an email address.
+ * The Contact of an Email and its account, if the Email is known; undefined otherwise (or for text that isn't an
+ * address).
  *
  * @example
- * normalizeEmail(" Luis@Example.com "); // "luis@example.com"
+ * const found = await findEmailContact(database, "ana@example.com"); // { contactId, address, accountId }
  */
-export function normalizeEmail(address: string): string {
-  const normalized = address.trim().toLowerCase();
-  if (!SHAPE.test(normalized)) throw new Error("this is not an email address");
-  return normalized;
+export async function findEmailContact(
+  database: Kysely<AccountDatabase>,
+  address: string,
+): Promise<FoundEmailContact | undefined> {
+  let normalized: string;
+  try {
+    normalized = normalizeEmail(address);
+  } catch {
+    return undefined;
+  }
+  const row = await database
+    .selectFrom("email")
+    .leftJoin("account_contact", "account_contact.contact_id", "email.contact_id")
+    .select(["email.contact_id", "email.address", "account_contact.account_id"])
+    .where("email.address", "=", normalized)
+    .executeTakeFirst();
+  return row && { contactId: row.contact_id, address: row.address, accountId: row.account_id };
 }
 
 /**
- * The form a banned email takes in the ban ledger: normalized, and without a `+tag`, so `name+1@…` can't stand in
- * for a banned `name@…`.
+ * The Contact of an Email, made (without an account) when it doesn't exist yet: Authentication Codes are sent to
+ * Contacts, and a Contact nobody claims is deleted by the daily cleanup. Throws for text that isn't an address.
+ * Two requests at once end with one Contact (the loser's empty Contact is cleaned up daily too).
  *
  * @example
- * emailLedgerForm("Luis+Shop@Example.com"); // "luis@example.com"
+ * const { contactId } = await findOrCreateEmailContact(database, "Ana@Example.com");
  */
-export function emailLedgerForm(address: string): string {
-  const [local, domain] = normalizeEmail(address).split("@") as [string, string];
-  return `${local.split("+")[0]}@${domain}`;
+export async function findOrCreateEmailContact(
+  database: Kysely<AccountDatabase>,
+  address: string,
+): Promise<EmailContact> {
+  const normalized = normalizeEmail(address);
+  const existing = await findEmailContact(database, normalized);
+  if (existing) return { contactId: existing.contactId, address: normalized };
+  const contact = await database.insertInto("contact").defaultValues().returning("id").executeTakeFirstOrThrow();
+  const email = await database
+    .insertInto("email")
+    .values({ contact_id: contact.id, address: normalized })
+    .onConflict((conflict) => conflict.column("address").doNothing())
+    .returning("contact_id")
+    .executeTakeFirst();
+  if (email) return { contactId: email.contact_id, address: normalized };
+  const winner = await findEmailContact(database, normalized);
+  return { contactId: winner!.contactId, address: normalized };
 }

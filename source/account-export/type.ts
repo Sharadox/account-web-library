@@ -1,29 +1,44 @@
-import type { AccountActivityEvent } from "@sharadox/account-web-library/account-activity/type";
+/** A key of an Application's Action. */
+export interface ExportedAction {
+  applicationKey: string;
+  actionKey: string;
+}
 
-/** Everything stored about an account, for its owner to download (GDPR Art. 15 and 20). Dates are ISO 8601 text. */
+/** A Penalty Review and its decision (null: not decided yet). */
+export interface ExportedPenaltyReview {
+  statement: string;
+  createdAt: string;
+  decision: { outcome: "upheld"; decidedAt: string } | null;
+}
+
+/**
+ * Everything the account model keeps about an account, for downloading one's own data (GDPR articles 15 and 20):
+ * plain JSON, every time in ISO 8601, never a secret, a token or a hash.
+ */
 export interface AccountExport {
   exportedAt: string;
-  account: { id: string; kind: string; name: string; identifier: string; createdAt: string; lastActiveAt: string };
-  contacts: {
-    id: string;
-    kind: string;
-    value: string;
-    verifiedAt: string | null;
-    signIn: boolean;
+  account: { name: string; createdAt: string };
+  identifier: string;
+  emails: { address: string; required: boolean; createdAt: string }[];
+  authenticationMethods: { kind: "email" | "authenticator-application"; required: boolean; createdAt: string }[];
+  accesses: {
     createdAt: string;
+    expiresAt: string | null;
+    authenticatedAt: string | null;
+    applicationKey: string | null;
+    actions: ExportedAction[];
   }[];
-  picture: { id: string; width: number; height: number; createdAt: string } | null;
-  secondFactor: { authenticatorApp: boolean; recoveryCodesLeft: number };
-  sessions: { userAgent: string | null; signedInAt: string; lastSeenAt: string }[];
-  /** What may use the account. */
-  applications: { name: string; scope: string[]; createdAt: string; lastUsedAt: string | null }[];
-  agents: {
-    name: string;
-    identifier: string;
+  authorizationGroups: { applicationKey: string; groupKey: string }[];
+  applications: { key: string; createdAt: string }[];
+  notifications: { key: string; createdAt: string; readAt: string | null }[];
+  disabledCommunications: string[];
+  avatar: { contentType: string; byteSize: number; createdAt: string } | null;
+  penalties: {
+    applicationKey: string;
+    ruleKey: string;
+    ban: boolean;
     createdAt: string;
-    keys: { name: string; createdAt: string; lastUsedAt: string | null }[];
+    endsAt: string | null;
+    reviews: ExportedPenaltyReview[];
   }[];
-  /** Never the keys themselves. */
-  apiKeys: { name: string; scope: string[]; createdAt: string; expiresAt: string; lastUsedAt: string | null }[];
-  activity: (Omit<AccountActivityEvent, "at"> & { at: string })[];
 }

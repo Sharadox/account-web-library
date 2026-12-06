@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { linkContact } from "@sharadox/account-web-library/contact-link";
+import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { startActionAuthentication, startAuthentication } from "@sharadox/account-web-library/authentication-start";
+import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { readAccess } from "@sharadox/account-web-library/access-read";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestServer } from "@sharadox/account-web-library/test-server";
+import type { TestServer } from "@sharadox/account-web-library/test-server/type";
+
+let test_: TestServer;
+beforeEach(async () => (test_ = await createTestServer()));
+afterEach(() => test_.close());
+
+test("by Email: one method, the Email itself, the same whether or not an account has it", async () => {
+  await createTestAccount(test_.server.database, "ana");
+  const known = await startAuthentication(test_.server, {
+    identification: { kind: "email", address: " Ana@Example.com " },
+  });
+  const unknown = await startAuthentication(test_.server, {
+    identification: { kind: "email", address: "zed@example.com" },
+  });
+  if (known.status !== "started" || unknown.status !== "started") throw new Error("refused");
+  for (const [view, address] of [
+    [known.view, "ana@example.com"],
+    [unknown.view, "zed@example.com"],
+  ] as const) {
+    expect(view).toEqual({
+      ticket: expect.any(String),
+      step: "methods",
+      rule: "all",
+      methods: [
+        {
+          reference: expect.stringMatching(/^[\w-]{22}$/),
+          kind: "email",
+          hint: address,
+          required: true,
+          proven: false,
+        },
+      ],
+    });
+  }
+  expect(test_.codes).toEqual([]);
+  expect(await startAuthentication(test_.server, { identification: { kind: "email", address: "nope" } })).toEqual({
+    status: "refused",
+    reason: "address",
+  });
+});
+
+test("by Identifier: the account's methods, hinted; an unknown Identifier looks like a known one", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const second = await findOrCreateEmailContact(test_.server.database, "second@gmail.com");
+  await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId });
+  const known = await startAuthentication(test_.server, { identification: { kind: "identifier", value: "ANA" } });
+  if (known.status !== "started") throw new Error(known.reason);
+  expect(known.view.rule).toBe("any");
+  expect(known.view.methods.map(({ hint, required }) => [hint, required])).toEqual([
+    ["a•••@e•••.com", false],
+    ["s•••@g•••.com", false],
+  ]);
+  const unknown = await startAuthentication(test_.server, { identification: { kind: "identifier", value: "nobody" } });
+  const again = await startAuthentication(test_.server, { identification: { kind: "identifier", value: "Nobody" } });
+  if (unknown.status !== "started" || again.status !== "started") throw new Error("refused");
+  expect(unknown.view).toEqual({
+    ticket: expect.any(String),
+    step: "methods",
+    rule: "any",
+    methods: [
+      {
+        reference: expect.stringMatching(/^[\w-]{22}$/),
+        kind: "email",
+        hint: expect.stringMatching(/^[a-z]•••@[a-z]•••\.[a-z]+$/),
+        required: false,
+        proven: false,
+      },
+    ],
+  });
+  expect(again.view.methods[0]!.hint).toBe(unknown.view.methods[0]!.hint);
+  expect(await startAuthentication(test_.server, { identification: { kind: "identifier", value: "-" } })).toEqual({
+    status: "refused",
+    reason: "identifier",
+  });
+});
+
+test("Required methods are the ones listed, all to prove", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
+  await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId, required: true });
+  const started = await startAuthentication(test_.server, { identification: { kind: "identifier", value: "ana" } });
+  if (started.status !== "started") throw new Error(started.reason);
+  expect(started.view.rule).toBe("all");
+  expect(started.view.methods.map(({ hint }) => hint)).toEqual(["s•••@e•••.com"]);
+});
+
+test("for an Action when signed in: the Required methods, or all to pick one, shown in full", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const { token } = await createAccess(test_.server.database, { accountId: ana.accountId });
+  const access = (await readAccess(test_.server.database, { token }))!;
+  const view = await startActionAuthentication(test_.server, { access });
+  expect(view).toMatchObject({
+    step: "methods",
+    rule: "any",
+    methods: [{ kind: "email", hint: "ana@example.com", required: false }],
+  });
+});

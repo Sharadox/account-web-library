@@ -1,0 +1,48 @@
+@use "style/account" as *;
+
+:where(.rules) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  color: $text;
+  font-family: $font;
+}
+:where(.title) {
+  margin: 0;
+  font-family: $display;
+  font-size: 24px;
+  font-weight: 600;
+  text-align: start;
+}
+:where(.list) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.rule) {
+  @include card;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 16px;
+}
+:where(.name) {
+  font-weight: 600;
+  text-align: start;
+}
+:where(.penalty) {
+  color: $soft;
+  font-size: 14px;
+  text-align: end;
+}
+:where(.empty) {
+  margin: 0;
+  color: $soft;
+  text-align: start;
+}

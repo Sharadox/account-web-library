@@ -1,74 +1,84 @@
 import { pruneRateLimits } from "@sharadox/protection-web-library/rate-limit-prune";
 import { pruneUsedChallenges } from "@sharadox/protection-web-library/used-challenge-prune";
-import { pruneAccess } from "@sharadox/account-web-library/access-check";
-import { runInactivity } from "@sharadox/account-web-library/account-inactivity";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { pruneApiKeys } from "@sharadox/account-web-library/api-key";
-import { pruneAuditEvents } from "@sharadox/account-web-library/audit-event";
-import { pruneBannedContacts } from "@sharadox/account-web-library/banned-contact";
-import { pruneUsedAssertions } from "@sharadox/account-web-library/client-authentication";
-import { pruneCodeRequests } from "@sharadox/account-web-library/code-request-prune";
-import { pruneDeviceCodes } from "@sharadox/account-web-library/device-authorization";
-import { pruneLogoutTargets } from "@sharadox/account-web-library/logout-delivery";
-import { pruneNotifications } from "@sharadox/account-web-library/notification-inbox";
-import type { PictureStorage } from "@sharadox/account-web-library/picture-storage/type";
-import { pruneSessions } from "@sharadox/account-web-library/session-prune";
-import { pruneSigningKeys } from "@sharadox/account-web-library/signing-key";
+import type { AccountMaintenanceReport } from "@sharadox/account-web-library/account-maintenance/type";
 
-const DAY = 86_400_000;
-/** How long the audit log and the inbox keep things. */
-const YEAR = 365 * DAY;
+/** Rate-limit buckets untouched for a day are full again: deleting them changes nothing. */
+const BUCKET_IDLE_MILLISECONDS = 86_400_000;
+
+const count = (result: { numDeletedRows: bigint }) => Number(result.numDeletedRows);
 
 /**
- * An account site's nightly housekeeping, from its cron:
- * - code requests once expired, with the addresses they hold;
- * - rate limits and challenges past their use, sessions ended or idle;
- * - banned contacts whose ban is over;
- * - audit events and notifications older than a year;
- * - applications' access that ended, keys and device codes, used signatures, retired signing keys, and sign-outs already told;
- * - then the inactivity job: warnings, and deleting accounts unused for two years.
- *
- * Returns how many of each went.
+ * The daily cleanup: deletes what has no use anymore. Expired Authentication Codes, Accesses and authorization
+ * codes; ended Penalties; then Contacts and Identifiers with no account and no Penalty (a new account could have
+ * taken them until now); then the protection tables' idle rate-limit buckets and expired used challenges. Run it
+ * from a daily scheduled job.
  *
  * @example
- * const report = await runAccountMaintenance(server, pictureStorage());
+ * const report = await runAccountMaintenance(server);
  */
 export async function runAccountMaintenance(
   server: AccountServer,
-  storage: PictureStorage,
   { now = Date.now() }: { now?: number } = {},
-) {
+): Promise<AccountMaintenanceReport> {
   const { database } = server;
-  const codeRequests = await pruneCodeRequests(database, { before: new Date(now) });
-  const rateLimits = await pruneRateLimits(database, { before: new Date(now - DAY) });
+  const at = new Date(now);
+  const authenticationCodes = count(
+    await database.deleteFrom("authentication_code").where("expires_at", "<=", at).executeTakeFirst(),
+  );
+  const accesses = count(await database.deleteFrom("access").where("expires_at", "<=", at).executeTakeFirst());
+  const authorizationCodes = count(
+    await database.deleteFrom("authorization_code").where("expires_at", "<=", at).executeTakeFirst(),
+  );
+  const penalties = count(await database.deleteFrom("penalty").where("ends_at", "<=", at).executeTakeFirst());
+  const contacts = count(
+    await database
+      .deleteFrom("contact")
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(selectFrom("account_contact").select("id").whereRef("account_contact.contact_id", "=", "contact.id")),
+        ),
+      )
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(selectFrom("penalty_contact").select("id").whereRef("penalty_contact.contact_id", "=", "contact.id")),
+        ),
+      )
+      .executeTakeFirst(),
+  );
+  const identifiers = count(
+    await database
+      .deleteFrom("identifier")
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("account_identifier")
+              .select("id")
+              .whereRef("account_identifier.identifier_id", "=", "identifier.id"),
+          ),
+        ),
+      )
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("penalty_identifier")
+              .select("id")
+              .whereRef("penalty_identifier.identifier_id", "=", "identifier.id"),
+          ),
+        ),
+      )
+      .executeTakeFirst(),
+  );
+  const rateLimitBuckets = await pruneRateLimits(database, { before: new Date(now - BUCKET_IDLE_MILLISECONDS) });
   const usedChallenges = await pruneUsedChallenges(database, { now });
-  const sessions = await pruneSessions(database, { now });
-  const bannedContacts = await pruneBannedContacts(database, { now });
-  const auditEvents = await pruneAuditEvents(database, { before: new Date(now - YEAR) });
-  const notifications = await pruneNotifications(database, { before: new Date(now - YEAR) });
-  const access = await pruneAccess(database, { now });
-  const apiKeys = await pruneApiKeys(database, { now });
-  const deviceCodes = await pruneDeviceCodes(database, { now });
-  const usedAssertions = await pruneUsedAssertions(database, { now });
-  const signingKeys = await pruneSigningKeys(database, { now });
-  const logoutTargets = await pruneLogoutTargets(database, { now });
-  const inactivity = await runInactivity(server, storage, { now });
   return {
-    codeRequests,
-    rateLimits,
+    authenticationCodes,
+    accesses,
+    authorizationCodes,
+    penalties,
+    contacts,
+    identifiers,
+    rateLimitBuckets,
     usedChallenges,
-    accountSessions: sessions.accountSessions,
-    browserSessions: sessions.browserSessions,
-    bannedContacts,
-    auditEvents,
-    notifications,
-    accessTokens: access.tokens,
-    accessGrants: access.grants,
-    apiKeys,
-    deviceCodes,
-    usedAssertions,
-    signingKeys,
-    logoutTargets,
-    ...inactivity,
   };
 }

@@ -1,41 +1,28 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, use, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@sharadox/icon-web-library/icon";
 import { classNames } from "@sharadox/web-library/class-name";
-import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { Skeleton } from "@sharadox/interface-web-library/skeleton";
+import { useToast } from "@sharadox/interface-web-library/toast";
+import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
+import { keyWord } from "@sharadox/account-web-library/key-words";
 import styles from "./index.module.scss";
 import type { BellPage, NotificationBellProperties } from "@sharadox/account-web-library/notification-bell/type";
+import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-/** When something happened, in the reader's language and Portugal's time. */
-export const noticeTime = (iso: string, locale: string) =>
-  new Intl.DateTimeFormat(locale === "pt" ? "pt-PT" : "en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Europe/Lisbon",
-  }).format(new Date(iso));
+type Shown = Omit<NotificationBellProperties, "unread"> & { unread?: number };
 
-/** What a kind of notice says, in the reader's language (the kind itself when unknown). */
-export function noticeText(kind: string, locale: NotificationBellProperties["locale"]): string {
-  const words = (ACCOUNT_WORDS.notice as Record<string, { en: string; pt: string } | undefined>)[kind];
-  return words ? say(words, locale) : kind;
-}
-
-/**
- * The bell beside the profile picture: a badge with how many notifications are unread, opening the latest (loaded
- * when it opens, with a skeleton meanwhile), each to mark as read or delete, "Mark all as read", and the inbox.
- *
- * @example
- * <NotificationBell locale="en" unread={2} load={load} markRead={markRead} remove={remove} inboxHref="/en/notifications/inbox" />
- */
-export function NotificationBell({ locale, unread, load, markRead, remove, inboxHref }: NotificationBellProperties) {
+/** The bell, with its badge once the count is there. */
+function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, inboxHref }: Shown) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<BellPage | null>(null);
   const [count, setCount] = useState(unread);
   const panel = useId();
   const root = useRef<HTMLDivElement>(null);
-  const words = ACCOUNT_WORDS.bell;
+  const { notify } = useToast();
+  const text = ACCOUNT_WORDS.bell;
 
   useEffect(() => setCount(unread), [unread]);
   useEffect(() => {
@@ -61,31 +48,40 @@ export function NotificationBell({ locale, unread, load, markRead, remove, inbox
     };
   }, [open, load]);
 
-  const read = async (ids?: string[]) => {
-    await markRead(ids);
-    const at = new Date().toISOString();
-    setPage(
-      (shown) =>
-        shown && {
-          unread: ids ? Math.max(0, shown.unread - ids.length) : 0,
-          notifications: shown.notifications.map((notification) =>
-            !ids || ids.includes(notification.id)
-              ? { ...notification, readAt: notification.readAt ?? at }
-              : notification,
-          ),
-        },
-    );
-    setCount((before) => (ids ? Math.max(0, before - ids.length) : 0));
+  /** Shows a change at once, runs it, and takes it back (saying why) if refused. */
+  const change = async (next: BellPage, action: () => Promise<ScreenAnswer>) => {
+    const before = { page, count };
+    setPage(next);
+    setCount(next.unread);
+    const refusal = await action();
+    if (!refusal) return;
+    setPage(before.page);
+    setCount(before.count);
+    notify(explainRefusal(refusal, locale), "error");
   };
 
-  const drop = async (id: string, wasUnread: boolean) => {
-    await remove(id);
-    setPage(
-      (shown) =>
-        shown && { ...shown, notifications: shown.notifications.filter((notification) => notification.id !== id) },
+  const read = (shown: BellPage, ids?: string[]) => {
+    const at = new Date().toISOString();
+    const marked = shown.notifications.filter(({ id, readAt }) => !readAt && (!ids || ids.includes(id))).length;
+    return change(
+      {
+        unread: Math.max(0, shown.unread - marked),
+        notifications: shown.notifications.map((notification) =>
+          !ids || ids.includes(notification.id) ? { ...notification, readAt: notification.readAt ?? at } : notification,
+        ),
+      },
+      () => markRead(ids),
     );
-    if (wasUnread) setCount((before) => Math.max(0, before - 1));
   };
+
+  const drop = (shown: BellPage, id: string, wasUnread: boolean) =>
+    change(
+      {
+        unread: wasUnread ? Math.max(0, shown.unread - 1) : shown.unread,
+        notifications: shown.notifications.filter((notification) => notification.id !== id),
+      },
+      () => deleteNotification(id),
+    );
 
   return (
     <div ref={root} className={styles.root}>
@@ -95,7 +91,7 @@ export function NotificationBell({ locale, unread, load, markRead, remove, inbox
         aria-expanded={open}
         aria-controls={panel}
         aria-label={
-          count > 0 ? `${say(words.open, locale)}, ${count} ${say(words.unread, locale)}` : say(words.open, locale)
+          count > 0 ? `${say(text.open, locale)}, ${count} ${say(text.unread, locale)}` : say(text.open, locale)
         }
         onClick={() => setOpen(!open)}
       >
@@ -105,31 +101,31 @@ export function NotificationBell({ locale, unread, load, markRead, remove, inbox
       {open && (
         <div id={panel} className={styles.panel}>
           <div className={styles.top}>
-            <p className={styles.heading}>{say(words.open, locale)}</p>
-            {count > 0 && (
-              <button type="button" className={styles.link} onClick={() => void read()}>
-                {say(words.markAll, locale)}
+            <p className={styles.heading}>{say(text.open, locale)}</p>
+            {page && count > 0 && (
+              <button type="button" className={styles.link} onClick={() => void read(page)}>
+                {say(text.markAll, locale)}
               </button>
             )}
           </div>
           {!page ? (
             <Skeleton label={say(ACCOUNT_WORDS.common.loading, locale)} lines={3} />
           ) : page.notifications.length === 0 ? (
-            <p className={styles.empty}>{say(words.empty, locale)}</p>
+            <p className={styles.empty}>{say(text.empty, locale)}</p>
           ) : (
             <ul className={styles.list}>
               {page.notifications.map((notification) => (
                 <li key={notification.id} className={classNames(styles.item, !notification.readAt && styles.unread)}>
                   <span className={styles.text}>
-                    <span>{noticeText(notification.kind, locale)}</span>
-                    <time dateTime={notification.createdAt}>{noticeTime(notification.createdAt, locale)}</time>
+                    <span>{keyWord(words, notification.key)}</span>
+                    <time dateTime={notification.createdAt}>{formatAccountTime(notification.createdAt, locale)}</time>
                   </span>
                   {!notification.readAt && (
                     <button
                       type="button"
                       className={styles.action}
-                      aria-label={say(words.markRead, locale)}
-                      onClick={() => void read([notification.id])}
+                      aria-label={say(text.markRead, locale)}
+                      onClick={() => void read(page, [notification.id])}
                     >
                       <Icon name="check" />
                     </button>
@@ -138,7 +134,7 @@ export function NotificationBell({ locale, unread, load, markRead, remove, inbox
                     type="button"
                     className={styles.action}
                     aria-label={say(ACCOUNT_WORDS.common.delete, locale)}
-                    onClick={() => void drop(notification.id, !notification.readAt)}
+                    onClick={() => void drop(page, notification.id, !notification.readAt)}
                   >
                     <Icon name="trash" />
                   </button>
@@ -147,10 +143,31 @@ export function NotificationBell({ locale, unread, load, markRead, remove, inbox
             </ul>
           )}
           <Link href={inboxHref} className={styles.all} onClick={() => setOpen(false)}>
-            {say(words.all, locale)}
+            {say(text.all, locale)}
           </Link>
         </div>
       )}
     </div>
+  );
+}
+
+/** The bell once the count is there. */
+function CountedBell({ unread, ...properties }: NotificationBellProperties) {
+  return <Bell {...properties} unread={use(unread)} />;
+}
+
+/**
+ * The bell beside the Avatar: a badge with how many Notifications are unread (it shows at once, the badge streams
+ * in), opening the latest (loaded when it opens, with a skeleton meanwhile), each worded by its key, to mark as read
+ * or delete, "Mark All as Read", and the inbox. Every change shows at once and goes back, saying why, if refused.
+ *
+ * @example
+ * <NotificationBell locale="en" unread={countUnread()} words={words} load={load} markRead={markRead} deleteNotification={deleteNotification} inboxHref="/en/account/notifications#inbox" />
+ */
+export function NotificationBell(properties: NotificationBellProperties) {
+  return (
+    <Suspense fallback={<Bell {...properties} unread={undefined} />}>
+      <CountedBell {...properties} />
+    </Suspense>
   );
 }

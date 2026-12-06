@@ -1,0 +1,140 @@
+"use client";
+import { Suspense, use, useState, type ReactNode } from "react";
+import { Button } from "@sharadox/interface-web-library/button";
+import { Card } from "@sharadox/interface-web-library/card";
+import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
+import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
+import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
+import { keyWord } from "@sharadox/account-web-library/key-words";
+import { useScreenAction } from "@sharadox/account-web-library/screen-action";
+import styles from "./index.module.scss";
+import type { AccessPanelProperties, ListedAccessView } from "@sharadox/account-web-library/access-panel/type";
+
+type Shown = Omit<AccessPanelProperties, "accesses"> & { accesses?: ListedAccessView[] };
+
+/** The list, with its Accesses or (still on their way) one card of skeletons with its buttons disabled. */
+function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }: Shown) {
+  const run = useScreenAction(locale);
+  const [deleting, setDeleting] = useState<string[]>([]);
+  const [deleted, setDeleted] = useState<string[]>([]);
+  const [signingOut, setSigningOut] = useState(false);
+  const text = ACCOUNT_WORDS.access;
+  const common = ACCOUNT_WORDS.common;
+  const loading = accesses === undefined;
+  const shown = accesses?.filter(({ id }) => !deleted.includes(id));
+
+  const remove = async (id: string) => {
+    setDeleting((ids) => [...ids, id]);
+    const done = await run(() => deleteAccess(id), common.deleted);
+    setDeleting((ids) => ids.filter((other) => other !== id));
+    if (done) setDeleted((ids) => [...ids, id]);
+  };
+
+  const signOutAll = async () => {
+    setSigningOut(true);
+    await run(deleteAllAccesses);
+    setSigningOut(false);
+  };
+
+  const row = (label: string, value: ReactNode) => (
+    <div className={styles.row}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+
+  const card = (access: ListedAccessView | undefined, index: number) => {
+    const busy = access !== undefined && deleting.includes(access.id);
+    const skeleton = <SkeletonValue width="16ch" {...(index === 0 ? { label: say(common.loading, locale) } : {})} />;
+    return (
+      <article key={access?.id ?? index} className={styles.item} aria-busy={busy || undefined}>
+        <Card
+          action={
+            <Button look="secondary" icon="trash" disabled={!access || busy} onClick={() => void remove(access!.id)}>
+              {say(common.delete, locale)}
+            </Button>
+          }
+        >
+          {(access?.current || busy) && (
+            <div className={styles.marks}>
+              {access?.current && <span className={styles.current}>{say(text.current, locale)}</span>}
+              {busy && <PendingMark label={say(common.deleting, locale)} />}
+            </div>
+          )}
+          <dl className={styles.details}>
+            {row(say(text.createdAt, locale), access ? formatAccountTime(access.createdAt, locale) : skeleton)}
+            {row(
+              say(text.expiresAt, locale),
+              access ? (
+                access.expiresAt ? (
+                  formatAccountTime(access.expiresAt, locale)
+                ) : (
+                  say(text.noExpiration, locale)
+                )
+              ) : (
+                <SkeletonValue width="16ch" />
+              ),
+            )}
+            {access?.applicationKey && row(say(text.application, locale), keyWord(words, access.applicationKey))}
+            {row(
+              say(text.actions, locale),
+              access ? (
+                access.actions.length === 0 ? (
+                  say(text.everything, locale)
+                ) : (
+                  <ul className={styles.actions}>
+                    {access.actions.map(({ applicationKey, actionKey }) => (
+                      <li key={`${applicationKey}.${actionKey}`}>{keyWord(words, actionKey, applicationKey)}</li>
+                    ))}
+                  </ul>
+                )
+              ) : (
+                <SkeletonValue width="24ch" />
+              ),
+            )}
+          </dl>
+        </Card>
+      </article>
+    );
+  };
+
+  return (
+    <div className={styles.list}>
+      {loading ? (
+        card(undefined, 0)
+      ) : shown!.length === 0 ? (
+        <p className={styles.empty}>{say(common.none, locale)}</p>
+      ) : (
+        shown!.map(card)
+      )}
+      <div className={styles.footer}>
+        <Button look="danger" icon="sign-out" disabled={loading} pending={signingOut} onClick={() => void signOutAll()}>
+          {say(text.signOutAll, locale)}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The list once the Accesses are there. */
+function LoadedAccesses({ accesses, ...properties }: AccessPanelProperties) {
+  return <AccessView {...properties} accesses={use(accesses)} />;
+}
+
+/**
+ * The account's Accesses, one card each: when it was created and when it expires ("No Expiration"), the current one
+ * marked, the Application it was given to, and its specific Actions (or everything the account's Authorization Groups
+ * allow). Delete shows a loader on the card at once and takes it away once done (a refusal brings it back and says
+ * why); Sign Out of All deletes every one. The cards show at once; the values stream in.
+ *
+ * @example
+ * <AccessPanel locale="en" accesses={readAccesses()} words={words} deleteAccess={deleteAccess} deleteAllAccesses={deleteAllAccesses} />
+ */
+export function AccessPanel(properties: AccessPanelProperties) {
+  return (
+    <Suspense fallback={<AccessView {...properties} accesses={undefined} />}>
+      <LoadedAccesses {...properties} />
+    </Suspense>
+  );
+}

@@ -1,70 +1,112 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { NotificationBell, noticeText, noticeTime } from "@sharadox/account-web-library/notification-bell";
-import type { BellPage } from "@sharadox/account-web-library/notification-bell/type";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { NotificationBell } from "@sharadox/account-web-library/notification-bell";
+import type { BellPage, NotificationBellProperties } from "@sharadox/account-web-library/notification-bell/type";
+import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
 afterEach(cleanup);
 
 const page = (): BellPage => ({
   unread: 2,
   notifications: [
-    { id: "1", kind: "new-sign-in", createdAt: "2026-11-25T10:00:00.000Z", readAt: null },
-    { id: "2", kind: "contact-added", createdAt: "2026-11-24T10:00:00.000Z", readAt: null },
-    { id: "3", kind: "recovery-code-used", createdAt: "2026-11-23T10:00:00.000Z", readAt: "2026-11-23T11:00:00.000Z" },
+    { id: "1", key: "order-shipped", createdAt: "2026-11-25T10:00:00.000Z", readAt: null },
+    { id: "2", key: "contact-added", createdAt: "2026-11-24T10:00:00.000Z", readAt: null },
+    { id: "3", key: "contact-added", createdAt: "2026-11-23T10:00:00.000Z", readAt: "2026-11-23T11:00:00.000Z" },
   ],
 });
 
-const setUp = (load = vi.fn(async () => page())) => {
-  const markRead = vi.fn(async () => {});
-  const remove = vi.fn(async () => {});
-  const view = render(
-    <div>
-      <NotificationBell
-        locale="en"
-        unread={2}
-        load={load}
-        markRead={markRead}
-        remove={remove}
-        inboxHref="/en/notifications/inbox"
-      />
-      <p>Outside</p>
-    </div>,
+const setUp = async (overrides: Partial<NotificationBellProperties> = {}) => {
+  const properties: NotificationBellProperties = {
+    locale: "en",
+    unread: Promise.resolve(2),
+    words: { "contact-added": "An Email Was Added" },
+    load: vi.fn(async () => page()),
+    markRead: vi.fn(async (): Promise<ScreenAnswer> => null),
+    deleteNotification: vi.fn(async (): Promise<ScreenAnswer> => null),
+    inboxHref: "/en/account/notifications#inbox",
+    ...overrides,
+  };
+  const view = await act(async () =>
+    render(
+      <ToastProvider label="Notifications" dismissLabel="Dismiss">
+        <NotificationBell {...properties} />
+        <p>Outside</p>
+      </ToastProvider>,
+    ),
   );
-  return { load, markRead, remove, view };
+  return { ...properties, view };
 };
 
-test("a badge with the unread count; opening loads the latest behind a skeleton", async () => {
+const bell = () => screen.getByRole("button", { name: /^Notifications/ });
+
+test("while the count is on its way: the bell without a badge", () => {
+  render(
+    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+      <NotificationBell
+        locale="en"
+        unread={new Promise(() => {})}
+        words={{}}
+        load={vi.fn()}
+        markRead={vi.fn()}
+        deleteNotification={vi.fn()}
+        inboxHref="/en"
+      />
+    </ToastProvider>,
+  );
+  expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
+});
+
+test("a badge with the unread count; opening loads the latest behind a skeleton, worded by key", async () => {
   let finish: (value: BellPage) => void = () => {};
-  setUp(vi.fn(() => new Promise<BellPage>((resolve) => (finish = resolve))));
-  const bell = screen.getByRole("button", { name: "Notifications, 2 unread" });
-  fireEvent.click(bell);
+  await setUp({ load: vi.fn(() => new Promise<BellPage>((resolve) => (finish = resolve))) });
+  fireEvent.click(screen.getByRole("button", { name: "Notifications, 2 unread" }));
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
   await act(async () => finish(page()));
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
-  expect(screen.getByText("New Sign-In on a Browser Not Used Before")).toBeTruthy();
+  expect(screen.getAllByText("An Email Was Added")).toHaveLength(2);
+  expect(screen.getByText("order-shipped")).toBeTruthy();
+  expect(screen.getByText("25 Nov 2026, 10:00")).toBeTruthy();
   expect(screen.getByRole("link", { name: "See All Notifications" }).getAttribute("href")).toBe(
-    "/en/notifications/inbox",
+    "/en/account/notifications#inbox",
   );
 });
 
-test("marks one or all as read and deletes one, updating the badge", async () => {
-  const { markRead, remove } = setUp();
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: /Notifications/ })));
+test("marks one read and deletes one at once, updating the badge", async () => {
+  const { markRead, deleteNotification } = await setUp();
+  await act(async () => fireEvent.click(bell()));
   await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Mark as Read" })[0]!));
   expect(markRead).toHaveBeenCalledWith(["1"]);
   expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeTruthy();
   await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]!));
-  expect(remove).toHaveBeenCalledWith("2");
+  expect(deleteNotification).toHaveBeenCalledWith("2");
   expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
   await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]!));
-  expect(remove).toHaveBeenLastCalledWith("3");
+  expect(deleteNotification).toHaveBeenLastCalledWith("3");
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
 });
 
+test("a refusal takes the change back and says why", async () => {
+  let finish: (answer: ScreenAnswer) => void = () => {};
+  const pending = () => new Promise<ScreenAnswer>((resolve) => (finish = resolve));
+  await setUp({ markRead: vi.fn(pending), deleteNotification: vi.fn(pending) });
+  await act(async () => fireEvent.click(bell()));
+  fireEvent.click(screen.getAllByRole("button", { name: "Mark as Read" })[0]!);
+  expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeTruthy();
+  await act(async () => finish({ reason: "authorization" }));
+  expect(screen.getByRole("button", { name: "Notifications, 2 unread" })).toBeTruthy();
+  expect(screen.getByText("Your Access isn't allowed to do that.")).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  await act(async () => finish({ reason: "authorization" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  expect(screen.getByRole("button", { name: "Notifications, 2 unread" })).toBeTruthy();
+});
+
 test("Mark All as Read, then the empty inbox; Escape and a click outside close it", async () => {
-  const { markRead } = setUp(vi.fn(async () => page()));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: /Notifications/ })));
+  const { markRead } = await setUp();
+  await act(async () => fireEvent.click(bell()));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Mark All as Read" })));
   expect(markRead).toHaveBeenCalledWith(undefined);
   expect(screen.queryByRole("button", { name: "Mark as Read" })).toBeNull();
@@ -72,12 +114,12 @@ test("Mark All as Read, then the empty inbox; Escape and a click outside close i
   fireEvent.pointerDown(screen.getByText("Notifications", { selector: "p" }));
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("list")).toBeNull();
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: /Notifications/ })));
+  await act(async () => fireEvent.click(bell()));
   fireEvent.pointerDown(screen.getByText("Outside"));
   expect(screen.queryByRole("list")).toBeNull();
   cleanup();
-  setUp(vi.fn(async () => ({ unread: 0, notifications: [] })));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: /Notifications/ })));
+  await setUp({ unread: Promise.resolve(0), load: vi.fn(async () => ({ unread: 0, notifications: [] })) });
+  await act(async () => fireEvent.click(bell()));
   expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
   expect(screen.getByText("Nothing new.")).toBeTruthy();
   fireEvent.click(screen.getByRole("link", { name: "See All Notifications" }));
@@ -86,16 +128,12 @@ test("Mark All as Read, then the empty inbox; Escape and a click outside close i
 
 test("a closed bell ignores a load that comes late; counts over 99 are shortened", async () => {
   let finish: (value: BellPage) => void = () => {};
-  const load = vi.fn(() => new Promise<BellPage>((resolve) => (finish = resolve)));
-  const { view } = setUp(load);
-  fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
-  fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+  await setUp({ load: vi.fn(() => new Promise<BellPage>((resolve) => (finish = resolve))) });
+  fireEvent.click(bell());
+  fireEvent.click(bell());
   await act(async () => finish({ unread: 120, notifications: [] }));
   expect(screen.getByRole("button", { name: "Notifications, 2 unread" })).toBeTruthy();
-  view.rerender(
-    <NotificationBell locale="pt" unread={120} load={load} markRead={vi.fn()} remove={vi.fn()} inboxHref="/pt" />,
-  );
+  cleanup();
+  await setUp({ locale: "pt", unread: Promise.resolve(120) });
   expect(screen.getByText("99+")).toBeTruthy();
-  expect(noticeText("made-up", "en")).toBe("made-up");
-  expect(noticeTime("2026-11-25T10:00:00.000Z", "pt")).toContain("2026");
 });
