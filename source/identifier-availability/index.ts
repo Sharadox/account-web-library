@@ -1,24 +1,82 @@
-import { sql, type Kysely } from "kysely";
+import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { checkIdentifier } from "@sharadox/account-web-library/identifier";
+import type {
+  IdentifierAsker,
+  IdentifierAvailability,
+  IdentifierStatus,
+} from "@sharadox/account-web-library/identifier-availability/type";
 
 /**
- * Whether an identifier can be taken: `available`, `taken` (in any case: `aBc` is taken when `abc` exists) or `invalid`
- * (outside the rules). Rate limit callers: it tells whether an account exists.
+ * Who holds an Identifier: nobody, the asking account, another account, or nobody but a Penalty. An Identifier left
+ * without an account may be taken by anyone, unless an active Penalty holds it: then only by the person it belongs
+ * to, recognized by one of their Contacts carrying the same Penalty (deleting an account doesn't escape a Penalty,
+ * and nobody else inherits it). `lock` locks the Identifier's row until the transaction ends.
  *
  * @example
- * await identifierAvailability(database, "Luis-Pires"); // "available"
+ * const holder = await identifierStatus(transaction, { value: "ana", contactIds: [contactId], lock: true });
+ */
+export async function identifierStatus(
+  database: Kysely<AccountDatabase>,
+  { value, accountId, contactIds = [], now = Date.now(), lock = false }: IdentifierAsker & { lock?: boolean },
+): Promise<IdentifierStatus> {
+  const check = checkIdentifier(value);
+  if (!check.valid) return { status: "invalid" };
+  const query = database
+    .selectFrom("identifier")
+    .leftJoin("account_identifier", "account_identifier.identifier_id", "identifier.id")
+    .select(["identifier.id", "account_identifier.account_id"])
+    .where((expression) => expression(expression.fn("lower", ["identifier.value"]), "=", check.key));
+  const row = await (lock ? query.forUpdate("identifier") : query).executeTakeFirst();
+  if (!row) return { status: "free" };
+  if (row.account_id !== null)
+    return row.account_id === accountId ? { status: "own", identifierId: row.id } : { status: "taken" };
+  const unshared = await database
+    .selectFrom("penalty_identifier")
+    .innerJoin("penalty", "penalty.id", "penalty_identifier.penalty_id")
+    .select("penalty.id")
+    .where("penalty_identifier.identifier_id", "=", row.id)
+    .where((expression) =>
+      expression.or([expression("penalty.ends_at", "is", null), expression("penalty.ends_at", ">", new Date(now))]),
+    )
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom("penalty_contact")
+            .select("penalty_contact.id")
+            .whereRef("penalty_contact.penalty_id", "=", "penalty.id")
+            .where((expression) =>
+              expression.or([
+                expression("penalty_contact.contact_id", "in", [...contactIds, "00000000-0000-7000-8000-000000000000"]),
+                expression(
+                  "penalty_contact.contact_id",
+                  "in",
+                  expression
+                    .selectFrom("account_contact")
+                    .select("account_contact.contact_id")
+                    .where("account_contact.account_id", "=", accountId ?? "00000000-0000-7000-8000-000000000000"),
+                ),
+              ]),
+            ),
+        ),
+      ),
+    )
+    .executeTakeFirst();
+  return unshared ? { status: "penalty" } : { status: "orphan", identifierId: row.id };
+}
+
+/**
+ * Whether an Identifier can be taken by the asker (an account changing its Identifier, or a person creating an
+ * account with the Contacts they proved), for the form's live answer. See `identifierStatus` for the rules.
+ *
+ * @example
+ * await identifierAvailability(database, { value: "ana", accountId }); // { available: false, reason: "taken" }
  */
 export async function identifierAvailability(
   database: Kysely<AccountDatabase>,
-  identifier: string,
-): Promise<"available" | "taken" | "invalid"> {
-  const check = checkIdentifier(identifier);
-  if (!check.valid) return "invalid";
-  const found = await database
-    .selectFrom("identifier")
-    .select("id")
-    .where(sql<string>`lower(value)`, "=", check.key)
-    .executeTakeFirst();
-  return found ? "taken" : "available";
+  asker: IdentifierAsker,
+): Promise<IdentifierAvailability> {
+  const { status } = await identifierStatus(database, asker);
+  if (status === "free" || status === "orphan" || status === "own") return { available: true };
+  return { available: false, reason: status };
 }
