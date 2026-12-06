@@ -6,7 +6,7 @@ import type { EmailSender } from "@sharadox/email-web-library/email-sender/type"
 export interface EmailChannelOptions {
   /** From email-web-library (`createAmazonSesSender`…). */
   sender: EmailSender;
-  /** The sending address, for example `"Luis Pires Decor" <notifications@web.luispiresdecor.com>`. */
+  /** The sending address, for example `"Luis Pires Decor" <communications@web.luispiresdecor.com>` (the application configures it; nothing is hardcoded). */
   from: EmailAddress;
   /** The company's name, logo size and signature (email-web-library's layout). */
   design: EmailDesign;
