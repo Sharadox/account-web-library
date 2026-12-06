@@ -6,9 +6,9 @@ test("a Rule's Punishments in words: none, a Ban in days or hours, a permanent B
   expect(describePunishments([], "pt")).toBe("Sem Punição");
   expect(describePunishments([{ type: "ban", seconds: null }], "en")).toBe("Permanent Ban");
   expect(describePunishments([{ type: "ban", seconds: 7 * 86_400 }], "en")).toBe("Ban for 7 days");
-  expect(describePunishments([{ type: "ban", seconds: 86_400 }], "pt")).toBe("Suspensão de 1 dia");
+  expect(describePunishments([{ type: "ban", seconds: 86_400 }], "pt")).toBe("Banimento de 1 dia");
   expect(describePunishments([{ type: "ban", seconds: 3_600 }], "en")).toBe("Ban for 1 hour");
-  expect(describePunishments([{ type: "ban", seconds: 90_000 }], "pt")).toBe("Suspensão de 25 horas");
+  expect(describePunishments([{ type: "ban", seconds: 90_000 }], "pt")).toBe("Banimento de 25 horas");
   expect(describePunishments([{ type: "ban", seconds: 60 }], "en")).toBe("Ban for 1 hour");
   expect(
     describePunishments(

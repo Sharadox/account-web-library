@@ -96,6 +96,7 @@ test("tells the account's Contacts that an Email was added, in both languages", 
   expect(sent[0]!.text!.split("\n")[0]).toBe("An Email Was Added");
   expect(sent[0]!.text).toContain("new@example.com can now be used to sign in to your account.");
   expect(sent[0]!.html).toContain("<html");
+  expect(sent[0]!.headers).toBeUndefined();
   await channel.notify({
     address: "ana@example.com",
     language: "pt",
@@ -119,6 +120,11 @@ test("warns that an inactive account will be deleted, with a link that turns the
   expect(sent[0]!.text).toContain("sign in before then");
   expect(sent[0]!.text).toContain(`Turn Off Inactivity Warnings: ${link}`);
   expect(sent[0]!.html).toContain(`href="${link}"`);
+  // RFC 8058: mail apps offer a one-click unsubscribe that POSTs to the same link.
+  expect(sent[0]!.headers).toEqual({
+    "List-Unsubscribe": `<${link}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  });
   await channel.notify({
     address: "ana@example.com",
     language: "pt-PT",

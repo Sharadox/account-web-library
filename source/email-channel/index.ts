@@ -104,7 +104,8 @@ const PORTUGUESE: Words = {
  * Authentication Code"; every subject starts with "Account · " ("Conta · ") and the sender's name says whose. The
  * code is in the body only, one box per digit, never the subject (lock screens show subjects), with no link to click:
  * nothing to imitate in a phishing email. An inactivity warning carries one link, to `siteAddress`'s
- * `COMMUNICATION_DISABLING_PATH`, that turns those warnings off without a Sign In.
+ * `COMMUNICATION_DISABLING_PATH`, that turns those warnings off without a Sign In, and the same link as RFC 8058's
+ * one-click unsubscribe (`List-Unsubscribe` and `List-Unsubscribe-Post`) for mail apps' own button.
  *
  * @example
  * const channel = createEmailChannel({ sender: createAmazonSesSender(configuration), from, design });
@@ -180,7 +181,11 @@ export function createEmailChannel({
         words.closing,
         design.name,
       ].join("\n");
-      await sender.send({ from, to: address, subject: message.subject, html, text, ...images });
+      // RFC 8058: mail apps offer their own one-click unsubscribe, a POST to the same link.
+      const headers = href
+        ? { headers: { "List-Unsubscribe": `<${href}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }
+        : {};
+      await sender.send({ from, to: address, subject: message.subject, html, text, ...images, ...headers });
     },
   };
 }
