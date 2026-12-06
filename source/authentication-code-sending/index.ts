@@ -1,6 +1,5 @@
 import { addressGroup } from "@sharadox/protection-web-library/address-group";
 import { limitRate } from "@sharadox/protection-web-library/rate-limit";
-import { redeemSolution } from "@sharadox/protection-web-library/solution-redemption";
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { spendFromCap } from "@sharadox/protection-web-library/spending-cap";
 import { accountLimits } from "@sharadox/account-web-library/account-server";
@@ -13,6 +12,7 @@ import type {
   CodeSendingLimit,
   CodeSendingRefusal,
 } from "@sharadox/account-web-library/authentication-code-sending/type";
+import { checkProofOfWork } from "@sharadox/account-web-library/proof-of-work-check";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
 
 /**
@@ -60,11 +60,7 @@ export async function checkCodeSending(
     now = Date.now(),
   }: { subjectKey: string; clientAddress: string; solution: Solution; now?: number },
 ): Promise<CodeSendingRefusal | undefined> {
-  const proof = await redeemSolution(server.database, solution, {
-    secret: deriveSecret(server.secret, "proof-of-work"),
-    now,
-  });
-  if (!proof.valid) return { status: "refused", reason: "proof" };
+  if (!(await checkProofOfWork(server, { solution, now }))) return { status: "refused", reason: "proof" };
   const limit = await limitCodeSending(server, { subjectKey, clientAddress, now });
   if (limit.allowed) return undefined;
   const { reason, retryAfterSeconds } = limit;

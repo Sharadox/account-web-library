@@ -1,30 +1,42 @@
+import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { randomBytes } from "node:crypto";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { Access } from "@sharadox/account-web-library/access-read/type";
 import { authenticationView } from "@sharadox/account-web-library/authentication-choice";
-import type { AuthenticationView } from "@sharadox/account-web-library/authentication-choice/type";
-import type { AuthenticationStart } from "@sharadox/account-web-library/authentication-start/type";
+import type {
+  ActionAuthenticationStart,
+  AuthenticationStart,
+} from "@sharadox/account-web-library/authentication-start/type";
 import type { AuthenticationState } from "@sharadox/account-web-library/authentication-state/type";
 import { normalizeEmail } from "@sharadox/account-web-library/email-address";
 import { checkIdentifier } from "@sharadox/account-web-library/identifier";
+import { checkProofOfWork } from "@sharadox/account-web-library/proof-of-work-check";
 
 const nonce = () => randomBytes(16).toString("base64url");
 
 /**
  * Starts Sign In (which is also Create Account: the same page, never telling whether an account exists), from the
- * way the person picked to identify the account. Nothing is sent: codes go only when asked
+ * way the person picked to identify the account, after the page's single-use proof of work (refused `proof` when it is
+ * missing, invalid or reused, for known and unknown Identifiers alike). Nothing is sent: codes go only when asked
  * (`requestAuthenticationCode`). See `authenticationChoices` for what is offered.
  *
  * @example
- * const result = await startAuthentication(server, { identification: { kind: "email", address } });
+ * const result = await startAuthentication(server, { identification: { kind: "email", address }, solution });
  */
 export async function startAuthentication(
   server: AccountServer,
   {
     identification,
+    solution,
     now = Date.now(),
-  }: { identification: { kind: "identifier"; value: string } | { kind: "email"; address: string }; now?: number },
+  }: {
+    identification: { kind: "identifier"; value: string } | { kind: "email"; address: string };
+    /** The page's solved proof of work. */
+    solution: Solution;
+    now?: number;
+  },
 ): Promise<AuthenticationStart> {
+  if (!(await checkProofOfWork(server, { solution, now }))) return { status: "refused", reason: "proof" };
   const base = { purpose: "sign-in" as const, nonce: nonce(), proven: [], sent: {} };
   if (identification.kind === "email") {
     let address: string;
@@ -54,16 +66,19 @@ export async function startAuthentication(
 
 /**
  * Starts the Authentication an Action asks for when already signed in: the Required methods to prove, or, with none
- * Required, every method to pick one from. Once complete, the Access counts as authenticated for 10 minutes.
+ * Required, every method to pick one from, after the page's single-use proof of work (refused `proof` otherwise). Once
+ * complete, the Access counts as authenticated for 10 minutes.
  *
  * @example
- * const view = await startActionAuthentication(server, { access });
+ * const result = await startActionAuthentication(server, { access, solution });
+ * if (result.status === "started") return result.view;
  */
-export function startActionAuthentication(
+export async function startActionAuthentication(
   server: AccountServer,
-  { access, now = Date.now() }: { access: Access; now?: number },
-): Promise<AuthenticationView> {
-  return authenticationView(
+  { access, solution, now = Date.now() }: { access: Access; solution: Solution; now?: number },
+): Promise<ActionAuthenticationStart> {
+  if (!(await checkProofOfWork(server, { solution, now }))) return { status: "refused", reason: "proof" };
+  const view = await authenticationView(
     server,
     {
       purpose: "action",
@@ -76,4 +91,5 @@ export function startActionAuthentication(
     },
     now,
   );
+  return { status: "started", view };
 }

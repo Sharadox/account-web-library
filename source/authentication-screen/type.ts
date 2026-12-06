@@ -55,12 +55,25 @@ export type AuthenticationAvailabilityAnswer = { available: true } | { available
 /** The Account created and signed in, or refused. */
 export type AuthenticationCreationAnswer = { status: "created" } | AuthenticationRefusal;
 
-/** The site's server actions around the Authentication functions (`deliver` and tokens stay on the server). */
+/**
+ * The site's server actions around the Authentication functions (`deliver` and tokens stay on the server). Every one
+ * but `challenge` carries a `solution`: one of the page's proof-of-work solutions, each used once
+ * (`useSolutions`), which the server function checks first (refused `proof` without a valid one).
+ */
 export interface AuthenticationScreenActions {
-  /** `issueChallenge`. */
+  /** `issueChallenge`: a new challenge at every call (the page keeps several solved ahead). */
   challenge: () => Promise<Challenge>;
   /** `startAuthentication`. */
-  start: (identification: AuthenticationIdentification) => Promise<AuthenticationStartAnswer>;
+  start: (request: {
+    identification: AuthenticationIdentification;
+    solution: Solution;
+  }) => Promise<AuthenticationStartAnswer>;
+  /**
+   * `startActionAuthentication` for the signed-in Access: an Action's Authentication. Given, the screen starts it at
+   * once (no buttons to pick how to identify the Account, no box about the Access's lifetime); without it, the screen
+   * signs in or creates an Account.
+   */
+  startAction?: (request: { solution: Solution }) => Promise<AuthenticationStartAnswer>;
   /** `requestAuthenticationCode` (then `deliver()` after answering). */
   requestCode: (request: {
     ticket: string;
@@ -68,16 +81,34 @@ export interface AuthenticationScreenActions {
     solution: Solution;
   }) => Promise<AuthenticationCodeAnswer>;
   /** `proveAuthenticationMethod`. */
-  prove: (proof: { ticket: string; reference: string; code: string }) => Promise<AuthenticationProofAnswer>;
-  /** `completeAuthentication` (sets the Access cookie when signed in). */
-  complete: (completion: { ticket: string }) => Promise<AuthenticationCompletionAnswer>;
-  /** `authenticationIdentifierAvailability`. */
-  identifierAvailability: (asked: { ticket: string; value: string }) => Promise<AuthenticationAvailabilityAnswer>;
+  prove: (proof: {
+    ticket: string;
+    reference: string;
+    code: string;
+    solution: Solution;
+  }) => Promise<AuthenticationProofAnswer>;
+  /**
+   * `completeAuthentication` (sets the Access cookie when signed in). `deleteAfterThirtyDays`: the box under the
+   * Identifier or Email (always false for an Action's Authentication, which makes no Access).
+   */
+  complete: (completion: {
+    ticket: string;
+    solution: Solution;
+    deleteAfterThirtyDays: boolean;
+  }) => Promise<AuthenticationCompletionAnswer>;
+  /** `authenticationIdentifierAvailability` (each check spends a solution). */
+  identifierAvailability: (asked: {
+    ticket: string;
+    value: string;
+    solution: Solution;
+  }) => Promise<AuthenticationAvailabilityAnswer>;
   /** `createAccountFromAuthentication` (sets the Access cookie). */
   createAccount: (creation: {
     ticket: string;
     name: string;
     identifier: string;
+    solution: Solution;
+    deleteAfterThirtyDays: boolean;
   }) => Promise<AuthenticationCreationAnswer>;
 }
 
@@ -85,11 +116,6 @@ export interface AuthenticationScreenProperties extends AuthenticationScreenActi
   locale: AccountLocale;
   /** Where to go once done (the page that sent the person here). */
   returnAddress: string;
-  /**
-   * An Action's Authentication (`startActionAuthentication`), on its way: no buttons to pick how to identify the
-   * Account. Without it, the screen signs in or creates an Account.
-   */
-  view?: Promise<AuthenticationScreenView>;
   /** The Rules, linked under Create Account. */
   rulesHref?: string;
 }

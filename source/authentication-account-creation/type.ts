@@ -5,5 +5,5 @@ export type AuthenticationAccountCreation =
   | { status: "created"; accountId: string; accessId: string; token: string; expiresAt: Date | null }
   | {
       status: "refused";
-      reason: "ticket" | "incomplete" | Exclude<AccountCreationResult, { created: true }>["reason"];
+      reason: "proof" | "ticket" | "incomplete" | Exclude<AccountCreationResult, { created: true }>["reason"];
     };

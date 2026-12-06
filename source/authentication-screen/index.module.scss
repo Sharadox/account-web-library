@@ -87,3 +87,9 @@
   text-align: center;
   @include focus;
 }
+.refusal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
