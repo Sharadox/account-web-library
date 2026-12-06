@@ -8,16 +8,20 @@ export interface ActionReference {
   actionIdentifier: string;
 }
 
-/** What creating an Access asks for: its specific Actions (none: whatever the account may) and its expiration. */
+/**
+ * What creating an Access asks for: its one Application (an Access is valid there only), that Application's specific
+ * Actions (none: whatever the account may there) and its expiration.
+ */
 export interface AccessCreationRequest {
-  actions: ActionReference[];
+  applicationIdentifier: string;
+  actionIdentifiers: string[];
   /** An ISO date, or null: never expires. */
   expiresAt: string | null;
 }
 
 export interface AccessCreationPanelProperties {
   locale: AccountLocale;
-  /** The Actions an Access may be limited to, on their way. */
+  /** The Actions an Access may be limited to, on their way: their Applications are the ones an Access may be for. */
   actions: Promise<ActionReference[]>;
   /** The words of Application and Action identifiers. */
   words: IdentifierWords;
