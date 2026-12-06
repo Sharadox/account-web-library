@@ -2,7 +2,7 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import {
   AUTHENTICATION_CODE_LIFETIME_SECONDS,
   AUTHENTICATION_CODE_RESEND_SECONDS,
-} from "@sharadox/account-web-library/authentication-code";
+} from "@sharadox/account-web-library/authentication-code-timing";
 import { checkCodeSending, sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-sending";
 import { authenticationChoices, authenticationView } from "@sharadox/account-web-library/authentication-choice";
 import type {

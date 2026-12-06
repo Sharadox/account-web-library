@@ -1,5 +1,10 @@
+/** A method a screen offers to prove (the old screens' shape; the new flow's is `AuthenticationChoice`). */
+export type MethodChoice =
+  | { kind: "email"; id: string; hint: string }
+  /** `name` null when none was given: `createdAt` (ISO) tells it apart. */
+  | { kind: "authenticator"; id: string; name: string | null; createdAt: string };
+
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
-import type { MethodChoice } from "@sharadox/account-web-library/authentication-method/type";
 
 /** A method picked from the list: one of the account's, or a recovery code. */
 export type PickedMethod = MethodChoice | { kind: "recovery-code" };

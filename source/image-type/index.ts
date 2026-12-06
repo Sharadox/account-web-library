@@ -15,7 +15,10 @@ function isAvif(bytes: Uint8Array): boolean {
 
 /** Whether text is an SVG document: after a byte order mark, an XML declaration, comments and spaces, an `<svg` root. */
 function isSvg(bytes: Uint8Array): boolean {
-  let rest = new TextDecoder().decode(bytes).replace(/^\uFEFF/, "").trimStart();
+  let rest = new TextDecoder()
+    .decode(bytes)
+    .replace(/^\uFEFF/, "")
+    .trimStart();
   if (rest.startsWith("<?xml")) {
     const end = rest.indexOf("?>");
     if (end < 0) return false;

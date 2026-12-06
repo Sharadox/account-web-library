@@ -7,12 +7,12 @@ import { solveChallenge } from "@sharadox/protection-web-library/proof-of-work-s
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { Button } from "@sharadox/interface-web-library/button";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
-import type { MethodChoice } from "@sharadox/account-web-library/authentication-method/type";
+import type { MethodChoice } from "@sharadox/account-web-library/method-list/type";
 import { authenticatorLabel } from "@sharadox/account-web-library/authenticator-label";
 import { CodeDialog } from "@sharadox/account-web-library/code-dialog";
-import { CODE_LIFETIME_SECONDS } from "@sharadox/account-web-library/code-lifetime";
+import { AUTHENTICATION_CODE_LIFETIME_SECONDS as CODE_LIFETIME_SECONDS } from "@sharadox/account-web-library/authentication-code-timing";
 import { MethodList } from "@sharadox/account-web-library/method-list";
-import { normalizeEmail } from "@sharadox/account-web-library/email-contact";
+import { normalizeEmail } from "@sharadox/account-web-library/email-address";
 import { TextField } from "@sharadox/interface-web-library/text-field";
 import { useToast } from "@sharadox/interface-web-library/toast";
 import styles from "./index.module.scss";

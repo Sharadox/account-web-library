@@ -1,0 +1,84 @@
+import { pruneRateLimits } from "@sharadox/protection-web-library/rate-limit-prune";
+import { pruneUsedChallenges } from "@sharadox/protection-web-library/used-challenge-prune";
+import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
+import type { AccountMaintenanceReport } from "@sharadox/account-web-library/account-maintenance/type";
+
+/** Rate-limit buckets untouched for a day are full again: deleting them changes nothing. */
+const BUCKET_IDLE_MILLISECONDS = 86_400_000;
+
+const count = (result: { numDeletedRows: bigint }) => Number(result.numDeletedRows);
+
+/**
+ * The daily cleanup: deletes what has no use anymore. Expired Authentication Codes, Accesses and authorization
+ * codes; ended Penalties; then Contacts and Identifiers with no account and no Penalty (a new account could have
+ * taken them until now); then the protection tables' idle rate-limit buckets and expired used challenges. Run it
+ * from a daily scheduled job.
+ *
+ * @example
+ * const report = await runAccountMaintenance(server);
+ */
+export async function runAccountMaintenance(
+  server: AccountServer,
+  { now = Date.now() }: { now?: number } = {},
+): Promise<AccountMaintenanceReport> {
+  const { database } = server;
+  const at = new Date(now);
+  const authenticationCodes = count(
+    await database.deleteFrom("authentication_code").where("expires_at", "<=", at).executeTakeFirst(),
+  );
+  const accesses = count(await database.deleteFrom("access").where("expires_at", "<=", at).executeTakeFirst());
+  const authorizationCodes = count(
+    await database.deleteFrom("authorization_code").where("expires_at", "<=", at).executeTakeFirst(),
+  );
+  const penalties = count(await database.deleteFrom("penalty").where("ends_at", "<=", at).executeTakeFirst());
+  const contacts = count(
+    await database
+      .deleteFrom("contact")
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(selectFrom("account_contact").select("id").whereRef("account_contact.contact_id", "=", "contact.id")),
+        ),
+      )
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(selectFrom("penalty_contact").select("id").whereRef("penalty_contact.contact_id", "=", "contact.id")),
+        ),
+      )
+      .executeTakeFirst(),
+  );
+  const identifiers = count(
+    await database
+      .deleteFrom("identifier")
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("account_identifier")
+              .select("id")
+              .whereRef("account_identifier.identifier_id", "=", "identifier.id"),
+          ),
+        ),
+      )
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("penalty_identifier")
+              .select("id")
+              .whereRef("penalty_identifier.identifier_id", "=", "identifier.id"),
+          ),
+        ),
+      )
+      .executeTakeFirst(),
+  );
+  const rateLimitBuckets = await pruneRateLimits(database, { before: new Date(now - BUCKET_IDLE_MILLISECONDS) });
+  const usedChallenges = await pruneUsedChallenges(database, { now });
+  return {
+    authenticationCodes,
+    accesses,
+    authorizationCodes,
+    penalties,
+    contacts,
+    identifiers,
+    rateLimitBuckets,
+    usedChallenges,
+  };
+}

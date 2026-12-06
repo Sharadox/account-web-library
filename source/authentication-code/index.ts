@@ -4,18 +4,13 @@ import type {
   AuthenticationCodeVerification,
   CreatedAuthenticationCode,
 } from "@sharadox/account-web-library/authentication-code/type";
+import {
+  AUTHENTICATION_CODE_ATTEMPTS,
+  AUTHENTICATION_CODE_LIFETIME_SECONDS,
+} from "@sharadox/account-web-library/authentication-code-timing";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { createOneTimeCode, hashOneTimeCode, matchesOneTimeCode } from "@sharadox/account-web-library/one-time-code";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
-
-/** How long an Authentication Code works, in seconds. */
-export const AUTHENTICATION_CODE_LIFETIME_SECONDS = 600;
-
-/** How long before another code may be sent to the same Contact, in seconds. */
-export const AUTHENTICATION_CODE_RESEND_SECONDS = 60;
-
-/** How many tries a code allows. */
-export const AUTHENTICATION_CODE_ATTEMPTS = 5;
 
 const hashing = (secret: string, contactId: string) => ({
   pepper: deriveSecret(secret, "authentication-code"),

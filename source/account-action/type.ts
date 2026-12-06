@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
-import type { MethodChoice } from "@sharadox/account-web-library/authentication-method/type";
+import type { MethodChoice } from "@sharadox/account-web-library/method-list/type";
 
 /** What every account action answers. */
 export type AccountAnswer<Done extends object = object> =

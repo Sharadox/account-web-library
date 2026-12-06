@@ -3,8 +3,8 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import {
   AUTHENTICATION_CODE_ATTEMPTS,
   AUTHENTICATION_CODE_LIFETIME_SECONDS,
-  verifyAuthenticationCode,
-} from "@sharadox/account-web-library/authentication-code";
+} from "@sharadox/account-web-library/authentication-code-timing";
+import { verifyAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { authenticationChoices, authenticationView } from "@sharadox/account-web-library/authentication-choice";
 import type {
   AuthenticationProof,

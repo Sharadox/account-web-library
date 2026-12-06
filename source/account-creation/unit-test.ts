@@ -125,3 +125,10 @@ test("an identifier held by a Penalty of someone else is refused", async () => {
     .execute();
   expect((await createAccount(memory.database, { name: "Bea", identifier: "held", contactId })).created).toBe(true);
 });
+
+test("any other failure is thrown, storing nothing", async () => {
+  await expect(
+    createAccount(memory.database, { name: "Bea", identifier: "bea", contactId: "00000000-0000-7000-8000-000000000000" }),
+  ).rejects.toThrow();
+  expect(await memory.database.selectFrom("account").select("id").execute()).toEqual([]);
+});

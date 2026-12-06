@@ -30,6 +30,6 @@ export async function markAccessAuthenticated(
  */
 export function isRecentlyAuthenticated(access: Pick<Access, "authenticatedAt">, now = Date.now()): boolean {
   return (
-    access.authenticatedAt !== null && now - access.authenticatedAt.getTime() < AUTHENTICATION_FRESHNESS_SECONDS * 1000
+    access.authenticatedAt !== null && now - access.authenticatedAt.getTime() <= AUTHENTICATION_FRESHNESS_SECONDS * 1000
   );
 }

@@ -3,8 +3,9 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import {
   AUTHENTICATION_CODE_LIFETIME_SECONDS,
   AUTHENTICATION_CODE_RESEND_SECONDS,
-} from "@sharadox/account-web-library/authentication-code";
+} from "@sharadox/account-web-library/authentication-code-timing";
 import type {
+  AuthenticationChoice,
   AuthenticationChoices,
   AuthenticationSubject,
   AuthenticationView,
@@ -139,6 +140,10 @@ export async function authenticationView(
     ticket: sealAuthentication(server, state, now),
     step,
     rule,
-    methods: choices.map(({ subject: _subject, ...choice }) => choice),
+    methods: choices.map((choice) => {
+      const shown: Partial<ResolvedChoice> = { ...choice };
+      delete shown.subject;
+      return shown as AuthenticationChoice;
+    }),
   };
 }

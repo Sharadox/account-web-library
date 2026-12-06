@@ -5,10 +5,8 @@ import type { Solution } from "@sharadox/protection-web-library/proof-of-work/ty
 import { spendFromCap } from "@sharadox/protection-web-library/spending-cap";
 import { accountLimits } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import {
-  AUTHENTICATION_CODE_RESEND_SECONDS,
-  createAuthenticationCode,
-} from "@sharadox/account-web-library/authentication-code";
+import { AUTHENTICATION_CODE_RESEND_SECONDS } from "@sharadox/account-web-library/authentication-code-timing";
+import { createAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import type {
   AuthenticationCodeSending,
   AuthenticationCodeSendingResult,

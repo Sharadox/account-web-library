@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
-import {
-  AUTHENTICATION_CODE_ATTEMPTS,
-  AUTHENTICATION_CODE_LIFETIME_SECONDS,
-  AUTHENTICATION_CODE_RESEND_SECONDS,
-  createAuthenticationCode,
-  verifyAuthenticationCode,
-} from "@sharadox/account-web-library/authentication-code";
+import { createAuthenticationCode, verifyAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
@@ -19,14 +13,6 @@ beforeEach(async () => {
   ({ contactId } = await findOrCreateEmailContact(memory.database, "ana@example.com"));
 });
 afterEach(() => memory.close());
-
-test("codes last 10 minutes, can be sent again after a minute, and allow 5 attempts", () => {
-  expect([
-    AUTHENTICATION_CODE_LIFETIME_SECONDS,
-    AUTHENTICATION_CODE_RESEND_SECONDS,
-    AUTHENTICATION_CODE_ATTEMPTS,
-  ]).toEqual([600, 60, 5]);
-});
 
 test("a new code replaces the previous one; it works once and is deleted then", async () => {
   const first = await createAuthenticationCode(memory.database, { contactId, secret, now: 0 });

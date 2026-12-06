@@ -1,5 +1,5 @@
 import type { Challenge, Solution } from "@sharadox/protection-web-library/proof-of-work/type";
-import type { MethodChoice } from "@sharadox/account-web-library/authentication-method/type";
+import type { MethodChoice } from "@sharadox/account-web-library/method-list/type";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 
 /** What every sign-in action answers. */

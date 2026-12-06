@@ -24,8 +24,8 @@ test("an Authentication completed on an Access counts for 10 minutes", async () 
   await markAccessAuthenticated(memory.database, { accessId: access.accessId, now: 1_000 });
   const after = await readAccess(memory.database, { token: access.token });
   expect(after!.authenticatedAt).toEqual(new Date(1_000));
-  expect(isRecentlyAuthenticated(after!, 600_999)).toBe(true);
-  expect(isRecentlyAuthenticated(after!, 601_000)).toBe(false);
+  expect(isRecentlyAuthenticated(after!, 601_000)).toBe(true);
+  expect(isRecentlyAuthenticated(after!, 601_001)).toBe(false);
   await markAccessAuthenticated(memory.database, { accessId: access.accessId });
   expect(isRecentlyAuthenticated((await readAccess(memory.database, { token: access.token }))!)).toBe(true);
 });
