@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import { Suspense, use, useId, useState } from "react";
+import { Suspense, use, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
+import { TextArea } from "@sharadox/interface-web-library/text-area";
 import { formatClock, useCountdown } from "@sharadox/account-web-library/account-countdown";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { keyWord } from "@sharadox/account-web-library/key-words";
@@ -60,7 +61,6 @@ function BanScreenView({
   const [statement, setStatement] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
-  const statementId = useId();
   const loading = say(ACCOUNT_WORDS.common.loading, locale);
   const penalties = ban?.penalties ?? [undefined];
 
@@ -131,16 +131,15 @@ function BanScreenView({
         title={say(words.askReview, locale)}
         closeLabel={say(ACCOUNT_WORDS.common.close, locale)}
       >
-        <div className={styles.field}>
-          <label htmlFor={statementId}>{say(words.statement, locale)}</label>
-          <textarea
-            id={statementId}
-            value={statement}
-            maxLength={PENALTY_REVIEW_STATEMENT_MAXIMUM_LENGTH}
-            rows={5}
-            onChange={(event) => setStatement(event.target.value)}
-          />
-        </div>
+        <TextArea
+          className={styles.field}
+          label={say(words.statement, locale)}
+          hint={say(ACCOUNT_WORDS.error.statement, locale)}
+          value={statement}
+          maxLength={PENALTY_REVIEW_STATEMENT_MAXIMUM_LENGTH}
+          rows={5}
+          onChange={(event) => setStatement(event.target.value)}
+        />
         <div className={styles.buttons}>
           <Button disabled={statement.trim() === ""} onClick={() => void sendReview()}>
             {say(words.send, locale)}
