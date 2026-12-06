@@ -1,4 +1,5 @@
 import { emailLayout } from "@sharadox/email-web-library/email-layout";
+import { communicationDisablingLink } from "@sharadox/account-web-library/communication-disabling-link";
 import type {
   CodeDelivery,
   ContactChannel,
@@ -6,6 +7,20 @@ import type {
   NoticeDelivery,
 } from "@sharadox/account-web-library/contact-channel/type";
 import type { EmailChannelOptions } from "@sharadox/account-web-library/email-channel/type";
+
+type NoticeOf<Kind extends Notice["kind"]> = Extract<Notice, { kind: Kind }>;
+
+/** The words of one notice; `link` names the link that turns this kind of notice off, when it has one. */
+interface NoticeWords<Kind extends Notice["kind"]> {
+  subject: string;
+  heading: string;
+  body: (notice: NoticeOf<Kind>) => string[];
+  link?: string;
+}
+
+/** The day a notice names (`yyyy-mm-dd`), written out in the reader's language. */
+const longDate = (day: string, language: string) =>
+  new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
 interface Words {
   language: string;
@@ -18,7 +33,7 @@ interface Words {
   ignore: string;
   never: string;
   closing: string;
-  notice: Record<Notice["kind"], { subject: string; heading: string; body: (notice: Notice) => string[] }>;
+  notice: { [Kind in Notice["kind"]]: NoticeWords<Kind> };
 }
 
 const ENGLISH: Words = {
@@ -39,6 +54,15 @@ const ENGLISH: Words = {
         `${notice.address} can now be used to sign in to your account.`,
         "If it wasn't you, sign in, remove it, and delete the Accesses you don't recognize.",
       ],
+    },
+    "inactivity-warning": {
+      subject: "Account · Inactivity Warning",
+      heading: "Your Account Will Be Deleted",
+      body: (notice) => [
+        `Your account hasn't been used for a long time, so it will be deleted in ${notice.monthsLeft} ${notice.monthsLeft === 1 ? "month" : "months"}, on ${longDate(notice.deletionOn, "en-US")}, with everything in it.`,
+        "To keep it, sign in before then: an account is deleted only after two years without being used.",
+      ],
+      link: "Turn Off Inactivity Warnings",
     },
   },
 };
@@ -62,6 +86,15 @@ const PORTUGUESE: Words = {
         "Se não foi você, entre, remova-o e elimine os Acessos que não reconhece.",
       ],
     },
+    "inactivity-warning": {
+      subject: "Conta · Aviso de Inatividade",
+      heading: "A Sua Conta Vai Ser Eliminada",
+      body: (notice) => [
+        `A sua conta não é usada há muito tempo, por isso será eliminada dentro de ${notice.monthsLeft} ${notice.monthsLeft === 1 ? "mês" : "meses"}, a ${longDate(notice.deletionOn, "pt-PT")}, com tudo o que contém.`,
+        "Para a manter, entre antes dessa data: uma conta só é eliminada após dois anos sem ser usada.",
+      ],
+      link: "Desligar os Avisos de Inatividade",
+    },
   },
 };
 
@@ -70,7 +103,8 @@ const PORTUGUESE: Words = {
  * English or European Portuguese (any `pt` reader). Every code comes in one and the same email, "Account ·
  * Authentication Code"; every subject starts with "Account · " ("Conta · ") and the sender's name says whose. The
  * code is in the body only, one box per digit, never the subject (lock screens show subjects), with no link to click:
- * nothing to imitate in a phishing email.
+ * nothing to imitate in a phishing email. An inactivity warning carries one link, to `siteAddress`'s
+ * `COMMUNICATION_DISABLING_PATH`, that turns those warnings off without a Sign In.
  *
  * @example
  * const channel = createEmailChannel({ sender: createAmazonSesSender(configuration), from, design });
@@ -80,6 +114,7 @@ export function createEmailChannel({
   sender,
   from,
   design,
+  siteAddress,
   logos = [],
   now = Date.now,
 }: EmailChannelOptions): ContactChannel {
@@ -119,22 +154,32 @@ export function createEmailChannel({
     },
     async notify({ address, language, notice }: NoticeDelivery) {
       const words = wordsFor(language);
-      const message = words.notice[notice.kind];
-      const paragraphs = message.body(notice);
+      const message = words.notice[notice.kind] as NoticeWords<Notice["kind"]>;
+      const paragraphs = message.body(notice as never);
+      const href = notice.kind === "inactivity-warning" ? communicationDisablingLink(siteAddress, notice.ticket) : "";
+      const link = message.link === undefined ? [] : [{ label: message.link, value: message.link, href }];
       const html = emailLayout(
         {
           language: words.language,
           preview: message.heading,
           eyebrow: design.name,
           heading: message.heading,
-          rows: [],
+          rows: link,
           paragraphs,
           closing: words.closing,
         },
         design,
         carried,
       );
-      const text = [message.heading, "", ...paragraphs, "", words.closing, design.name].join("\n");
+      const text = [
+        message.heading,
+        "",
+        ...paragraphs,
+        ...link.flatMap((row) => ["", `${row.label}: ${row.href}`]),
+        "",
+        words.closing,
+        design.name,
+      ].join("\n");
       await sender.send({ from, to: address, subject: message.subject, html, text, ...images });
     },
   };

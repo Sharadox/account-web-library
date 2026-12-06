@@ -17,7 +17,8 @@ export interface ExportedPunishmentReview {
  */
 export interface AccountExport {
   exportedAt: string;
-  account: { name: string; createdAt: string };
+  /** `lastActiveOn`: the last day it was active (`yyyy-mm-dd`, UTC), its creation day until then. */
+  account: { name: string; createdAt: string; lastActiveOn: string };
   identifier: string;
   emails: { address: string; required: boolean; createdAt: string }[];
   authenticationMethods: { kind: "email" | "authenticator-application"; required: boolean; createdAt: string }[];

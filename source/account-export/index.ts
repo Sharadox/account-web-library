@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountExport } from "@sharadox/account-web-library/account-export/type";
+import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import { activePunishments } from "@sharadox/account-web-library/punishment-list";
 
 const iso = (date: Date) => date.toISOString();
@@ -8,7 +9,7 @@ const isoOrNull = (date: Date | null) => (date === null ? null : date.toISOStrin
 
 /**
  * Everything the account model keeps about an account, for downloading one's own data (GDPR articles 15 and 20):
- * its Name, Identifier, Emails, Authentication Methods, Accesses, Authorization Groups, Applications owned,
+ * its Name, creation and last active day, Identifier, Emails, Authentication Methods, Accesses, Authorization Groups, Applications owned,
  * Notifications, disabled Communications, Avatar and the Punishments in force with their Reviews. Never a secret, a
  * token or a hash. Undefined for an account that doesn't exist.
  *
@@ -28,6 +29,7 @@ export async function exportAccount(
     .where("account.id", "=", accountId)
     .executeTakeFirst();
   if (!account) return undefined;
+  const lastActiveOn = (await readLastActiveDay(database, { accountId }))!;
   const methods = await database
     .selectFrom("authentication_method")
     .leftJoin(
@@ -139,7 +141,7 @@ export async function exportAccount(
           .execute();
   return {
     exportedAt: iso(new Date(now)),
-    account: { name: account.name, createdAt: iso(account.created_at) },
+    account: { name: account.name, createdAt: iso(account.created_at), lastActiveOn },
     identifier: account.value,
     emails: methods
       .filter((method) => method.address !== null)

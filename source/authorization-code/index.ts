@@ -1,3 +1,4 @@
+import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import type { Kysely } from "kysely";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -88,7 +89,7 @@ export async function issueAuthorizationCode(
  * Exchanges an authorization code for an Access given to the Application (opaque: the Application reads it back
  * through introspection). In order: the rate limit per address group; the Application, and its secret when it has
  * one; the code, spent at once whatever happens next (single use), refused once expired or for a wrong PKCE
- * verifier. The Access works only for that Application and never expires (the account deletes it in Account Settings, or the
+ * verifier. A Sign In with an Application is activity (`recordActivity`). The Access works only for that Application and never expires (the account deletes it in Account Settings, or the
  * Application signs out).
  *
  * @example
@@ -134,6 +135,7 @@ export async function exchangeAuthorizationCode(
         applicationId: application.id,
         now,
       });
+      await recordActivity(transaction, { accountId: stored.account_id, now });
       return { exchanged: true, token: access.token, accessId: access.accessId };
     });
 }

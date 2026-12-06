@@ -2,6 +2,7 @@ import { setUpAccountApplication } from "@sharadox/account-web-library/account-a
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { readAccess } from "@sharadox/account-web-library/access-read";
+import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import { requestAuthenticationCode } from "@sharadox/account-web-library/authentication-code-request";
 import { completeAuthentication } from "@sharadox/account-web-library/authentication-completion";
 import { proveAuthenticationMethod } from "@sharadox/account-web-library/authentication-proof";
@@ -71,6 +72,7 @@ test("signing in, once complete, creates an Access without specific Authorizatio
   });
   if (done.status !== "signed-in") throw new Error(done.status);
   expect(done).toMatchObject({ accountId: ana.accountId, expiresAt: null });
+  expect(await readLastActiveDay(test_.server.database, { accountId: ana.accountId })).toBe("1970-01-01");
   const temporary = await completeAuthentication(test_.server, {
     ticket,
     deleteAfterThirtyDays: true,
