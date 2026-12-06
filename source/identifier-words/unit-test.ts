@@ -19,7 +19,7 @@ test("the account system's own identifiers: Actions, Communications and Punishme
   const words = accountIdentifierWords("pt");
   expect(words["account-deletion"]).toBe("Eliminar a Conta");
   expect(words["authentication-code"]).toBe("Códigos de Autenticação");
-  expect(words.ban).toBe("Suspensão");
+  expect(words.ban).toBe("Banimento");
   expect(accountIdentifierWords("en", "luis-pires-decor")["luis-pires-decor.sign-out"]).toBe("Sign Out");
   expect(accountIdentifierWords("en").ban).toBe("Ban");
   expect(accountIdentifierWords("en")["inactivity-warning"]).toBe("Inactivity Warnings");

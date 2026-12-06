@@ -112,3 +112,12 @@ test("explains every refusal of an upload and of deleting files", () => {
     "Esse ficheiro esconde outro tipo de ficheiro, por isso foi recusado.",
   );
 });
+
+test("a Ban is a Banimento in Portuguese, never a Suspensão, and the Sign In box uses the library's verb", () => {
+  const portuguese = JSON.stringify(ACCOUNT_WORDS, (key, value: unknown) => (key === "en" ? undefined : value));
+  expect(portuguese).not.toMatch(/suspens/i);
+  expect(ACCOUNT_WORDS.account.ban.pt).toBe("Banimento");
+  expect(ACCOUNT_WORDS.ban.title.pt).toBe("A Sua Conta Está Banida");
+  expect(ACCOUNT_WORDS.rules.permanentBan.pt).toBe("Banimento Permanente");
+  expect(ACCOUNT_WORDS.authentication.deleteAfterThirtyDays.pt).toBe("Eliminar este Acesso após 30 dias");
+});

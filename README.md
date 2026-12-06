@@ -72,7 +72,9 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
   `s3:prefix = <branch>/*` (without it a missing object answers 403 and deletions can't be confirmed); whatever calls
   `deleteBranchFiles` needs `ListBucket` and `DeleteObject` on the deleted branch's prefix.
 - **Emails:** `createEmailChannel({ sender, from, design, siteAddress, logos? })`. `siteAddress` is the account site;
-  the inactivity warning links to its `COMMUNICATION_DISABLING_PATH` route.
+  the inactivity warning links to its `COMMUNICATION_DISABLING_PATH` route, and carries the same link as RFC 8058's
+  one-click unsubscribe (`List-Unsubscribe`, `List-Unsubscribe-Post: List-Unsubscribe=One-Click`), so the route's POST
+  must accept the ticket from the query.
 
 ## Storage
 
@@ -268,7 +270,7 @@ true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-
 ## Punishments
 
 - `/punishment-type`: `PunishmentType` (`"ban"`), `PUNISHMENT_TYPES`, `punishmentTypeIds(database)`. Each type is a
-  `punishment_type` row by identifier; its words come from `accountIdentifierWords` ("Ban" / "Suspensão").
+  `punishment_type` row by identifier; its words come from `accountIdentifierWords` ("Ban" / "Banimento").
 - `/rule`: `defineRule(database, { actorAccountId, applicationId, identifier, punishments: { type, seconds }[] })`
   (`seconds`: how long; null: permanent; one per type; defining again changes them), `deleteRule`, `listRules` → `{
 id, identifier, punishments }[]`. Refusals: `owner`, `defined-identifier-invalid`, `ban-invalid`, `punishment-invalid`.

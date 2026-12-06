@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.7.1
+
+Portuguese words: a Ban is a Banimento (never Suspensão), and the Sign In box says Eliminar este Acesso após 30 dias. Inactivity warnings carry RFC 8058's one-click unsubscribe headers (List-Unsubscribe, List-Unsubscribe-Post) with the link that turns them off (email-web-library 0.9.0).
+
 ## 0.7.0
 
 Penalty becomes Punishment, with a punishment_type table (ban first) and Rules carrying Punishments; the database keeps identifiers, unique without regard to case, never display text (migration 0002-punishment-and-identifier, forward only). An Access is valid in one Application only (createAccess needs applicationId, readAccess needs applicationIdentifier). Sign In Accesses never expire unless the new Delete this Access after 30 days box is checked (signInAccessSeconds removed). Proof of work on every Authentication step (startAction replaces the view prop). Accounts idle for two years are deleted after warnings 6, 3 and 1 months before, which can be turned off by a signed link (createEmailChannel needs siteAddress). Deleting an account deletes the Applications it owns, files first. One upload check for every upload (checkUpload, sharp; image-check removed). File keys are <branch>/<area>/<thing>/<id>.<extension> (fileStorageBranch replaces fileStorageEnvironment), with a daily orphan sweep and deleteBranchFiles. prepareAccountSystem makes preview accounts on development branches only. The AccessCreationPanel chooses the Access's one Application.
