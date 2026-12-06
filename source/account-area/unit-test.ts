@@ -18,11 +18,8 @@ test("six areas for administrators, five for everyone else, each one page with i
   ]);
   expect(all[2]!.sections).toEqual([
     { key: "methods", label: "Authentication Methods", href: "/en/security#methods" },
-    { key: "devices", label: "Devices", href: "/en/security#devices" },
-    { key: "connected", label: "Connected Applications", href: "/en/security#connected" },
-    { key: "agents", label: "Agents", href: "/en/security#agents" },
-    { key: "keys", label: "API Keys", href: "/en/security#keys" },
-    { key: "activity", label: "Activity", href: "/en/security#activity" },
+    { key: "accesses", label: "Accesses", href: "/en/security#accesses" },
+    { key: "applications", label: "Applications", href: "/en/security#applications" },
   ]);
   expect(all[0]!.href).toBe("/en");
   expect(all[1]!.href).toBe("/en/profile");
@@ -39,9 +36,9 @@ test("addresses, the sections that exist, and the area an address is in", () => 
   expect(accountAreaOfPath("/pt/privacy")).toBeUndefined();
   expect(accountSectionPath("en", "overview")).toBe("/en");
   expect(accountSectionPath("en", "overview", "summary")).toBe("/en");
-  expect(isAccountSection("administration", "bans")).toBe(true);
-  expect(isAccountSection("privacy", "bans")).toBe(true);
-  expect(isAccountSection("security", "picture")).toBe(false);
+  expect(isAccountSection("administration", "penalty-reviews")).toBe(true);
+  expect(isAccountSection("privacy", "penalties")).toBe(true);
+  expect(isAccountSection("security", "avatar")).toBe(false);
   expect(isAccountSection("overview", "summary")).toBe(false);
   expect(isAccountSection("nowhere", "summary")).toBe(false);
   expect(accountAreaOfPath("/en")).toBe("overview");

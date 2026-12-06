@@ -1,9 +1,9 @@
 {
   "name": "@sharadox/account-web-library",
-  "version": "0.5.2",
-  "description": "Passwordless accounts for web applications: one-time codes, two-factor, roles, bans and OpenID Connect for people and agents.",
+  "version": "0.6.0",
+  "description": "Passwordless accounts for web applications: Authentication Codes, Authenticator Applications, Accesses, Applications with Authorization Groups, Penalties and Sign In with an Application.",
   "private": false,
-  "license": "SEE LICENSE IN LICENCA.md",
+  "license": "SEE LICENSE IN LICENSE.md",
   "author": "Sharadox <contact@sharadox.com>",
   "type": "module",
   "exports": {
@@ -22,9 +22,8 @@
   },
   "files": [
     "distribution",
-    "LICENCA.md",
     "LICENSE.md",
-    "NOTICE.md"
+    "source/license"
   ],
   "sideEffects": false,
   "engines": {

@@ -39,11 +39,11 @@ const security = () => (
     <AccountSection id="methods" title="Authentication Methods" description="Every way you can sign in.">
       <p>Methods</p>
     </AccountSection>
-    <AccountSection id="devices" title="Devices">
-      <p>Devices list</p>
+    <AccountSection id="accesses" title="Accesses">
+      <p>Accesses list</p>
     </AccountSection>
-    <AccountSection id="activity" title="Activity">
-      <p>Activity list</p>
+    <AccountSection id="applications" title="Applications">
+      <p>Applications list</p>
     </AccountSection>
   </AccountShell>
 );
@@ -56,12 +56,12 @@ test("the areas across the top, the area's heading, and its sections to jump to"
   expect(within(areas).getByRole("link", { name: "Security" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Security");
   const sections = screen.getByRole("navigation", { name: "Sections" });
-  const devices = within(sections).getByRole("link", { name: "Devices" });
-  expect(devices.getAttribute("href")).toBe("/en/security#devices");
+  const devices = within(sections).getByRole("link", { name: "Accesses" });
+  expect(devices.getAttribute("href")).toBe("/en/security#accesses");
   expect(within(sections).getByRole("link", { name: "Authentication Methods" }).getAttribute("aria-current")).toBe(
     "true",
   );
-  expect(screen.getByRole("region", { name: "Devices" }).textContent).toContain("Devices list");
+  expect(screen.getByRole("region", { name: "Accesses" }).textContent).toContain("Accesses list");
   expect(screen.getByText("Every way you can sign in.")).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1 }).closest("[data-sections]")).toBeTruthy();
 });
@@ -70,25 +70,25 @@ test("a jump glides to its section (under the bar) and marks it; reading further
   path = "/en/security";
   render(security());
   const sections = screen.getByRole("navigation", { name: "Sections" });
-  place({ methods: 100, devices: 900, activity: 1_600 });
-  fireEvent.click(within(sections).getByRole("link", { name: "Activity" }));
+  place({ methods: 100, accesses: 900, applications: 1_600 });
+  fireEvent.click(within(sections).getByRole("link", { name: "Applications" }));
   expect(glideTo).toHaveBeenCalledWith(1_600);
-  expect(window.location.hash).toBe("#activity");
-  expect(within(sections).getByRole("link", { name: "Activity" }).getAttribute("aria-current")).toBe("true");
+  expect(window.location.hash).toBe("#applications");
+  expect(within(sections).getByRole("link", { name: "Applications" }).getAttribute("aria-current")).toBe("true");
   // While the jump holds, scrolling doesn't move the mark; once the reader scrolls themselves, it follows.
   scroll(10);
-  expect(within(sections).getByRole("link", { name: "Activity" }).getAttribute("aria-current")).toBe("true");
+  expect(within(sections).getByRole("link", { name: "Applications" }).getAttribute("aria-current")).toBe("true");
   fireEvent.wheel(window);
-  place({ methods: -800, devices: 100, activity: 700 });
+  place({ methods: -800, accesses: 100, applications: 700 });
   scroll(900);
-  expect(within(sections).getByRole("link", { name: "Devices" }).getAttribute("aria-current")).toBe("true");
-  place({ methods: 100, devices: 900, activity: 1_600 });
+  expect(within(sections).getByRole("link", { name: "Accesses" }).getAttribute("aria-current")).toBe("true");
+  place({ methods: 100, accesses: 900, applications: 1_600 });
   scroll(0);
   expect(within(sections).getByRole("link", { name: "Authentication Methods" }).getAttribute("aria-current")).toBe(
     "true",
   );
   // Above the first section, the first is the one read.
-  place({ methods: 400, devices: 900, activity: 1_600 });
+  place({ methods: 400, accesses: 900, applications: 1_600 });
   scroll(5);
   expect(within(sections).getByRole("link", { name: "Authentication Methods" }).getAttribute("aria-current")).toBe(
     "true",
@@ -96,21 +96,21 @@ test("a jump glides to its section (under the bar) and marks it; reading further
   // At the very bottom, the last section is the one read, however short.
   Object.defineProperty(document.documentElement, "scrollHeight", { value: 1_000, configurable: true });
   scroll(1_000 - window.innerHeight + 5);
-  expect(within(sections).getByRole("link", { name: "Activity" }).getAttribute("aria-current")).toBe("true");
+  expect(within(sections).getByRole("link", { name: "Applications" }).getAttribute("aria-current")).toBe("true");
   // A click that opens a new tab is left to the browser.
-  fireEvent.click(within(sections).getByRole("link", { name: "Activity" }), { metaKey: true });
+  fireEvent.click(within(sections).getByRole("link", { name: "Applications" }), { metaKey: true });
   expect(glideTo).toHaveBeenCalledOnce();
   // Many scroll events wait for one frame; with no sections on the page, the mark stays.
-  document.getElementById("devices")!.id = "gone";
+  document.getElementById("accesses")!.id = "gone";
   document.getElementById("methods")!.id = "gone-too";
-  document.getElementById("activity")!.id = "gone-also";
+  document.getElementById("applications")!.id = "gone-also";
   fireEvent.wheel(window);
   act(() => {
     fireEvent.scroll(window);
     fireEvent.scroll(window);
     vi.advanceTimersToNextFrame();
   });
-  expect(within(sections).getByRole("link", { name: "Activity" }).getAttribute("aria-current")).toBe("true");
+  expect(within(sections).getByRole("link", { name: "Applications" }).getAttribute("aria-current")).toBe("true");
 });
 
 test("after a jump, the glide is aimed again while what is above fills in, until the reader scrolls or time passes", () => {
@@ -126,15 +126,19 @@ test("after a jump, the glide is aimed again while what is above fills in, until
     disconnect() {}
   } as unknown as typeof ResizeObserver;
   render(security());
-  place({ activity: 1_000 });
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Activity" }));
-  place({ activity: 1_400 });
+  place({ applications: 1_000 });
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Applications" }),
+  );
+  place({ applications: 1_400 });
   act(() => resized());
   expect(glideTo).toHaveBeenLastCalledWith(1_400);
   fireEvent.keyDown(window);
   act(() => resized());
   expect(glideTo).toHaveBeenCalledTimes(2);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Activity" }));
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Applications" }),
+  );
   act(() => vi.advanceTimersByTime(3_000));
   act(() => resized());
   expect(glideTo).toHaveBeenCalledTimes(3);
@@ -151,16 +155,16 @@ test("a jump while the area's page is still on its way: marked and in the addres
     disconnect() {}
   } as unknown as typeof ResizeObserver;
   render(security());
-  document.getElementById("devices")!.id = "not-yet";
+  document.getElementById("accesses")!.id = "not-yet";
   const sections = screen.getByRole("navigation", { name: "Sections" });
-  fireEvent.click(within(sections).getByRole("link", { name: "Devices" }));
-  expect(window.location.hash).toBe("#devices");
-  expect(within(sections).getByRole("link", { name: "Devices" }).getAttribute("aria-current")).toBe("true");
+  fireEvent.click(within(sections).getByRole("link", { name: "Accesses" }));
+  expect(window.location.hash).toBe("#accesses");
+  expect(within(sections).getByRole("link", { name: "Accesses" }).getAttribute("aria-current")).toBe("true");
   expect(glideTo).not.toHaveBeenCalled();
   act(() => resized());
   expect(glideTo).not.toHaveBeenCalled();
-  document.getElementById("not-yet")!.id = "devices";
-  place({ devices: 900 });
+  document.getElementById("not-yet")!.id = "accesses";
+  place({ accesses: 900 });
   act(() => resized());
   expect(glideTo).toHaveBeenLastCalledWith(900);
   window.location.hash = "";
@@ -168,7 +172,7 @@ test("a jump while the area's page is still on its way: marked and in the addres
 
 test("an address with a section opens there", () => {
   path = "/en/security";
-  window.location.hash = "#devices";
+  window.location.hash = "#accesses";
   const scrolled = vi.fn();
   Element.prototype.scrollIntoView = scrolled;
   render(security());

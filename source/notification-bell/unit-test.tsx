@@ -42,7 +42,8 @@ test("a badge with the unread count; opening loads the latest behind a skeleton"
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
   await act(async () => finish(page()));
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
-  expect(screen.getByText("New Sign-In on a Browser Not Used Before")).toBeTruthy();
+  expect(screen.getByText("An Email Was Added to Your Account")).toBeTruthy();
+  expect(screen.getByText("new-sign-in")).toBeTruthy();
   expect(screen.getByRole("link", { name: "See All Notifications" }).getAttribute("href")).toBe(
     "/en/notifications/inbox",
   );

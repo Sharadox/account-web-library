@@ -43,29 +43,6 @@ test("sends the code once the boxes are full, shows a refusal, and starts the bo
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a recovery code goes in one field, in Portuguese too", async () => {
-  const submit = vi.fn(async () => null);
-  render(
-    <CodeDialog
-      locale="pt"
-      open
-      onClose={() => {}}
-      title="Código"
-      text="Escreva um código."
-      kind="recovery"
-      onSubmit={submit}
-    />,
-  );
-  fireEvent.change(screen.getByLabelText("Código de Recuperação"), { target: { value: "ABCD-EFGH" } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Confirmar" })));
-  expect(submit).toHaveBeenCalledWith("ABCD-EFGH");
-  expect(screen.queryByRole("button", { name: "Enviar Novo Código" })).toBeNull();
-  const form = screen.getByRole("button", { name: "Confirmar" }).closest("form")!;
-  (form.querySelector("input[name=code]") as HTMLInputElement).removeAttribute("name");
-  await act(async () => fireEvent.submit(form));
-  expect(submit).toHaveBeenLastCalledWith("");
-});
-
 test("an emailed code counts down to its expiry, then offers a new code or cancelling", async () => {
   vi.useFakeTimers();
   try {

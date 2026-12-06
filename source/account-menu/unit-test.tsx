@@ -32,9 +32,9 @@ test("one account: who it is with its role chips, settings, add another, sign ou
   menu();
   open();
   expect(screen.getByText("@ana")).toBeTruthy();
-  expect(screen.getByRole("list", { name: "Roles" }).textContent).toBe("Administrator");
+  expect(screen.getByRole("list", { name: "Authorization Groups" }).textContent).toBe("Administrator");
   expect(screen.getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe("/en");
-  expect(screen.getByRole("link", { name: "Add Another Account" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Add Account" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Sign Out" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Switch Account" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Sign Out of All Accounts" })).toBeNull();
@@ -46,20 +46,20 @@ test("one account: who it is with its role chips, settings, add another, sign ou
 test("several accounts: Switch Account turns the menu into the list, Back returns; sign out of all", () => {
   menu({ others: [bea], administrationHref: "/en/administration/accounts", current: { ...ana, roles: [] } });
   open();
-  expect(screen.queryByRole("list", { name: "Roles" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Authorization Groups" })).toBeNull();
   expect(screen.getByRole("link", { name: "Administration" })).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "Add Another Account" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Add Account" })).toBeNull();
   expect(screen.getByRole("button", { name: "Sign Out of All Accounts" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Switch Account" }));
   expect(screen.queryByRole("link", { name: "Account Settings" })).toBeNull();
   expect(document.querySelector('[aria-current="true"]')!.textContent).toContain("Ana Silva");
   const switchTo = screen.getByRole("button", { name: /Bea/ });
   expect((switchTo.closest("form")!.querySelector("input") as HTMLInputElement).value).toBe("b");
-  expect(screen.getByRole("link", { name: "Add Another Account" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Add Account" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByRole("link", { name: "Account Settings" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Switch Account" }));
-  fireEvent.click(screen.getByRole("link", { name: "Add Another Account" }));
+  fireEvent.click(screen.getByRole("link", { name: "Add Account" }));
   expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 });
 

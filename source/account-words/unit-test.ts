@@ -17,7 +17,7 @@ test("every phrase is in both languages, never empty", () => {
 test("explains refusals, waits and anything unknown", () => {
   expect(explainRefusal({ reason: "identifier-taken" }, "en")).toBe("That identifier is taken. Try another.");
   expect(explainRefusal({ reason: "banned" }, "en")).toBe(
-    "While your account is banned, you can only download your data, appeal, change your notification preferences or delete your account.",
+    "While your Account is under a Ban, you can only see the Ban, ask for a Penalty Review, delete the Account, sign out or add another Account.",
   );
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 30 }, "en")).toBe("Too many tries. Wait 1 minute.");
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 150 }, "pt")).toBe(
@@ -27,16 +27,7 @@ test("explains refusals, waits and anything unknown", () => {
   expect(explainRefusal({ reason: "who-knows" }, "en")).toBe("Something went wrong. Please try again.");
 });
 
-test("every action of applications, agents and keys has words in the activity", () => {
-  for (const action of [
-    "grant.approved",
-    "grant.revoked",
-    "agent.created",
-    "agent.removed",
-    "agent-key.added",
-    "agent-key.revoked",
-    "api-key.created",
-    "api-key.revoked",
-  ])
-    expect(ACCOUNT_WORDS.activity).toHaveProperty([action]);
+test("every Action of the account system has its words", async () => {
+  const { ACCOUNT_ACTIONS } = await import("@sharadox/account-web-library/account-application");
+  for (const { key } of ACCOUNT_ACTIONS) expect(ACCOUNT_WORDS.action).toHaveProperty([key]);
 });

@@ -19,10 +19,9 @@ export const ACCOUNT_AREAS: readonly {
     key: "profile",
     path: "profile",
     sections: [
-      ["picture", S.picture],
+      ["avatar", S.picture],
       ["name", S.name],
       ["identifier", S.identifier],
-      ["birthday", S.birthday],
     ],
   },
   {
@@ -30,11 +29,8 @@ export const ACCOUNT_AREAS: readonly {
     path: "security",
     sections: [
       ["methods", S.methods],
-      ["devices", S.devices],
-      ["connected", S.connected],
-      ["agents", S.agents],
-      ["keys", S.keys],
-      ["activity", S.activity],
+      ["accesses", S.accesses],
+      ["applications", S.applications],
     ],
   },
   {
@@ -42,7 +38,7 @@ export const ACCOUNT_AREAS: readonly {
     path: "notifications",
     sections: [
       ["inbox", S.inbox],
-      ["preferences", S.preferences],
+      ["communications", S.preferences],
     ],
   },
   {
@@ -50,7 +46,7 @@ export const ACCOUNT_AREAS: readonly {
     path: "data",
     sections: [
       ["download", S.download],
-      ["bans", S.bans],
+      ["penalties", S.bans],
       ["deletion", S.deletion],
     ],
   },
@@ -58,10 +54,8 @@ export const ACCOUNT_AREAS: readonly {
     key: "administration",
     path: "administration",
     sections: [
-      ["accounts", S.accounts],
-      ["roles", S.roles],
-      ["bans", S.banList],
-      ["appeals", S.appeals],
+      ["authorization-groups", S.roles],
+      ["penalty-reviews", S.appeals],
       ["rules", S.rules],
     ],
   },
@@ -72,7 +66,7 @@ export const ACCOUNT_AREAS: readonly {
  * `/<locale>/<area>` (the privacy area `/<locale>/data`), a section `/<locale>/<area>#<section>`.
  *
  * @example
- * accountSectionPath("en", "security", "devices"); // "/en/security#devices"
+ * accountSectionPath("en", "security", "accesses"); // "/en/security#accesses"
  */
 export function accountSectionPath(locale: string, area: AccountAreaKey, section?: string): string {
   if (area === "overview") return `/${locale}`;

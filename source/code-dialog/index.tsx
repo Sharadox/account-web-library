@@ -1,10 +1,9 @@
 "use client";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@sharadox/interface-web-library/button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { CodeBoxes } from "@sharadox/interface-web-library/code-boxes";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
-import { TextField } from "@sharadox/interface-web-library/text-field";
 import styles from "./index.module.scss";
 import type { CodeDialogProperties } from "@sharadox/account-web-library/code-dialog/type";
 
@@ -29,7 +28,6 @@ function CodeBody({
   locale,
   onClose,
   text,
-  kind = "digits",
   onSubmit,
   onResend,
   lifetimeSeconds,
@@ -78,47 +76,24 @@ function CodeBody({
         </div>
       ) : (
         <>
-          {kind === "digits" ? (
-            <CodeBoxes
-              key={attempt}
-              label={say(words.label, locale)}
-              digitLabel={say(words.digit, locale)}
-              ofLabel={say(words.of, locale)}
-              onComplete={submit}
-              invalid={Boolean(error)}
-              disabled={pending}
-              describedBy={error ? errorId : undefined}
-              autoFocus
-            />
-          ) : (
-            <form
-              className={styles.recovery}
-              onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                event.preventDefault();
-                void submit(String(new FormData(event.currentTarget).get("code") ?? ""));
-              }}
-            >
-              <TextField
-                key={attempt}
-                label={say(words.recoveryLabel, locale)}
-                name="code"
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus
-                required
-              />
-              <Button type="submit" pending={pending} pendingLabel={say(words.checking, locale)}>
-                {say(words.confirm, locale)}
-              </Button>
-            </form>
-          )}
+          <CodeBoxes
+            key={attempt}
+            label={say(words.label, locale)}
+            digitLabel={say(words.digit, locale)}
+            ofLabel={say(words.of, locale)}
+            onComplete={submit}
+            invalid={Boolean(error)}
+            disabled={pending}
+            describedBy={error ? errorId : undefined}
+            autoFocus
+          />
           {left !== undefined && (
             <p className={styles.countdown}>
               {say(words.expiresIn, locale)} {clock(left)}
             </p>
           )}
           <p className={styles.status} aria-live="polite">
-            {pending && kind === "digits" && say(words.checking, locale)}
+            {pending && say(words.checking, locale)}
             {resent && !pending && !error && say(words.resent, locale)}
           </p>
           {error && (
@@ -138,8 +113,7 @@ function CodeBody({
 }
 
 /**
- * A pop-up in the middle of the screen asking for a one-time code: 6 boxes sent the moment they're full (or one field
- * for a recovery code), a loader while it's checked, the reason when it's refused (the boxes start again), and "Send a
+ * A pop-up in the middle of the screen asking for a one-time code: 6 boxes sent the moment they're full, a loader while it's checked, the reason when it's refused (the boxes start again), and "Send a
  * new code" for emailed codes. With `lifetimeSeconds`, a countdown shows how long the code lasts; once it runs out,
  * only "Send a new code" and "Cancel" are left.
  *

@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.6.0
+
+The account model: Identifiers, Emails and Authenticator Applications as equal Authentication Methods; one Authentication flow for signing in, creating an Account and Actions; Accesses; Applications with Actions and Authorization Groups; Rules, Penalties and Penalty Reviews; Sign In with an Application (OAuth 2.0 with PKCE); Avatars stored in S3 as uploaded. One fresh migration. Removed: roles, bans, recovery codes, devices, agents, API keys, birthdays, OpenID Connect and the screens built on them. The license moves to version 0.2.0 (LICENSE.md, texts in source/license).
+
 ## 0.5.2
 
 The API document of the sign-in addresses (OpenAPI), and how a program gets in for llms.txt.

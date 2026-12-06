@@ -47,13 +47,13 @@ export function OverviewPanel({ locale, who, counts }: OverviewPanelProperties) 
     },
     {
       icon: "device",
-      title: say(words.section.devices, locale),
+      title: say(words.section.accesses, locale),
       detail: (
         <span className={styles.figure}>
           {number(counts?.devices)} {say(words.overview.devices, locale)}
         </span>
       ),
-      href: accountSectionPath(locale, "security", "devices"),
+      href: accountSectionPath(locale, "security", "accesses"),
     },
     {
       icon: "bell",

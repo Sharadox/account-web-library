@@ -19,7 +19,7 @@ test("who the account is, then a card per area with its number, each leading to 
   expect(
     screen.getByRole("link", { name: /Authentication Methods 3 ways to sign in 1 required/ }).getAttribute("href"),
   ).toBe("/en/security#methods");
-  expect(screen.getByRole("link", { name: /Devices 2 signed in/ }).getAttribute("href")).toBe("/en/security#devices");
+  expect(screen.getByRole("link", { name: /Accesses 2 signed in/ }).getAttribute("href")).toBe("/en/security#accesses");
   expect(screen.getByRole("link", { name: /Inbox 4 unread/ }).getAttribute("href")).toBe("/en/notifications#inbox");
   expect(screen.getByRole("link", { name: /Download Your Data/ }).getAttribute("href")).toBe("/en/data#download");
 });
@@ -41,7 +41,7 @@ test("one of each reads in the singular, in Portuguese too", () => {
 test("while on their way, only the picture, the name and the numbers are skeletons: the cards show at once", () => {
   const { container } = render(<OverviewPanel locale="en" />);
   expect(screen.getAllByRole("link")).toHaveLength(5);
-  expect(screen.getByText("Devices")).toBeTruthy();
+  expect(screen.getByText("Accesses")).toBeTruthy();
   expect(screen.getAllByRole("status", { name: "Loading…" })).toHaveLength(5);
   expect(container.querySelectorAll("[aria-hidden=true]").length).toBeGreaterThanOrEqual(2);
 });
