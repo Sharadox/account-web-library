@@ -59,7 +59,7 @@
     "@sharadox/icon-web-library": "0.7.0-development.36",
     "@sharadox/interface-web-library": "0.3.0-development.16",
     "@sharadox/internationalization-web-library": "0.4.1-development.39",
-    "@sharadox/protection-web-library": "0.1.0-development.12",
+    "@sharadox/protection-web-library": "0.1.0-single-use-challenge.8",
     "@sharadox/scroll-web-library": "0.7.4-development.55",
     "@sharadox/web-library": "0.12.0-development.49",
     "@vercel/oidc-aws-credentials-provider": "^3.3.21",
