@@ -1,6 +1,6 @@
 import { createMemoryFileStorage } from "@sharadox/account-web-library/memory-file-storage";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
-import type { CodeDelivery, NoticeDelivery } from "@sharadox/account-web-library/contact-channel/type";
+import type { CodeDelivery, CommunicationDelivery } from "@sharadox/account-web-library/contact-channel/type";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
 /** The root secret every test server uses. */
@@ -16,13 +16,13 @@ export const TEST_SECRET = "a-root-secret-of-at-least-thirty-two-characters";
 export async function createTestServer(): Promise<TestServer> {
   const memory = await createTestAccountDatabase();
   const codes: CodeDelivery[] = [];
-  const notices: NoticeDelivery[] = [];
+  const communications: CommunicationDelivery[] = [];
   return {
     server: {
       database: memory.database,
       emailChannel: {
         send: async (delivery) => void codes.push(delivery),
-        notify: async (delivery) => void notices.push(delivery),
+        communicate: async (delivery) => void communications.push(delivery),
       },
       fileStorage: createMemoryFileStorage(),
       secret: TEST_SECRET,
@@ -30,7 +30,7 @@ export async function createTestServer(): Promise<TestServer> {
       limits: { difficulty: 1 },
     },
     codes,
-    notices,
+    communications,
     close: memory.close,
   };
 }

@@ -1,7 +1,7 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 
 /** The areas of Account Settings, in the order of its menu. */
-export type AccountAreaKey = "profile" | "authentication" | "access" | "notifications" | "applications" | "data";
+export type AccountAreaKey = "profile" | "authentication" | "access" | "communications" | "applications" | "data";
 
 /** One area with its sections, as links. */
 export interface AccountArea {

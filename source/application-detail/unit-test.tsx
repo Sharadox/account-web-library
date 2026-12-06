@@ -10,7 +10,7 @@ const action = vi.fn(async () => null);
 
 test("everything an Application defines, one part under another", () => {
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <ApplicationDetailPanel
         locale="en"
         words={{}}
@@ -23,6 +23,8 @@ test("everything an Application defines, one part under another", () => {
           rules: [{ id: "r", identifier: "spam", punishments: [] }],
           returnAddresses: ["https://shop.example.com/back"],
           hasSecret: true,
+          languages: ["en"],
+          punishments: [],
         }}
         defineAction={action}
         deleteAction={action}
@@ -36,6 +38,9 @@ test("everything an Application defines, one part under another", () => {
         deleteRule={action}
         addReturnAddress={action}
         removeReturnAddress={action}
+        setLanguages={action}
+        issuePunishment={action}
+        liftPunishment={action}
         createSecret={vi.fn(async () => ({ status: "created" as const, secret: "s" }))}
         removeSecret={action}
       />
@@ -45,6 +50,8 @@ test("everything an Application defines, one part under another", () => {
     "Actions",
     "Authorization Groups",
     "Rules",
+    "Punishments",
+    "Languages",
     "Return Addresses",
     "Secret",
   ]);

@@ -16,7 +16,7 @@ beforeAll(() => {
 });
 
 const card = (identifier: Promise<string>, deleteAccount = vi.fn(async (): Promise<ScreenAnswer> => null)) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AccountDeletionCard locale="en" identifier={identifier} deleteAccount={deleteAccount} />
   </ToastProvider>
 );

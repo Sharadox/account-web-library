@@ -13,7 +13,7 @@ const sender: EmailSender = {
 };
 const channel = createEmailChannel({
   sender,
-  from: { name: "Luis Pires Decor", address: "notifications@web.luispiresdecor.com" },
+  from: { name: "Luis Pires Decor", address: "communications@web.luispiresdecor.com" },
   design: { name: "Luis Pires Decor", signature: [{ text: "luispiresdecor.com", href: "https://luispiresdecor.com" }] },
   siteAddress: "https://account.luispiresdecor.com",
   now: () => 0,
@@ -32,7 +32,7 @@ test("sends the code to the address, in the company's layout and as plain text, 
   await channel.send(delivery());
   const [message] = sent;
   expect(message).toMatchObject({
-    from: { name: "Luis Pires Decor", address: "notifications@web.luispiresdecor.com" },
+    from: { name: "Luis Pires Decor", address: "communications@web.luispiresdecor.com" },
     to: "ana@example.com",
     subject: "Account · Authentication Code",
   });
@@ -50,7 +50,7 @@ test("speaks European Portuguese for any Portuguese reader", async () => {
   await channel.send(delivery({ language: "pt-BR" }));
   expect(sent[0]!.subject).toBe("Conta · Código de Autenticação");
   expect(sent[0]!.text).toContain("durante 10 minutos");
-  expect(sent[0]!.html).toContain('lang="pt-PT"');
+  expect(sent[0]!.html).toContain('lang="pt"');
   sent.length = 0;
   await channel.send(delivery({ language: "pt", expiresAt: new Date(60_000) }));
   expect(sent[0]!.text).toContain("1 minuto.");
@@ -68,7 +68,7 @@ test("uses the clock by default and carries the logos when given", async () => {
   const logo = { id: "logo", filename: "logo.png", contentType: "image/png", content: new Uint8Array([1]) };
   const withLogo = createEmailChannel({
     sender,
-    from: "notifications@web.example.com",
+    from: "communications@web.example.com",
     design: { name: "Example", logo: { width: 30, height: 30 } },
     siteAddress: "https://account.example.com",
     logos: [logo],
@@ -77,41 +77,42 @@ test("uses the clock by default and carries the logos when given", async () => {
   expect(sent[0]!.inlineImages).toEqual([logo]);
   expect(sent[0]!.html).toContain("cid:logo");
   expect(sent[0]!.text).toContain("10 minutes");
-  await withLogo.notify({
+  await withLogo.communicate({
     address: "a@example.com",
     language: "en",
-    notice: { kind: "contact-added", address: "b@example.com" },
+    content: { kind: "contact-added", address: "b@example.com" },
   });
   expect(sent[1]!.inlineImages).toHaveLength(1);
 });
 
 test("tells the account's Contacts that an Email was added, in both languages", async () => {
   sent.length = 0;
-  await channel.notify({
+  await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    notice: { kind: "contact-added", address: "new@example.com" },
+    content: { kind: "contact-added", address: "new@example.com" },
   });
   expect(sent[0]).toMatchObject({ to: "ana@example.com", subject: "Account · Email Added" });
   expect(sent[0]!.text!.split("\n")[0]).toBe("An Email Was Added");
   expect(sent[0]!.text).toContain("new@example.com can now be used to sign in to your account.");
   expect(sent[0]!.html).toContain("<html");
   expect(sent[0]!.headers).toBeUndefined();
-  await channel.notify({
+  await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    notice: { kind: "contact-added", address: "b@example.com" },
+    content: { kind: "contact-added", address: "b@example.com" },
   });
   expect(sent[1]!.subject).toBe("Conta · Email Adicionado");
   expect(sent[1]!.text).toContain("b@example.com pode agora ser usado para entrar na sua conta.");
 });
 
-test("warns that an inactive account will be deleted, with a link that turns these warnings off", async () => {
+test("warns that an inactive account will be deleted, with a link that turns these warnings off for this Contact", async () => {
   sent.length = 0;
-  await channel.notify({
+  await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    notice: { kind: "inactivity-warning", monthsLeft: 6, deletionOn: "2027-06-06", ticket: "t+1" },
+    content: { kind: "inactivity-warning", monthsLeft: 6, deletionOn: "2027-06-06" },
+    disablingTicket: "t+1",
   });
   const link = "https://account.luispiresdecor.com/communication-disabling?ticket=t%2B1";
   expect(sent[0]).toMatchObject({ to: "ana@example.com", subject: "Account · Inactivity Warning" });
@@ -125,25 +126,90 @@ test("warns that an inactive account will be deleted, with a link that turns the
     "List-Unsubscribe": `<${link}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
   });
-  await channel.notify({
+  await channel.communicate({
     address: "ana@example.com",
-    language: "pt-PT",
-    notice: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31", ticket: "t" },
+    language: "pt",
+    content: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31" },
+    disablingTicket: "t",
   });
   expect(sent[1]!.subject).toBe("Conta · Aviso de Inatividade");
   expect(sent[1]!.text!.split("\n")[0]).toBe("A Sua Conta Vai Ser Eliminada");
   expect(sent[1]!.text).toContain("dentro de 1 mês, a 31 de janeiro de 2027");
   expect(sent[1]!.text).toContain("Desligar os Avisos de Inatividade: https://account.luispiresdecor.com/");
-  await channel.notify({
+  await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    notice: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31", ticket: "t" },
+    content: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31" },
+    disablingTicket: "t",
   });
   expect(sent[2]!.text).toContain("in 1 month, on January 31, 2027");
-  await channel.notify({
+  await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    notice: { kind: "inactivity-warning", monthsLeft: 3, deletionOn: "2027-03-01", ticket: "t" },
+    content: { kind: "inactivity-warning", monthsLeft: 3, deletionOn: "2027-03-01" },
+    disablingTicket: "t",
   });
   expect(sent[3]!.text).toContain("dentro de 3 meses, a 1 de março de 2027");
+});
+
+test("tells of a Punishment and of a Punishment Review decided, each with its link when it can be turned off", async () => {
+  sent.length = 0;
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "en",
+    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: "2027-01-31" },
+    disablingTicket: "p",
+  });
+  expect(sent[0]!.subject).toBe("Account · Punishment");
+  expect(sent[0]!.text).toContain("shop gave your account a Ban for breaking its Rule spam, until January 31, 2027.");
+  expect(sent[0]!.text).toContain(
+    "Turn Off These Emails: https://account.luispiresdecor.com/communication-disabling?ticket=p",
+  );
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "pt",
+    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: null },
+  });
+  expect(sent[1]!.subject).toBe("Conta · Punição");
+  expect(sent[1]!.text).toContain("shop deu à sua conta um Banimento permanente por quebrar a sua Regra spam.");
+  expect(sent[1]!.text).not.toContain("Desligar");
+  expect(sent[1]!.headers).toBeUndefined();
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "en",
+    content: { kind: "punishment-review-decided", application: "shop", outcome: "lifted" },
+  });
+  expect(sent[2]!.subject).toBe("Account · Punishment Review");
+  expect(sent[2]!.text).toContain("shop reviewed your Punishment and lifted it.");
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "en",
+    content: { kind: "punishment-review-decided", application: "shop", outcome: "upheld" },
+  });
+  expect(sent[3]!.text).toContain("shop reviewed your Punishment and upheld it.");
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "pt",
+    content: { kind: "punishment-review-decided", application: "shop", outcome: "lifted" },
+  });
+  expect(sent[4]!.subject).toBe("Conta · Revisão de Punição");
+  expect(sent[4]!.text).toContain("shop reviu a sua Punição e levantou-a.");
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "pt",
+    content: { kind: "punishment-review-decided", application: "shop", outcome: "upheld" },
+  });
+  expect(sent[5]!.text).toContain("shop reviu a sua Punição e manteve-a.");
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "en",
+    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: null },
+  });
+  expect(sent[6]!.text).toContain("a permanent Ban for breaking its Rule spam.");
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "pt",
+    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: "2027-01-31" },
+  });
+  expect(sent[7]!.text).toContain("um Banimento por quebrar a sua Regra spam, até 31 de janeiro de 2027.");
 });

@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.9.0
+
+Communications instead of Notifications, per type and per Email, only Authentication Codes required; one Action per operation; Application Accounts; owner languages, issued Punishments and lifting; languages en and pt without a region; everything in the index schema (migrations 0004, 0005)
+
 ## 0.8.0
 
 One language per account (language, application_language, account_language): set at Create Account from the page's language, changeable on the Account page (LanguageCard), used for every Email (Authentication Codes, contact-added, inactivity warnings); each Application declares its languages (server.application.languages); English is the default everywhere (runAccountMaintenance and handleInactiveAccounts take no language, requestContactAddition and confirmContactAddition neither). Migration 0003-language-and-kind makes every kind a table and every flag a row: notification_type, communication with required_communication (Authentication Codes and contact-added can never be turned off), required_authentication_method, authentication_required_action, punishment_review_outcome, inactivity_warning_stage, and files' branch, file_area, file_thing and file_type (RESTRICT: a file's object and row go first; a deleted branch's row goes last). New: /kind, /language, /application-language, /account-language, /file-record, listCommunications, isCommunicationRequired, setAuthenticationRequired; CommunicationView has required; the export has language; a new Action, account-language-change.

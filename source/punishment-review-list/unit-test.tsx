@@ -22,7 +22,7 @@ const review = (id: string, decided = false): PunishmentReviewView => ({
 });
 
 const list = (properties: Partial<PunishmentReviewListProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <PunishmentReviewList
       locale="en"
       punishmentReviews={Promise.resolve([review("1"), review("2"), review("3", true)])}
@@ -48,7 +48,7 @@ test("each review: the Rule, the Application, who, when and why; Uphold and Lift
   expect(screen.getAllByText("Shop")).toHaveLength(3);
   expect(screen.getByText("@ana")).toBeTruthy();
   expect(screen.getByText("Statement 1")).toBeTruthy();
-  expect(screen.getAllByText("1 Jul 2026, 13:05")).toHaveLength(3);
+  expect(screen.getAllByText("Jul 1, 2026, 1:05 PM")).toHaveLength(3);
   expect(screen.getByText("Upheld")).toBeTruthy();
   expect(screen.getAllByRole("button", { name: "Uphold" })).toHaveLength(2);
   fireEvent.click(screen.getAllByRole("button", { name: "Uphold" })[0]!);

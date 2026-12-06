@@ -28,3 +28,46 @@ export function canonicalLanguage(identifier: string): string | undefined {
 export function isLanguageIdentifier(identifier: string): boolean {
   return canonicalLanguage(identifier) !== undefined;
 }
+
+/**
+ * The languages to try for a requested one, in order: the tag itself (canonical), its base language, then English
+ * (`pt-PT` → `pt` → `en`). Only English when nothing, or no language, was asked for.
+ *
+ * @example
+ * languageFallbacks("pt-PT"); // ["pt-PT", "pt", "en"]
+ */
+export function languageFallbacks(requested?: string): string[] {
+  const canonical = requested === undefined ? undefined : canonicalLanguage(requested);
+  if (canonical === undefined) return [DEFAULT_LANGUAGE];
+  const base = canonical.split("-")[0]!;
+  return [...new Set([canonical, base, DEFAULT_LANGUAGE])];
+}
+
+/**
+ * The first of a requested language's fallbacks (`languageFallbacks`) that a list of languages has (without regard to
+ * case, spelled as the list spells it), else English.
+ *
+ * @example
+ * resolveLanguage(["en", "pt"], "pt-PT"); // "pt"
+ */
+export function resolveLanguage(languages: readonly string[], requested?: string): string {
+  for (const candidate of languageFallbacks(requested)) {
+    const found = languages.find((language) => language.toLowerCase() === candidate.toLowerCase());
+    if (found !== undefined) return found;
+  }
+  return DEFAULT_LANGUAGE;
+}
+
+/** The region a language without one is formatted with, where a region can't be avoided. */
+const FORMATTING_REGION: Readonly<Record<string, string>> = { en: "en-US", pt: "pt-PT" };
+
+/**
+ * The locale to format dates and numbers in (and for og:locale), where a region can't be avoided: Portugal's
+ * Portuguese for `pt`, American English for `en`; a language with a region, or another one, as it is.
+ *
+ * @example
+ * formattingLocale("pt"); // "pt-PT"
+ */
+export function formattingLocale(language: string): string {
+  return FORMATTING_REGION[language.toLowerCase()] ?? language;
+}

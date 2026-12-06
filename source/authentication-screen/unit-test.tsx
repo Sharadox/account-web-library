@@ -79,7 +79,7 @@ const actions = (): Omit<AuthenticationScreenProperties, "locale" | "returnAddre
 });
 
 const authentication = (properties: Partial<AuthenticationScreenProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AuthenticationScreen locale="en" returnAddress="/en/shop" {...actions()} {...properties} />
   </ToastProvider>
 );
@@ -541,7 +541,7 @@ test("an Action's Authentication that can't start says why, and starts again on 
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce({ status: "started", view: view({ methods: [authenticator] }) });
   await act(async () => render(authentication({ startAction })));
-  // Said on the card and in a notification.
+  // Said on the card and in a communication.
   expect(screen.getAllByText("Your browser didn't finish its check. Please try again.")).toHaveLength(2);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try Again" })));
   expect(screen.getAllByText("Something went wrong. Please try again.").length).toBeGreaterThan(0);

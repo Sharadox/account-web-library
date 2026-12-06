@@ -10,7 +10,7 @@ test("the return addresses, checked as typed; added and removed at once", async 
   const addReturnAddress = vi.fn(async () => null);
   const removeReturnAddress = vi.fn(async () => null);
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <ApplicationAddressList
         locale="en"
         application={{ id: "app", identifier: "shop" }}

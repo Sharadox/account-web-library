@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
-import { activePunishments } from "@sharadox/account-web-library/punishment-list";
+import { activePunishments, listIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
@@ -82,4 +82,58 @@ test("an account's active Punishments, through its Identifier and its Contacts, 
       ({ ruleIdentifier }) => ruleIdentifier,
     ),
   ).toEqual(["spam"]);
+});
+
+test("an Application's owner lists every Punishment it issued, ended ones too, with whom it punished; nobody else", async () => {
+  const owner = await createTestAccount(memory.database, "owner");
+  const ana = await createTestAccount(memory.database, "ana");
+  const ended = await punishment(owner.accountId, "spam", new Date(1_000), 60);
+  await memory.database
+    .insertInto("punishment_identifier")
+    .values({ punishment_id: ended.id, identifier_id: ana.identifierId })
+    .execute();
+  const lasting = await punishment(owner.accountId, "fraud", null, null);
+  await memory.database
+    .insertInto("punishment_contact")
+    .values({ punishment_id: lasting.id, contact_id: ana.contactId })
+    .execute();
+  await memory.database
+    .insertInto("punishment_review")
+    .values({ punishment_id: lasting.id, statement: "Sorry." })
+    .execute();
+  const { id: applicationId } = await memory.database
+    .selectFrom("application")
+    .select("id")
+    .where("identifier", "=", "shop")
+    .executeTakeFirstOrThrow();
+  expect(await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId })).toEqual([
+    {
+      punishmentId: lasting.id,
+      ruleIdentifier: "fraud",
+      type: "ban",
+      createdAt: new Date(0),
+      endsAt: null,
+      identifier: null,
+      addresses: ["ana@example.com"],
+      reviewCount: 1,
+    },
+    {
+      punishmentId: ended.id,
+      ruleIdentifier: "spam",
+      type: "ban",
+      createdAt: new Date(0),
+      endsAt: new Date(1_000),
+      identifier: "ana",
+      addresses: [],
+      reviewCount: 0,
+    },
+  ]);
+  expect(
+    await listIssuedPunishments(memory.database, { actorAccountId: ana.accountId, applicationId }),
+  ).toBeUndefined();
+  expect(
+    await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId: "junk" }),
+  ).toBeUndefined();
+  await memory.database.deleteFrom("punishment").execute();
+  expect(await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId })).toEqual([]);
 });

@@ -46,7 +46,7 @@ function LoadedName({ name, ...properties }: NameCardProperties) {
 }
 
 /**
- * The account's Name, read-only with Edit; Save shows the new one at once (marked as saving) and a notification; a
+ * The account's Name, read-only with Edit; Save shows the new one at once (marked as saving) and a communication; a
  * refusal brings the form back with its reason. The card shows at once; the Name streams in.
  *
  * @example

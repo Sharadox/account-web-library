@@ -26,7 +26,7 @@ beforeEach(async () => {
     punishments: [{ type: "ban", seconds: null }],
   });
   if (!rule.defined) throw new Error(rule.reason);
-  const issued = await issuePunishment(database, { actorAccountId: owner, ruleId: rule.ruleId, accountId: ana });
+  const issued = await issuePunishment(context.server, { actorAccountId: owner, ruleId: rule.ruleId, accountId: ana });
   if (!issued.issued) throw new Error(issued.reason);
   punishmentId = issued.punishments[0]!.punishmentId;
 });

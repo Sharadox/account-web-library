@@ -13,7 +13,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const card = (properties: Partial<AvatarCardProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AvatarCard
       locale="en"
       account={Promise.resolve({ name: "Ana Silva", avatarUrl: null })}

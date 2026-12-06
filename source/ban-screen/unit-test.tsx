@@ -34,7 +34,7 @@ const ban: BanView = {
 };
 
 const banScreen = (properties: Partial<BanScreenProperties>) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <BanScreen
       locale="en"
       ban={Promise.resolve(ban)}

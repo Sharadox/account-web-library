@@ -64,6 +64,8 @@ function ApplicationListView({
             rules: [],
             returnAddresses: [],
             hasSecret: false,
+            languages: ["en"],
+            punishments: [],
           },
           () => run(() => createApplication(identifier), common.created),
         )

@@ -13,7 +13,7 @@ authentication framework, in Postgres (Kysely):
 - **Punishments:** Applications publish Rules; each Rule carries Punishments by type (`ban` first), with up to two
   Punishment Reviews.
 - **Sign In with an Application:** OAuth 2.0 authorization codes with PKCE, a token endpoint and introspection.
-- **Avatars** in any S3 bucket (or memory, for tests), every upload checked in code; Notifications and Communications.
+- **Avatars** in any S3 bucket (or memory, for tests), every upload checked in code; Communications (in each Application and to each Email); Application Accounts.
 - **Inactivity:** an account with no activity for 2 years is deleted, after warnings 6, 3 and 1 months before.
 - **Languages:** each Application declares the languages it speaks; each account keeps one (set at Create Account,
   changeable on the Account page), and every Email to it uses that language. English is the default everywhere.
@@ -51,7 +51,7 @@ const server: AccountServer = {
   fileStorage: amazonS3FileStorageFromEnvironment(),
   secret: process.env.ACCOUNT_SECRET!, // 32 characters or more; every key is derived from it
   // languages: the ones it speaks besides English (BCP 47), which accounts may choose
-  application: { identifier: "luis-pires-decor", branch: fileStorageBranch(), languages: ["pt-PT"] },
+  application: { identifier: "luis-pires-decor", branch: fileStorageBranch(), languages: ["pt"] },
   limits: {}, // any of DEFAULT_ACCOUNT_LIMITS
 };
 
@@ -91,10 +91,14 @@ cascade unless they protect something. Tables: `account`, `identifier`, `account
 `application_language`, `action`, `authentication_required_action` (a row: the Action requires an Authentication),
 `authorization_group`, `authorization_group_action`, `account_authorization_group`, `rule`, `punishment_type` (`ban`),
 `rule_punishment`, `punishment`, `punishment_identifier`, `punishment_contact`, `punishment_review`,
-`punishment_review_outcome` (`upheld`), `punishment_review_decision`, `authorization_code`, `notification_type`,
-`notification`, `notification_read`, `communication` (`authentication-code`, `contact-added`, `inactivity-warning`),
-`required_communication` (`authentication-code`, `contact-added`), `communication_disabled`, `language` (BCP 47,
-`en`), `account_language`, `account_activity`, `inactivity_warning_stage` (`six-months`, `three-months`,
+`punishment_review_outcome` (`upheld`), `punishment_review_decision`, `authorization_code`,
+`application_account` (an account in each Application it uses: made by its first membership, Access or code of Sign In
+with…; deleting it takes them, and its bell and switches there, with it), `communication` (`authentication-code`,
+`contact-added`, `inactivity-warning`, `punishment-issued`, `punishment-review-decided`), `communication_type`
+(`application`: the bell; `contact`: Emails), `communication_communication_type` (every Communication on every type,
+Authentication Codes only to Contacts), `application_communication` (the bell, per Application Account),
+`application_communication_read`, `application_communication_disabled`, `contact_communication_disabled`,
+`required_communication` (`authentication-code` only), `language` (BCP 47, `en` and `pt`, without a region), `account_language`, `account_activity`, `inactivity_warning_stage` (`six-months`, `three-months`,
 `one-month`), `inactivity_warning`, `branch`, `file_area`, `file_thing`, `file_type` (PNG, JPEG, GIF, WebP, AVIF, SVG),
 `file`, `account_avatar`.
 
@@ -104,9 +108,12 @@ Things are named by an `identifier` column, never by display text: unique withou
 the ones an account defines for its Applications (Applications, Actions, Authorization Groups, Rules) take any form, 1
 to 100 characters without spaces at either end (`/defined-identifier-check` `isDefinedIdentifier`). Data a Punishment
 type needs goes in its own tables, never new nullable columns. Kinds are tables of identifiers (`/kind`
-`kindId(database, table, identifier)` adds a Notification type, Communication, branch, file area or thing, or language
+`kindId(database, table, identifier)` adds a Communication, branch, file area or thing, or language
 the first time it is used; `findKindId` only looks); languages are BCP 47 (`/language` `DEFAULT_LANGUAGE` `"en"`,
-`canonicalLanguage`, `isLanguageIdentifier`).
+`canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
+requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a region can't be avoided)). Every table, function
+and migration table lives in the Postgres schema `index` (migration `0005-index-schema` moves them there and drops
+`public`).
 
 The database itself keeps the rules: every account has exactly one Identifier and at least one Email Authentication
 Method (deferred checks, so a transaction can swap them); removing a Contact or a Device removes its Authentication
@@ -190,8 +197,10 @@ accountId })`, `deleteApplication(server, { actorAccountId, applicationId })` (i
   `deleteAuthorizationGroup`, `grantAuthorizationGroupAction`, `revokeAuthorizationGroupAction`,
   `addAuthorizationGroupMember`, `removeAuthorizationGroupMember` (each `{ actorAccountId, applicationId, … }`),
   `listAccountAuthorizationGroups(database, { accountId, includeIndex? })`, `listApplicationAuthorizationGroups`.
-- `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, with `requiresAuthentication`;
-  `account-language-change` for the account's language),
+- `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, one per operation and named after it,
+  with `requiresAuthentication`; a two-step flow is one Action, as `contact-addition`), `REPLACED_ACCOUNT_ACTIONS` (the
+  shared Actions of earlier versions and the Actions each became: setting up gives the new ones their grants and
+  Accesses once, then deletes the old ones),
   `BANNED_ACCOUNT_ACTIONS`, `setUpAccountApplication(server, { ownerAccountId })` (the account system's own
   Application, its Actions, Index Authorization Group and languages), `serverApplicationId(server)`.
 - `/application-language`: `listApplicationLanguages(database, { applicationId })` (English first, always),
@@ -284,13 +293,27 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   `sealCommunicationDisabling(server, { accountId, identifier })` (a sealed ticket, 60 days),
   `communicationDisablingLink(siteAddress, ticket)`, `disableCommunicationFromLink(server, { ticket })` → `{ disabled:
 true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-identifier-invalid" }`, with no Sign
-  In. The site's route shows a confirm button on GET (mail scanners open links) and calls it on POST (ticket from
+  In; each Email's link turns the Communication off for that Email only. The site's route shows a confirm button on GET (mail scanners open links) and calls it on POST (ticket from
   the query or the form, so a one-click POST works too).
-- `/notification`: `createNotification`, `listNotifications`, `markNotificationRead`, `deleteNotification`.
-  `/communication-disabled`: `disableCommunication`, `enableCommunication`, `listDisabledCommunications`,
-  `listCommunications(database, { accountId })` → `{ identifier, required, enabled }[]`, `isCommunicationEnabled`,
-  `isCommunicationRequired`, `AUTHENTICATION_CODE_COMMUNICATION`, `CONTACT_ADDED_COMMUNICATION` (both required: never
-  turned off).
+- `/communication`: `communicate(server, { accountId, content, exceptContactIds?, now? })` → `{ application, contacts }`
+  (each enabled Email first, each with its own turning-off link unless required, then the bell in the server's own
+  Application), `createApplicationCommunication(database, { accountId, applicationId, identifier })`,
+  `listApplicationCommunications(database, { accountId, applicationId })`, `markApplicationCommunicationRead`,
+  `deleteApplicationCommunication`. `/communication-disabled`: `disableCommunication` and `enableCommunication`
+  (`{ accountId, identifier, type: "application", applicationId } | { …, type: "contact", contactId }`),
+  `listCommunicationSettings(database, { accountId, applicationId })` → `{ identifier, required, application:
+boolean | null, contacts: { contactId, address, enabled }[] | null }[]`, `isCommunicationEnabled`,
+  `isCommunicationRequired`, `AUTHENTICATION_CODE_COMMUNICATION` (the only required one), `CONTACT_ADDED_COMMUNICATION`,
+  `PUNISHMENT_ISSUED_COMMUNICATION`, `PUNISHMENT_REVIEW_DECIDED_COMMUNICATION`.
+- `/application-account`: `listApplicationAccounts(server, { accountId })` → `{ applicationId, identifier, createdAt,
+hosting, owned }[]`, `deleteApplicationAccount(server, { accountId, applicationId })` (its files first, then its
+  memberships, Accesses, codes, bell and switches in that Application; never its Punishments; the hosting
+  Application's goes only with Delete Account).
+- `/application-language`: `readApplicationLanguages` and `changeApplicationLanguages` (owner only), besides
+  `listApplicationLanguages` and `setApplicationLanguages`. `/punishment-list`: `listIssuedPunishments(database, {
+actorAccountId, applicationId })` (owner only). `/punishment-lifting`: `liftPunishment(database, { actorAccountId,
+punishmentId })` (deleted, as a lifted review). `/punishment-issue` and `/punishment-review-decision` take the
+  server and answer `deliver`, which tells the account.
 - `/account-maintenance`: `runAccountMaintenance(server, { now? })` daily, idempotent: inactive accounts (each
   warned in its language), expired codes, Accesses, authorization codes, ended Punishments,
   rate limits, used challenges, orphan objects. The report: `authenticationCodes`, `accesses`, `authorizationCodes`,
@@ -322,11 +345,11 @@ punishments: { punishmentId, type, endsAt }[] }` (every Punishment the Rule carr
 `/file-storage/type` (`put`, `get`, `delete`, `list(prefix)` → `{ key, lastModified }[]`), `/memory-file-storage`
 (`createMemoryFileStorage({ now? })`), `/amazon-s3-file-storage` (`createAmazonS3FileStorage({ bucket, region?,
 roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/email-channel` (`createEmailChannel({
-sender, from, design, siteAddress, logos? })` → `ContactChannel { send, notify }`; notices: `contact-added`,
-`inactivity-warning`).
+sender, from, design, siteAddress, logos? })` → `ContactChannel { send, communicate }`; Communications: `contact-added`,
+`inactivity-warning`, `punishment-issued`, `punishment-review-decided`).
 
 For unit tests only (never a deployment): `/test-database` `createTestAccountDatabase()`, `/test-server`
-`createTestServer()` → `{ server, codes, notices, close }` (Application `example` on `development`), `/test-account`
+`createTestServer()` → `{ server, codes, communications, close }` (Application `example` on `development`), `/test-account`
 `createTestAccount(database, identifier)`, `/test-application` `createTestApplication(database, ownerAccountId)`,
 `/test-rule` `createTestRule(database, { applicationId, identifier, type?, seconds? })`, `/test-file`
 `createTestFile(server, { applicationId, branch?, accountId? })`, `/test-image` `createTestImage(format)`,
@@ -343,10 +366,10 @@ words for its own identifiers and its server actions (passed as props; each answ
   `Suspense`; the fallback is the real card without the data (labels and buttons at once, a value skeleton the size
   of each value, everything disabled). Dates are ISO strings.
 - **Instant changes:** a change shows at once with a loader on the thing, and goes back if the server refuses;
-  every result is a notification (`useScreenAction`), so the site wraps the screens in the interface's
+  every result is a toast (`useScreenAction`), so the site wraps the screens in the interface's
   `ToastProvider`.
 - **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`), Title Case for labels,
-  buttons and headings. Rules, Actions, Authorization Groups, Punishment types, Notifications and Communications are
+  buttons and headings. Rules, Actions, Authorization Groups, Punishment types and Communications are
   identifiers: their words come from the Application as an `IdentifierWords` dictionary (`/identifier-words/type`:
   `"<application identifier>.<identifier>"` or `"<identifier>"` → words, matched without regard to case;
   `identifierWord(words, identifier, applicationIdentifier?)`; `accountIdentifierWords(locale, applicationIdentifier?)`
@@ -378,7 +401,7 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
 ### Account Settings: `/<locale>/account`
 
 - Layout: `accountAreas({ locale })` (Profile at `/<locale>/account`; Authentication `/authentication-methods`,
-  Access `/access`, Notifications `/notifications`, Applications `/applications`, Data `/data` under it),
+  Access `/access`, Communications `/communications`, Applications `/applications`, Data `/data` under it),
   `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
   `accountAuthenticationPath(locale, returnAddress?)`, `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })` (in a
   layout: the areas across the top, a sticky side menu that glides to each section and marks the one being read) and
@@ -388,7 +411,7 @@ removeAvatar() })` (PNG, JPEG, GIF, WebP, AVIF or SVG, shown as uploaded; the si
   `name` as `fileName` and its `type` as `contentType` to `setAvatar`); `NameCard({ locale, name: Promise<string>,
 changeName(name) })`; `IdentifierCard({ locale, identifier: Promise<string>, identifierAvailability(value),
 changeIdentifier(value) })` (copy button, live availability); `LanguageCard({ locale, language: Promise<{ language,
-languages }>, changeLanguage(language) })` (the account's one language for its Emails and Notifications, chosen among
+languages }>, changeLanguage(language) })` (the account's one language for everything sent to it, chosen among
   the current Application's; `languageName(identifier, locale)`); `AuthorizationGroupList({ locale, groups:
 Promise<{ applicationIdentifier, groupIdentifier }[]>, words })` (never the Index one).
 - **Authentication:** `EmailList({ locale, emails: Promise<ListedEmail[]>, challenge, requestEmail({ address, solution
@@ -405,15 +428,19 @@ actions: Promise<{ applicationIdentifier, actionIdentifier }[]>, words, createAc
 actionIdentifiers, expiresAt: string | null }) → { status: "created", token } | refusal })` (the Access's one
   Application first, then its specific Actions or none, no expiration or a date and time; the token shown once with
   a copy button).
-- **Notifications:** `NotificationInbox({ locale, notifications: Promise<{ id, identifier, createdAt, readAt }[]>,
-words, markRead(ids), deleteNotification(id) })`; `CommunicationList({ locale, communications: Promise<{ identifier,
-required, enabled }[]>, words, setCommunication({ identifier, enabled }) })` (required ones locked on: Authentication
-  Codes and the notice that an Email was added; the site passes `listCommunications`).
+- **Communications:** `CommunicationInbox({ locale, communications: Promise<{ id, identifier, createdAt, readAt }[]>,
+words, markRead(ids), deleteCommunication(id) })`; `CommunicationList({ locale, communications:
+Promise<CommunicationView[]>, words, setCommunication({ identifier, enabled, type: "application" } | { …, type:
+"contact", contactId }) })` (a switch for the Application and one per Email, for the types each goes on; Authentication
+  Codes locked on; the site passes `listCommunicationSettings`).
+- **Application Accounts:** `ApplicationAccountList({ locale, applicationAccounts: Promise<ListedApplicationAccount[]>,
+deleteApplicationAccount(applicationId) })` (Delete asks first; none for the hosting Application).
 - **Applications:** `ApplicationList({ locale, applications: Promise<ApplicationDetail[]>, words, createApplication(identifier),
 deleteApplication(applicationId), …ApplicationActions })` (`/application-list/type`: Actions, Authorization Groups
-  with their Actions and members, Rules with their Punishments, return addresses, the secret shown once), built from
+  with their Actions and members, Rules with their Punishments, the Punishments it issued (issue by Identifier and
+  Rule, lift), its languages, return addresses, the secret shown once), built from
   `ApplicationDetailPanel`, `ApplicationActionList`, `ApplicationAuthorizationGroupList`,
-  `AuthorizationGroupActionList`, `AuthorizationGroupMemberList`, `ApplicationRuleList`, `ApplicationAddressList`,
+  `AuthorizationGroupActionList`, `AuthorizationGroupMemberList`, `ApplicationRuleList`, `ApplicationPunishmentList`, `ApplicationLanguageList`, `ApplicationAddressList`,
   `ApplicationSecretCard`, `IdentifierList` (`/identifier-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`);
   `PunishmentReviewList({ locale, punishmentReviews: Promise<PunishmentReviewView[]>, words, decidePunishmentReview({
 punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
@@ -432,7 +459,7 @@ locale)`, `AccountTheme({ theme })`.
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
   Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts
   and the account's Authorization Groups (never the Index one); forms post `account` (empty: every account).
-  `NotificationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteNotification(id),
+  `CommunicationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteCommunication(id),
 inboxHref })`.
 - `RuleList({ locale, applicationIdentifier, rules: Promise<{ id, identifier, punishments }[]>, words })`: the public
   Rules of an Application with their Punishments (`describePunishments(punishments, locale)`,

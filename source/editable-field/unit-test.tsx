@@ -8,7 +8,7 @@ import { ToastProvider } from "@sharadox/interface-web-library/toast";
 afterEach(cleanup);
 
 const panel = (properties: Partial<EditablePanelProperties> & Pick<EditablePanelProperties, "onSave">) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <EditablePanel
       locale="en"
       label="Name"
@@ -20,7 +20,7 @@ const panel = (properties: Partial<EditablePanelProperties> & Pick<EditablePanel
   </ToastProvider>
 );
 
-test("read-only until Edit; Save shows the new value at once, marked as saving, then a notification", async () => {
+test("read-only until Edit; Save shows the new value at once, marked as saving, then a communication", async () => {
   let finish: (value: string | null) => void = () => {};
   const save = vi.fn((form: FormData) => {
     expect(form.get("name")).toBe("Bea");
@@ -40,7 +40,7 @@ test("read-only until Edit; Save shows the new value at once, marked as saving, 
   await act(async () => finish(null));
   // Saved: the new value stays until the page's own value arrives.
   expect(screen.getByText("Bea")).toBeTruthy();
-  expect(screen.getByRole("region", { name: "Notifications" }).textContent).toContain("Saved.");
+  expect(screen.getByRole("region", { name: "Communications" }).textContent).toContain("Saved.");
   rerender(panel({ onSave: save, preview: (form) => String(form.get("name")), view: "Bea" }));
   expect(screen.getByText("Bea")).toBeTruthy();
   rerender(panel({ onSave: save, preview: (form) => String(form.get("name")), view: "Cid" }));

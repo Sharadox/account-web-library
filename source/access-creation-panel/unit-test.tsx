@@ -17,7 +17,7 @@ const actions = [
 ];
 
 const panel = (properties: Partial<AccessCreationPanelProperties> = {}) => (
-  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AccessCreationPanel
       locale="en"
       actions={Promise.resolve(actions)}

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
@@ -30,7 +31,8 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
     accesses: [],
     authorizationGroups: [],
     applications: [],
-    notifications: [],
+    applicationAccounts: [],
+    communications: [],
     disabledCommunications: [],
     language: null,
     avatar: null,
@@ -100,16 +102,18 @@ test("everything the model keeps about the account, never a secret or a token", 
   });
   expect(device).toBeDefined();
   const [unread, read] = await database
-    .insertInto("notification")
+    .insertInto("application_communication")
     .values([
       {
         account_id: ana.accountId,
-        notification_type_id: await kindId(database, "notification_type", "welcome"),
+        application_id: application.id,
+        communication_id: await kindId(database, "communication", "welcome"),
         created_at: new Date(7_000),
       },
       {
         account_id: ana.accountId,
-        notification_type_id: await kindId(database, "notification_type", "contact-added"),
+        application_id: application.id,
+        communication_id: await kindId(database, "communication", "contact-added"),
         created_at: new Date(8_000),
       },
     ])
@@ -117,19 +121,21 @@ test("everything the model keeps about the account, never a secret or a token", 
     .execute();
   expect(unread).toBeDefined();
   await database
-    .insertInto("notification_read")
-    .values({ notification_id: read!.id, read_at: new Date(8_500) })
+    .insertInto("application_communication_read")
+    .values({ application_communication_id: read!.id, read_at: new Date(8_500) })
     .execute();
-  await database
-    .insertInto("communication_disabled")
-    .values({
-      account_id: ana.accountId,
-      communication_id: await kindId(database, "communication", "inactivity-warning"),
-    })
-    .execute();
+  const off = { accountId: ana.accountId, identifier: "inactivity-warning" };
+  await disableCommunication(database, { ...off, type: "application", applicationId: application.id });
+  await disableCommunication(database, { ...off, type: "contact", contactId: ana.contactId });
+  await disableCommunication(database, {
+    ...off,
+    identifier: "contact-added",
+    type: "contact",
+    contactId: ana.contactId,
+  });
   await database
     .insertInto("account_language")
-    .values({ account_id: ana.accountId, language_id: await kindId(database, "language", "pt-PT") })
+    .values({ account_id: ana.accountId, language_id: await kindId(database, "language", "pt") })
     .execute();
   await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png", now: 9_000 });
   const rule = await createTestRule(database, {
@@ -189,12 +195,17 @@ test("everything the model keeps about the account, never a secret or a token", 
     ],
     authorizationGroups: [{ applicationIdentifier: "example", groupIdentifier: "index" }],
     applications: [{ identifier: "example", createdAt: at(3_000) }],
-    notifications: [
-      { identifier: "welcome", createdAt: at(7_000), readAt: null },
-      { identifier: "contact-added", createdAt: at(8_000), readAt: at(8_500) },
+    applicationAccounts: [{ applicationIdentifier: "example", createdAt: expect.any(String) }],
+    communications: [
+      { applicationIdentifier: "example", identifier: "welcome", createdAt: at(7_000), readAt: null },
+      { applicationIdentifier: "example", identifier: "contact-added", createdAt: at(8_000), readAt: at(8_500) },
     ],
-    disabledCommunications: ["inactivity-warning"],
-    language: "pt-PT",
+    disabledCommunications: [
+      { identifier: "contact-added", type: "contact", applicationIdentifier: null, address: "ana@example.com" },
+      { identifier: "inactivity-warning", type: "application", applicationIdentifier: "example", address: null },
+      { identifier: "inactivity-warning", type: "contact", applicationIdentifier: null, address: "ana@example.com" },
+    ],
+    language: "pt",
     avatar: { contentType: "image/png", byteSize: png.length, createdAt: at(9_000) },
     punishments: [
       {

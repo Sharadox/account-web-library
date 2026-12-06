@@ -22,7 +22,7 @@ export interface EditablePanelProperties {
   /** A line under the value in read mode (what it's for). */
   note?: ReactNode;
   /**
-   * Saves the form: an error to show, or null when saved (then a notification says so and the panel shows the new
+   * Saves the form: an error to show, or null when saved (then a communication says so and the panel shows the new
    * value).
    */
   onSave: (form: FormData) => Promise<string | null>;

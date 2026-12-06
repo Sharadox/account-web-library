@@ -6,6 +6,7 @@ import { requestPunishmentReview } from "@sharadox/account-web-library/punishmen
 import { decidePunishmentReview } from "@sharadox/account-web-library/punishment-review-decision";
 import { defineRule } from "@sharadox/account-web-library/rule";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -18,6 +19,7 @@ beforeEach(async () => {
   const { database } = context.server;
   owner = (await createTestAccount(database, "owner")).accountId;
   ana = (await createTestAccount(database, "ana")).accountId;
+  await setUpAccountApplication(context.server, { ownerAccountId: owner });
   const created = await createApplication(database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   const rule = await defineRule(database, {
@@ -27,7 +29,7 @@ beforeEach(async () => {
     punishments: [{ type: "ban", seconds: null }],
   });
   if (!rule.defined) throw new Error(rule.reason);
-  const issued = await issuePunishment(database, { actorAccountId: owner, ruleId: rule.ruleId, accountId: ana });
+  const issued = await issuePunishment(context.server, { actorAccountId: owner, ruleId: rule.ruleId, accountId: ana });
   if (!issued.issued) throw new Error(issued.reason);
   const review = await requestPunishmentReview(database, {
     accountId: ana,
@@ -42,7 +44,7 @@ afterEach(() => context.close());
 test("upheld keeps the Punishment and records the decision, once", async () => {
   const { database } = context.server;
   expect(
-    await decidePunishmentReview(database, {
+    await decidePunishmentReview(context.server, {
       actorAccountId: owner,
       punishmentReviewId: reviewId,
       outcome: "upheld",
@@ -50,6 +52,7 @@ test("upheld keeps the Punishment and records the decision, once", async () => {
     }),
   ).toEqual({
     decided: true,
+    deliver: expect.any(Function),
   });
   expect(
     await database
@@ -64,41 +67,79 @@ test("upheld keeps the Punishment and records the decision, once", async () => {
   ).toEqual([{ outcome: "upheld", decided_at: new Date(5_000) }]);
   expect((await banState(database, { accountId: ana })).banned).toBe(true);
   expect(
-    await decidePunishmentReview(database, { actorAccountId: owner, punishmentReviewId: reviewId, outcome: "lifted" }),
+    await decidePunishmentReview(context.server, {
+      actorAccountId: owner,
+      punishmentReviewId: reviewId,
+      outcome: "lifted",
+    }),
   ).toEqual({
     decided: false,
     reason: "decided",
   });
 });
 
-test("lifted deletes the Punishment, its reviews with it", async () => {
+test("lifted deletes the Punishment, its reviews with it; the account is told either way", async () => {
   const { database } = context.server;
-  expect(
-    await decidePunishmentReview(database, { actorAccountId: owner, punishmentReviewId: reviewId, outcome: "lifted" }),
-  ).toEqual({ decided: true });
+  const decided = await decidePunishmentReview(context.server, {
+    actorAccountId: owner,
+    punishmentReviewId: reviewId,
+    outcome: "lifted",
+  });
+  expect(decided).toEqual({ decided: true, deliver: expect.any(Function) });
+  if (!decided.decided) throw new Error(decided.reason);
+  await decided.deliver();
+  expect(context.communications.map(({ address, content }) => ({ address, content }))).toEqual([
+    {
+      address: "ana@example.com",
+      content: { kind: "punishment-review-decided", application: "shop", outcome: "lifted" },
+    },
+  ]);
+  expect(await database.selectFrom("application_communication").select("account_id").execute()).toEqual([
+    { account_id: ana },
+  ]);
   expect(await banState(database, { accountId: ana })).toEqual({ banned: false });
   expect(await database.selectFrom("punishment_review").select("id").execute()).toEqual([]);
 });
 
 test("only the owner of the Rule's Application decides; unknown reviews are refused", async () => {
-  const { database } = context.server;
   expect(
-    await decidePunishmentReview(database, { actorAccountId: ana, punishmentReviewId: reviewId, outcome: "lifted" }),
+    await decidePunishmentReview(context.server, {
+      actorAccountId: ana,
+      punishmentReviewId: reviewId,
+      outcome: "lifted",
+    }),
   ).toEqual({
     decided: false,
     reason: "owner",
   });
   expect(
-    await decidePunishmentReview(database, { actorAccountId: owner, punishmentReviewId: "junk", outcome: "lifted" }),
+    await decidePunishmentReview(context.server, {
+      actorAccountId: owner,
+      punishmentReviewId: "junk",
+      outcome: "lifted",
+    }),
   ).toEqual({
     decided: false,
     reason: "none",
   });
   expect(
-    await decidePunishmentReview(database, {
+    await decidePunishmentReview(context.server, {
       actorAccountId: owner,
       punishmentReviewId: "0193a1b2-0000-7000-8000-000000000000",
       outcome: "lifted",
     }),
   ).toEqual({ decided: false, reason: "none" });
+});
+
+test("an account deleted before the decision isn't told", async () => {
+  const { database } = context.server;
+  await database.deleteFrom("account").where("id", "=", ana).execute();
+  const decided = await decidePunishmentReview(context.server, {
+    actorAccountId: owner,
+    punishmentReviewId: reviewId,
+    outcome: "lifted",
+  });
+  if (!decided.decided) throw new Error(decided.reason);
+  await decided.deliver();
+  expect(context.communications).toEqual([]);
 });

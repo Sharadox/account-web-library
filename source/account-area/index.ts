@@ -45,8 +45,8 @@ export const ACCOUNT_AREAS: readonly {
     ],
   },
   {
-    key: "notifications",
-    path: "notifications",
+    key: "communications",
+    path: "communications",
     sections: [
       ["inbox", S.inbox],
       ["communications", S.communications],

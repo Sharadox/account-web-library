@@ -1,5 +1,5 @@
-import type { Kysely } from "kysely";
-import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
+import { communicate } from "@sharadox/account-web-library/communication";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import type {
   IssuedPunishment,
@@ -13,20 +13,22 @@ import { isUuid } from "@sharadox/account-web-library/uuid-check";
  * Gives an account the Punishments a broken Rule carries (only the owner of the Rule's Application), each attached
  * to the account's Identifier and to every one of its Contacts (not to the account), so deleting the account doesn't
  * escape it. Each lasts as long as the Rule says (a Ban for its duration, or permanently). Accesses stay: a banned
- * account still signs in, to its one screen.
+ * account still signs in, to its one screen. `deliver` tells the account (`punishment-issued`).
  *
  * @example
- * await issuePunishment(database, { actorAccountId, ruleId, accountId });
+ * const result = await issuePunishment(server, { actorAccountId, ruleId, accountId });
+ * if (result.issued) after(result.deliver);
  */
 export async function issuePunishment(
-  database: Kysely<AccountDatabase>,
+  server: AccountServer,
   { actorAccountId, ruleId, accountId, now = Date.now() }: PunishmentIssue,
 ): Promise<PunishmentIssueResult> {
+  const { database } = server;
   if (!isUuid(ruleId) || !isUuid(accountId)) return { issued: false, reason: "none" };
   const rule = await database
     .selectFrom("rule")
     .innerJoin("application", "application.id", "rule.application_id")
-    .select("application.owner_account_id")
+    .select(["application.owner_account_id", "application.identifier as application", "rule.identifier"])
     .where("rule.id", "=", ruleId)
     .executeTakeFirst();
   if (!rule) return { issued: false, reason: "none" };
@@ -39,13 +41,13 @@ export async function issuePunishment(
     .orderBy("punishment_type.identifier")
     .execute();
   if (carried.length === 0) return { issued: false, reason: "punishment" };
-  return inTransaction(database, async (transaction): Promise<PunishmentIssueResult> => {
+  const given = await inTransaction(database, async (transaction): Promise<IssuedPunishment[] | null> => {
     const identifier = await transaction
       .selectFrom("account_identifier")
       .select("identifier_id")
       .where("account_id", "=", accountId)
       .executeTakeFirst();
-    if (!identifier) return { issued: false, reason: "none" };
+    if (!identifier) return null;
     const contacts = await transaction
       .selectFrom("account_contact")
       .select("contact_id")
@@ -69,6 +71,26 @@ export async function issuePunishment(
         .execute();
       punishments.push({ punishmentId: punishment.id, type: type as PunishmentType, endsAt });
     }
-    return { issued: true, punishments };
+    return punishments;
   });
+  if (given === null) return { issued: false, reason: "none" };
+  // The longest one tells when the account is free again (null: never).
+  const ends = given.map(({ endsAt }) => endsAt);
+  const endsAt = ends.includes(null) ? null : new Date(Math.max(...ends.map((end) => end!.getTime())));
+  return {
+    issued: true,
+    punishments: given,
+    deliver: async () => {
+      await communicate(server, {
+        accountId,
+        content: {
+          kind: "punishment-issued",
+          application: rule.application,
+          rule: rule.identifier,
+          endsOn: endsAt === null ? null : endsAt.toISOString().slice(0, 10),
+        },
+        now,
+      });
+    },
+  };
 }

@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import type { ActivePunishment } from "@sharadox/account-web-library/punishment-list/type";
+import type { ActivePunishment, IssuedPunishmentView } from "@sharadox/account-web-library/punishment-list/type";
+import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
 
 /**
@@ -74,6 +75,68 @@ export async function activePunishments(
     type: row.type as PunishmentType,
     createdAt: row.created_at,
     endsAt: row.ends_at,
+    reviewCount: Number(row.review_count),
+  }));
+}
+
+/**
+ * Every Punishment an Application issued, ended ones too, newest first, with the Identifier and Emails it holds: for
+ * its owner only (undefined for anyone else).
+ *
+ * @example
+ * const punishments = await listIssuedPunishments(database, { actorAccountId, applicationId });
+ */
+export async function listIssuedPunishments(
+  database: Kysely<AccountDatabase>,
+  { actorAccountId, applicationId }: { actorAccountId: string; applicationId: string },
+): Promise<IssuedPunishmentView[] | undefined> {
+  if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId }))) return undefined;
+  const rows = await database
+    .selectFrom("punishment")
+    .innerJoin("rule", "rule.id", "punishment.rule_id")
+    .innerJoin("punishment_type", "punishment_type.id", "punishment.punishment_type_id")
+    .select((expression) => [
+      "punishment.id",
+      "punishment.created_at",
+      "punishment.ends_at",
+      "rule.identifier as rule_identifier",
+      "punishment_type.identifier as type",
+      expression
+        .selectFrom("punishment_identifier")
+        .innerJoin("identifier", "identifier.id", "punishment_identifier.identifier_id")
+        .select("identifier.value")
+        .whereRef("punishment_identifier.punishment_id", "=", "punishment.id")
+        .limit(1)
+        .as("identifier"),
+      expression
+        .selectFrom("punishment_review")
+        .select((count) => count.fn.countAll<string>().as("count"))
+        .whereRef("punishment_review.punishment_id", "=", "punishment.id")
+        .as("review_count"),
+    ])
+    .where("rule.application_id", "=", applicationId)
+    .orderBy("punishment.created_at", "desc")
+    .orderBy("punishment.id", "desc")
+    .execute();
+  const emails = await database
+    .selectFrom("punishment_contact")
+    .innerJoin("email", "email.contact_id", "punishment_contact.contact_id")
+    .select(["punishment_contact.punishment_id", "email.address"])
+    .where(
+      "punishment_contact.punishment_id",
+      "in",
+      rows.length > 0 ? rows.map(({ id }) => id) : ["00000000-0000-7000-8000-000000000000"],
+    )
+    .orderBy("email.address")
+    .execute();
+  return rows.map((row) => ({
+    punishmentId: row.id,
+    ruleIdentifier: row.rule_identifier,
+    type: row.type as PunishmentType,
+    createdAt: row.created_at,
+    endsAt: row.ends_at,
+    identifier: row.identifier ?? null,
+    addresses: emails.filter(({ punishment_id }) => punishment_id === row.id).map(({ address }) => address),
     reviewCount: Number(row.review_count),
   }));
 }

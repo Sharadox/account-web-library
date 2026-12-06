@@ -31,9 +31,21 @@ export interface AccountExport {
   }[];
   authorizationGroups: { applicationIdentifier: string; groupIdentifier: string }[];
   applications: { identifier: string; createdAt: string }[];
-  notifications: { identifier: string; createdAt: string; readAt: string | null }[];
-  disabledCommunications: string[];
-  /** The language chosen for everything sent to the account (BCP 47: `pt-PT`); null: none chosen, English. */
+  /** Its Application Accounts: the Applications it uses. */
+  applicationAccounts: { applicationIdentifier: string; createdAt: string }[];
+  /** The Communications in its bells, each in an Application's. */
+  communications: { applicationIdentifier: string; identifier: string; createdAt: string; readAt: string | null }[];
+  /**
+   * The Communications it turned off: in an Application's bell (`applicationIdentifier`, `address` null), or for one of
+   * its Emails (`address`, `applicationIdentifier` null).
+   */
+  disabledCommunications: {
+    identifier: string;
+    type: "application" | "contact";
+    applicationIdentifier: string | null;
+    address: string | null;
+  }[];
+  /** The language chosen for everything sent to the account (BCP 47: `pt`); null: none chosen, English. */
   language: string | null;
   avatar: { contentType: string; byteSize: number; createdAt: string } | null;
   punishments: {

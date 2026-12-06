@@ -6,7 +6,7 @@ import type { AccountLocale, Words } from "@sharadox/account-web-library/account
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
 /**
- * Runs a screen's server action and notifies its result: `done`'s words (or "Done.") once done, the refusal's reason
+ * Runs a screen's server action and shows its result as a toast: `done`'s words (or "Done.") once done, the refusal's reason
  * otherwise, an apology if it failed. True when it was done, so the screen keeps its instant change, or takes it back.
  *
  * @example

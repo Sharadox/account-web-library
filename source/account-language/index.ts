@@ -6,14 +6,14 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import { listApplicationLanguages } from "@sharadox/account-web-library/application-language";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { kindId } from "@sharadox/account-web-library/kind";
-import { DEFAULT_LANGUAGE } from "@sharadox/account-web-library/language";
+import { DEFAULT_LANGUAGE, languageFallbacks, resolveLanguage } from "@sharadox/account-web-library/language";
 
 /**
  * The languages the server's own Application speaks (`server.application.languages`, stored by
  * `setUpAccountApplication`): English first, then the others. Only English while it isn't set up.
  *
  * @example
- * await serverLanguages(server); // ["en", "pt-PT"]
+ * await serverLanguages(server); // ["en", "pt"]
  */
 export async function serverLanguages(server: AccountServer): Promise<string[]> {
   const application = await server.database
@@ -28,14 +28,13 @@ export async function serverLanguages(server: AccountServer): Promise<string[]> 
 
 /**
  * The language to write in: the one asked for when the server's Application speaks it (without regard to case), else
- * English.
+ * its base language when it speaks that (`pt-PT` → `pt`), else English.
  *
  * @example
- * await supportedLanguage(server, "pt-PT"); // "pt-PT" when the Application speaks it, else "en"
+ * await supportedLanguage(server, "pt-PT"); // "pt" when the Application speaks Portuguese, else "en"
  */
 export async function supportedLanguage(server: AccountServer, requested?: string): Promise<string> {
-  const wanted = requested?.toLowerCase();
-  return (await serverLanguages(server)).find((language) => language.toLowerCase() === wanted) ?? DEFAULT_LANGUAGE;
+  return resolveLanguage(await serverLanguages(server), requested);
 }
 
 /**
@@ -43,7 +42,7 @@ export async function supportedLanguage(server: AccountServer, requested?: strin
  * server's Application speaks it, else English).
  *
  * @example
- * await readAccountLanguage(server, { accountId }); // { chosen: "pt-PT", language: "pt-PT" }
+ * await readAccountLanguage(server, { accountId }); // { chosen: "pt", language: "pt" }
  */
 export async function readAccountLanguage(
   server: AccountServer,
@@ -60,7 +59,7 @@ export async function readAccountLanguage(
 }
 
 /**
- * The language every Email and Notification to an account is written in (see `readAccountLanguage`).
+ * The language every Email and Communication to an account is written in (see `readAccountLanguage`).
  *
  * @example
  * await server.emailChannel.notify({ address, language: await accountLanguage(server, { accountId }), notice });
@@ -74,14 +73,17 @@ export async function accountLanguage(server: AccountServer, { accountId }: { ac
  * language the person was using, changed on the Account page).
  *
  * @example
- * await setAccountLanguage(server, { accountId, language: "pt-PT" }); // { changed: true }
+ * await setAccountLanguage(server, { accountId, language: "pt" }); // { changed: true }
  */
 export async function setAccountLanguage(
   server: AccountServer,
   { accountId, language }: { accountId: string; language: string },
 ): Promise<AccountLanguageChange> {
-  const wanted = language.toLowerCase();
-  const spoken = (await serverLanguages(server)).find((candidate) => candidate.toLowerCase() === wanted);
+  const languages = await serverLanguages(server);
+  const spoken = languageFallbacks(language)
+    .filter((candidate) => candidate !== DEFAULT_LANGUAGE || language.toLowerCase().split("-")[0] === DEFAULT_LANGUAGE)
+    .map((candidate) => languages.find((one) => one.toLowerCase() === candidate.toLowerCase()))
+    .find((one) => one !== undefined);
   if (spoken === undefined) return { changed: false, reason: "language-unsupported" };
   const languageId = await kindId(server.database, "language", spoken);
   await server.database

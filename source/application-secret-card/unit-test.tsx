@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const card = (properties: Partial<ApplicationSecretCardProperties>) =>
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <ApplicationSecretCard
         locale="en"
         application={{ id: "app", identifier: "shop" }}

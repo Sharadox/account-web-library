@@ -44,7 +44,7 @@ export async function authenticationIdentifierAvailability(
  * (refused `proof` when it is missing, invalid or reused).
  *
  * @example
- * const result = await createAccountFromAuthentication(server, { ticket, name: "Ana", identifier: "ana", solution, language: "pt-PT" });
+ * const result = await createAccountFromAuthentication(server, { ticket, name: "Ana", identifier: "ana", solution, language: "pt" });
  */
 export async function createAccountFromAuthentication(
   server: AccountServer,

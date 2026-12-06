@@ -9,13 +9,13 @@ import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
-import type { BellPage, NotificationBellProperties } from "@sharadox/account-web-library/notification-bell/type";
+import type { BellPage, CommunicationBellProperties } from "@sharadox/account-web-library/communication-bell/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-type Shown = Omit<NotificationBellProperties, "unread"> & { unread?: number };
+type Shown = Omit<CommunicationBellProperties, "unread"> & { unread?: number };
 
 /** The bell, with its badge once the count is there. */
-function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, inboxHref }: Shown) {
+function Bell({ locale, unread = 0, words, load, markRead, deleteCommunication, inboxHref }: Shown) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<BellPage | null>(null);
   const [count, setCount] = useState(unread);
@@ -62,12 +62,14 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, i
 
   const read = (shown: BellPage, ids?: string[]) => {
     const at = new Date().toISOString();
-    const marked = shown.notifications.filter(({ id, readAt }) => !readAt && (!ids || ids.includes(id))).length;
+    const marked = shown.communications.filter(({ id, readAt }) => !readAt && (!ids || ids.includes(id))).length;
     return change(
       {
         unread: Math.max(0, shown.unread - marked),
-        notifications: shown.notifications.map((notification) =>
-          !ids || ids.includes(notification.id) ? { ...notification, readAt: notification.readAt ?? at } : notification,
+        communications: shown.communications.map((communication) =>
+          !ids || ids.includes(communication.id)
+            ? { ...communication, readAt: communication.readAt ?? at }
+            : communication,
         ),
       },
       () => markRead(ids),
@@ -78,9 +80,9 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, i
     change(
       {
         unread: wasUnread ? Math.max(0, shown.unread - 1) : shown.unread,
-        notifications: shown.notifications.filter((notification) => notification.id !== id),
+        communications: shown.communications.filter((communication) => communication.id !== id),
       },
-      () => deleteNotification(id),
+      () => deleteCommunication(id),
     );
 
   return (
@@ -110,22 +112,22 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, i
           </div>
           {!page ? (
             <Skeleton label={say(ACCOUNT_WORDS.common.loading, locale)} lines={3} />
-          ) : page.notifications.length === 0 ? (
+          ) : page.communications.length === 0 ? (
             <p className={styles.empty}>{say(text.empty, locale)}</p>
           ) : (
             <ul className={styles.list}>
-              {page.notifications.map((notification) => (
-                <li key={notification.id} className={classNames(styles.item, !notification.readAt && styles.unread)}>
+              {page.communications.map((communication) => (
+                <li key={communication.id} className={classNames(styles.item, !communication.readAt && styles.unread)}>
                   <span className={styles.text}>
-                    <span>{identifierWord(words, notification.identifier)}</span>
-                    <time dateTime={notification.createdAt}>{formatAccountTime(notification.createdAt, locale)}</time>
+                    <span>{identifierWord(words, communication.identifier)}</span>
+                    <time dateTime={communication.createdAt}>{formatAccountTime(communication.createdAt, locale)}</time>
                   </span>
-                  {!notification.readAt && (
+                  {!communication.readAt && (
                     <button
                       type="button"
                       className={styles.action}
                       aria-label={say(text.markRead, locale)}
-                      onClick={() => void read(page, [notification.id])}
+                      onClick={() => void read(page, [communication.id])}
                     >
                       <Icon name="check" />
                     </button>
@@ -134,7 +136,7 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, i
                     type="button"
                     className={styles.action}
                     aria-label={say(ACCOUNT_WORDS.common.delete, locale)}
-                    onClick={() => void drop(page, notification.id, !notification.readAt)}
+                    onClick={() => void drop(page, communication.id, !communication.readAt)}
                   >
                     <Icon name="trash" />
                   </button>
@@ -152,19 +154,19 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteNotification, i
 }
 
 /** The bell once the count is there. */
-function CountedBell({ unread, ...properties }: NotificationBellProperties) {
+function CountedBell({ unread, ...properties }: CommunicationBellProperties) {
   return <Bell {...properties} unread={use(unread)} />;
 }
 
 /**
- * The bell beside the Avatar: a badge with how many Notifications are unread (it shows at once, the badge streams
+ * The bell beside the Avatar: a badge with how many Communications are unread (it shows at once, the badge streams
  * in), opening the latest (loaded when it opens, with a skeleton meanwhile), each worded by its identifier, to mark as read
  * or delete, "Mark All as Read", and the inbox. Every change shows at once and goes back, saying why, if refused.
  *
  * @example
- * <NotificationBell locale="en" unread={countUnread()} words={words} load={load} markRead={markRead} deleteNotification={deleteNotification} inboxHref="/en/account/notifications#inbox" />
+ * <CommunicationBell locale="en" unread={countUnread()} words={words} load={load} markRead={markRead} deleteCommunication={deleteCommunication} inboxHref="/en/account/communications#inbox" />
  */
-export function NotificationBell(properties: NotificationBellProperties) {
+export function CommunicationBell(properties: CommunicationBellProperties) {
   return (
     <Suspense fallback={<Bell {...properties} unread={undefined} />}>
       <CountedBell {...properties} />

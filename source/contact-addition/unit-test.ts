@@ -3,6 +3,7 @@ import { confirmContactAddition, requestContactAddition } from "@sharadox/accoun
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
 import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
+import { listApplicationCommunications } from "@sharadox/account-web-library/communication";
 import { listAuthenticationMethods } from "@sharadox/account-web-library/authentication-method";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -22,8 +23,15 @@ const request = async (accountId: string, address: string, now = 0) =>
     now,
   });
 
+/** An account in the server's own Application, set up. */
+const inApplication = async (identifier: string) => {
+  const created = await createTestAccount(test_.server.database, identifier);
+  const { applicationId } = await setUpAccountApplication(test_.server, { ownerAccountId: created.accountId });
+  return { ...created, applicationId };
+};
+
 test("an Email joins the account once its code is proven, and the account's other Emails are told", async () => {
-  const ana = await createTestAccount(test_.server.database, "ana");
+  const ana = await inApplication("ana");
   const sent = await request(ana.accountId, " New@Example.com ");
   if (sent.status !== "sent") throw new Error(sent.reason);
   await sent.deliver();
@@ -47,9 +55,21 @@ test("an Email joins the account once its code is proven, and the account's othe
   });
   if (!added.added) throw new Error(added.reason);
   await added.deliver();
-  expect(test_.notices).toEqual([
-    { address: "ana@example.com", language: "en", notice: { kind: "contact-added", address: "new@example.com" } },
+  // The other Emails are told (each with its link to turn it off), and the bell; never the new Email.
+  expect(test_.communications).toEqual([
+    {
+      address: "ana@example.com",
+      language: "en",
+      content: { kind: "contact-added", address: "new@example.com" },
+      disablingTicket: expect.any(String),
+    },
   ]);
+  expect(
+    await listApplicationCommunications(test_.server.database, {
+      accountId: ana.accountId,
+      applicationId: ana.applicationId,
+    }),
+  ).toEqual([expect.objectContaining({ identifier: "contact-added" })]);
   const methods = await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId });
   expect(methods.map((method) => (method.kind === "email" ? [method.address, method.required] : []))).toEqual([
     ["ana@example.com", false],
@@ -57,17 +77,11 @@ test("an Email joins the account once its code is proven, and the account's othe
   ]);
 });
 
-test("the notice can't be turned off, and goes in the account's language, as does the new Email's code", async () => {
+test("the Communication goes in the account's language, as does the new Email's code", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  expect(
-    await disableCommunication(test_.server.database, { accountId: ana.accountId, identifier: "contact-added" }),
-  ).toEqual({
-    disabled: false,
-    reason: "required",
-  });
-  test_.server.application = { ...test_.server.application, languages: ["pt-PT"] };
+  test_.server.application = { ...test_.server.application, languages: ["pt"] };
   await setUpAccountApplication(test_.server, { ownerAccountId: ana.accountId });
-  await setAccountLanguage(test_.server, { accountId: ana.accountId, language: "pt-PT" });
+  await setAccountLanguage(test_.server, { accountId: ana.accountId, language: "pt" });
   const sent = await request(ana.accountId, "new@example.com");
   if (sent.status !== "sent") throw new Error(sent.reason);
   await sent.deliver();
@@ -80,9 +94,13 @@ test("the notice can't be turned off, and goes in the account's language, as doe
   });
   if (!added.added) throw new Error(added.reason);
   await added.deliver();
-  expect(test_.codes.map(({ language }) => language)).toEqual(["pt-PT"]);
-  expect(test_.notices).toEqual([
-    { address: "ana@example.com", language: "pt-PT", notice: { kind: "contact-added", address: "new@example.com" } },
+  expect(test_.codes.map(({ language }) => language)).toEqual(["pt"]);
+  expect(test_.communications).toEqual([
+    expect.objectContaining({
+      address: "ana@example.com",
+      language: "pt",
+      content: { kind: "contact-added", address: "new@example.com" },
+    }),
   ]);
 });
 
@@ -128,10 +146,11 @@ test("refuses an invalid address, one already the account's, and (once proven) o
   });
 });
 
-test("were the notice no longer required, an account that turned it off isn't told", async () => {
-  const ana = await createTestAccount(test_.server.database, "ana");
-  await test_.server.database.deleteFrom("required_communication").execute();
-  await disableCommunication(test_.server.database, { accountId: ana.accountId, identifier: "contact-added" });
+test("an account that turned it off for its Contact and in the Application isn't told", async () => {
+  const ana = await inApplication("ana");
+  const off = { accountId: ana.accountId, identifier: "contact-added" };
+  await disableCommunication(test_.server.database, { ...off, type: "contact", contactId: ana.contactId });
+  await disableCommunication(test_.server.database, { ...off, type: "application", applicationId: ana.applicationId });
   const sent = await request(ana.accountId, "new@example.com");
   if (sent.status !== "sent") throw new Error(sent.reason);
   await sent.deliver();
@@ -144,5 +163,11 @@ test("were the notice no longer required, an account that turned it off isn't to
   });
   if (!added.added) throw new Error(added.reason);
   await added.deliver();
-  expect(test_.notices).toEqual([]);
+  expect(test_.communications).toEqual([]);
+  expect(
+    await listApplicationCommunications(test_.server.database, {
+      accountId: ana.accountId,
+      applicationId: ana.applicationId,
+    }),
+  ).toEqual([]);
 });

@@ -5,6 +5,7 @@ import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-co
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
 import { defineRule } from "@sharadox/account-web-library/rule";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
@@ -34,9 +35,11 @@ afterEach(() => context.close());
 test("a Punishment attaches to the account's Identifier and every Contact; a Ban lasts the Rule's time", async () => {
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
+  // The server's own Application, where the bell is.
+  await setUpAccountApplication(context.server, { ownerAccountId: owner });
   const second = await findOrCreateEmailContact(database, "second@example.com");
   await linkContact(database, { accountId: ana.accountId, contactId: second.contactId });
-  const issued = await issuePunishment(database, {
+  const issued = await issuePunishment(context.server, {
     actorAccountId: owner,
     ruleId: await rule("spam", 60),
     accountId: ana.accountId,
@@ -45,8 +48,21 @@ test("a Punishment attaches to the account's Identifier and every Contact; a Ban
   expect(issued).toEqual({
     issued: true,
     punishments: [{ punishmentId: expect.any(String), type: "ban", endsAt: new Date(61_000) }],
+    deliver: expect.any(Function),
   });
   if (!issued.issued) throw new Error(issued.reason);
+  // The account is told, in its bell and at each of its Emails, once the answer is sent.
+  expect(context.communications).toEqual([]);
+  await issued.deliver();
+  expect(context.communications.map(({ address, content }) => ({ address, content }))).toEqual(
+    ["ana@example.com", "second@example.com"].map((address) => ({
+      address,
+      content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: "1970-01-01" },
+    })),
+  );
+  expect(await database.selectFrom("application_communication").select("account_id").execute()).toEqual([
+    { account_id: ana.accountId },
+  ]);
   const punishmentId = issued.punishments[0]!.punishmentId;
   expect(
     await database.selectFrom("punishment_identifier").select(["punishment_id", "identifier_id"]).execute(),
@@ -65,7 +81,7 @@ test("a permanent Ban never ends; a Rule carries each of its Punishments; a Rule
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
   expect(
-    await issuePunishment(database, {
+    await issuePunishment(context.server, {
       actorAccountId: owner,
       ruleId: await rule("fraud", null),
       accountId: ana.accountId,
@@ -86,7 +102,7 @@ test("a permanent Ban never ends; a Rule carries each of its Punishments; a Rule
       duration_seconds: null,
     })
     .execute();
-  const both = await issuePunishment(database, {
+  const both = await issuePunishment(context.server, {
     actorAccountId: owner,
     ruleId: late.id,
     accountId: ana.accountId,
@@ -99,8 +115,16 @@ test("a permanent Ban never ends; a Rule carries each of its Punishments; a Rule
       { type: "warning", endsAt: new Date(5_000) },
     ],
   });
+  if (!both.issued) throw new Error(both.reason);
+  await both.deliver();
+  expect(context.communications.at(-1)!.content).toEqual({
+    kind: "punishment-issued",
+    application: "shop",
+    rule: "late",
+    endsOn: null,
+  });
   expect(
-    await issuePunishment(database, {
+    await issuePunishment(context.server, {
       actorAccountId: owner,
       ruleId: await rule("rudeness"),
       accountId: ana.accountId,
@@ -112,29 +136,33 @@ test("only the Rule's Application owner issues Punishments, for a known Rule and
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
   const spam = await rule("spam", 60);
-  expect(await issuePunishment(database, { actorAccountId: ana.accountId, ruleId: spam, accountId: owner })).toEqual({
+  expect(
+    await issuePunishment(context.server, { actorAccountId: ana.accountId, ruleId: spam, accountId: owner }),
+  ).toEqual({
     issued: false,
     reason: "owner",
   });
-  expect(await issuePunishment(database, { actorAccountId: owner, ruleId: "junk", accountId: ana.accountId })).toEqual({
+  expect(
+    await issuePunishment(context.server, { actorAccountId: owner, ruleId: "junk", accountId: ana.accountId }),
+  ).toEqual({
     issued: false,
     reason: "none",
   });
   expect(
-    await issuePunishment(database, {
+    await issuePunishment(context.server, {
       actorAccountId: owner,
       ruleId: spam,
       accountId: "0193a1b2-0000-7000-8000-000000000000",
     }),
   ).toEqual({ issued: false, reason: "none" });
   expect(
-    await issuePunishment(database, {
+    await issuePunishment(context.server, {
       actorAccountId: owner,
       ruleId: "0193a1b2-0000-7000-8000-000000000000",
       accountId: ana.accountId,
     }),
   ).toEqual({ issued: false, reason: "none" });
-  expect(await issuePunishment(database, { actorAccountId: owner, ruleId: spam, accountId: "junk" })).toEqual({
+  expect(await issuePunishment(context.server, { actorAccountId: owner, ruleId: spam, accountId: "junk" })).toEqual({
     issued: false,
     reason: "none",
   });

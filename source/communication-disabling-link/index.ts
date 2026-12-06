@@ -20,17 +20,18 @@ const LIFETIME_SECONDS = 60 * 86_400;
 export const COMMUNICATION_DISABLING_PATH = "/communication-disabling";
 
 /**
- * A sealed ticket that turns one Communication of one account off, for an email's link: it works for 60 days, can't
+ * A sealed ticket that turns one Communication of one account off for one of its Contacts, for the link in the Email
+ * sent to it: it works for 60 days, can't
  * be read, and needs no Sign In.
  *
  * @example
- * const ticket = sealCommunicationDisabling(server, { accountId, identifier: "inactivity-warning", now });
+ * const ticket = sealCommunicationDisabling(server, { accountId, identifier: "inactivity-warning", contactId, now });
  */
 export function sealCommunicationDisabling(
   server: AccountServer,
-  { accountId, identifier, now = Date.now() }: CommunicationDisablingTicket & { now?: number },
+  { accountId, identifier, contactId, now = Date.now() }: CommunicationDisablingTicket & { now?: number },
 ): string {
-  const data: CommunicationDisablingTicket = { accountId, identifier };
+  const data: CommunicationDisablingTicket = { accountId, identifier, contactId };
   return sealTicket(data, { secret: server.secret, purpose: PURPOSE, lifetimeSeconds: LIFETIME_SECONDS, now });
 }
 
@@ -46,7 +47,7 @@ export function communicationDisablingLink(siteAddress: string, ticket: string):
 }
 
 /**
- * Turns off the Communication a link's ticket names, without a Sign In (see `COMMUNICATION_DISABLING_PATH`); never one
+ * Turns off the Communication a link's ticket names, for the Contact its Email went to, without a Sign In (see `COMMUNICATION_DISABLING_PATH`); never one
  * about Authentication Codes. Following a link twice changes nothing.
  *
  * @example
@@ -58,13 +59,12 @@ export async function disableCommunicationFromLink(
 ): Promise<CommunicationLinkDisabling> {
   const reading = openTicket<CommunicationDisablingTicket>(ticket, { secret: server.secret, purpose: PURPOSE, now });
   if (!reading.valid) return { disabled: false, reason: "ticket" };
-  const { accountId, identifier } = reading.data;
-  const account = await server.database
-    .selectFrom("account")
-    .select("id")
-    .where("id", "=", accountId)
-    .executeTakeFirst();
-  if (!account) return { disabled: false, reason: "ticket" };
-  const result = await disableCommunication(server.database, { accountId, identifier });
-  return result.disabled ? { disabled: true, identifier } : result;
+  const { accountId, identifier, contactId } = reading.data;
+  const result = await disableCommunication(server.database, { accountId, identifier, type: "contact", contactId });
+  if (result.disabled) return { disabled: true, identifier };
+  // An account or a Contact that is gone: the ticket is no use anymore.
+  return {
+    disabled: false,
+    reason: result.reason === "contact" || result.reason === "application-account" ? "ticket" : result.reason,
+  };
 }

@@ -26,3 +26,20 @@ export async function createTestApplication(
     .executeTakeFirstOrThrow();
   return id;
 }
+
+/**
+ * For tests: an account's Application Account in an Application (as using it makes one), made once.
+ *
+ * @example
+ * await joinTestApplication(database, { accountId: ana.accountId, applicationId });
+ */
+export async function joinTestApplication(
+  database: Kysely<AccountDatabase>,
+  { accountId, applicationId }: { accountId: string; applicationId: string },
+): Promise<void> {
+  await database
+    .insertInto("application_account")
+    .values({ account_id: accountId, application_id: applicationId })
+    .onConflict((conflict) => conflict.columns(["account_id", "application_id"]).doNothing())
+    .execute();
+}

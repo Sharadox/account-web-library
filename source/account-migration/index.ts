@@ -773,6 +773,286 @@ export const accountMigrations: Migration[] = [
       create index file_file_type on file (file_type_id);
     `,
   },
+  {
+    name: "0004-communication-type-and-contact",
+    sql: `
+      -- A Notification is a Communication sent on the application type (the bell): one kind table, Communication.
+      insert into communication (identifier) select identifier from notification_type
+        on conflict ((lower(identifier))) do nothing;
+      insert into communication (identifier) values ('punishment-issued'), ('punishment-review-decided')
+        on conflict ((lower(identifier))) do nothing;
+      alter table notification rename to application_communication;
+      alter table application_communication
+        add column communication_id uuid references communication (id) on delete cascade;
+      update application_communication set communication_id = communication.id
+        from notification_type, communication
+        where notification_type.id = application_communication.notification_type_id
+          and lower(communication.identifier) = lower(notification_type.identifier);
+      alter table application_communication alter column communication_id set not null;
+      alter table application_communication drop column notification_type_id;
+      drop table notification_type;
+      create index application_communication_communication on application_communication (communication_id);
+      alter table notification_read rename to application_communication_read;
+      alter table application_communication_read rename column notification_id to application_communication_id;
+      do $$
+      declare item record;
+      begin
+        for item in select conname, conrelid::regclass as owner from pg_constraint
+          where connamespace = current_schema()::regnamespace and conname like '%notification%' loop
+          execute format('alter table %s rename constraint %I to %I', item.owner, item.conname,
+            replace(replace(item.conname, 'notification_read_notification_id', 'application_communication_read_entry'),
+              'notification', 'application_communication'));
+        end loop;
+        for item in select indexname from pg_indexes
+          where schemaname = current_schema() and indexname like '%notification%' loop
+          execute format('alter index %I rename to %I', item.indexname,
+            replace(replace(item.indexname, 'notification_read_notification_id', 'application_communication_read_entry'),
+              'notification', 'application_communication'));
+        end loop;
+      end $$;
+
+      -- The types a Communication is sent on: application (the bell) and contact (each of the account's Contacts).
+      create table communication_type (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index communication_type_identifier_key on communication_type (lower(identifier));
+      insert into communication_type (identifier) values ('application'), ('contact');
+
+      create table communication_communication_type (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        communication_id uuid not null references communication (id) on delete cascade,
+        communication_type_id uuid not null references communication_type (id) on delete cascade,
+        constraint communication_communication_type_key unique (communication_id, communication_type_id)
+      );
+      create index communication_communication_type_communication_type
+        on communication_communication_type (communication_type_id);
+      -- Every Communication goes on every type; Authentication Codes only to Contacts.
+      insert into communication_communication_type (communication_id, communication_type_id)
+        select communication.id, communication_type.id from communication cross join communication_type
+        where not (communication.identifier = 'authentication-code' and communication_type.identifier = 'application');
+      create function communication_every_type() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        insert into communication_communication_type (communication_id, communication_type_id)
+          select new.id, id from communication_type;
+        return null;
+      end $$;
+      create trigger communication_every_type after insert on communication
+        for each row execute function communication_every_type();
+      create function application_communication_on_type() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        if not exists (select 1 from communication_communication_type pair
+          join communication_type on communication_type.id = pair.communication_type_id
+          where pair.communication_id = new.communication_id and communication_type.identifier = 'application') then
+          raise exception 'a communication goes only on its types' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger application_communication_on_type before insert or update on application_communication
+        for each row execute function application_communication_on_type();
+
+      -- Turned off per type: in the application for the account, and for each of its Contacts.
+      create table application_communication_disabled (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_id uuid not null references account (id) on delete cascade,
+        communication_id uuid not null references communication (id) on delete cascade,
+        constraint application_communication_disabled_key unique (account_id, communication_id)
+      );
+      create index application_communication_disabled_communication
+        on application_communication_disabled (communication_id);
+      create table contact_communication_disabled (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_contact_id uuid not null references account_contact (id) on delete cascade,
+        communication_id uuid not null references communication (id) on delete cascade,
+        constraint contact_communication_disabled_key unique (account_contact_id, communication_id)
+      );
+      create index contact_communication_disabled_communication on contact_communication_disabled (communication_id);
+      insert into application_communication_disabled (account_id, communication_id)
+        select account_id, communication_id from communication_disabled;
+      insert into contact_communication_disabled (account_contact_id, communication_id)
+        select account_contact.id, communication_disabled.communication_id from communication_disabled
+        join account_contact on account_contact.account_id = communication_disabled.account_id;
+      drop table communication_disabled;
+      drop function communication_disabled_not_required();
+      drop function required_communication_enabled() cascade;
+
+      -- Only Authentication Codes are required.
+      delete from required_communication
+        where communication_id in (select id from communication where identifier = 'contact-added');
+      create function communication_disabled_not_required() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        if exists (select 1 from required_communication where communication_id = new.communication_id) then
+          raise exception 'a required communication can''t be turned off' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger application_communication_disabled_not_required
+        before insert or update on application_communication_disabled
+        for each row execute function communication_disabled_not_required();
+      create trigger contact_communication_disabled_not_required
+        before insert or update on contact_communication_disabled
+        for each row execute function communication_disabled_not_required();
+      create function required_communication_enabled() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        delete from application_communication_disabled where communication_id = new.communication_id;
+        delete from contact_communication_disabled where communication_id = new.communication_id;
+        return null;
+      end $$;
+      create trigger required_communication_enabled after insert or update on required_communication
+        for each row execute function required_communication_enabled();
+
+      -- Application Accounts: an account in each Application it uses, made the first time it does (a membership, an
+      -- Access, a code of Sign In with…); deleting one takes what the account has in that Application with it.
+      create table application_account (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_id uuid not null references account (id) on delete cascade,
+        application_id uuid not null references application (id) on delete cascade,
+        created_at timestamptz not null default now(),
+        constraint application_account_key unique (account_id, application_id)
+      );
+      create index application_account_application on application_account (application_id);
+      insert into application_account (account_id, application_id)
+        select account_id, application_id from access
+        union select account_authorization_group.account_id, authorization_group.application_id
+          from account_authorization_group
+          join authorization_group on authorization_group.id = account_authorization_group.authorization_group_id
+        union select account_id, application_id from authorization_code;
+      create function application_account_used() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        insert into application_account (account_id, application_id) values (new.account_id, new.application_id)
+          on conflict (account_id, application_id) do nothing;
+        return new;
+      end $$;
+      create trigger access_application_account before insert on access
+        for each row execute function application_account_used();
+      create trigger authorization_code_application_account before insert on authorization_code
+        for each row execute function application_account_used();
+      create function membership_application_account() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        insert into application_account (account_id, application_id)
+          select new.account_id, application_id from authorization_group where id = new.authorization_group_id
+          on conflict (account_id, application_id) do nothing;
+        return new;
+      end $$;
+      create trigger account_authorization_group_application_account before insert on account_authorization_group
+        for each row execute function membership_application_account();
+      create function application_account_gone() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        delete from account_authorization_group where account_id = old.account_id and authorization_group_id in
+          (select id from authorization_group where application_id = old.application_id);
+        delete from access where account_id = old.account_id and application_id = old.application_id;
+        delete from authorization_code where account_id = old.account_id and application_id = old.application_id;
+        return null;
+      end $$;
+      create trigger application_account_gone after delete on application_account
+        for each row execute function application_account_gone();
+
+      -- The bell and its switches belong to an Application Account: those there were, to the first Application made
+      -- that the account is in (the one hosting the account system).
+      alter table application_communication add column application_id uuid;
+      update application_communication entry set application_id = (
+        select application_account.application_id from application_account
+        join application on application.id = application_account.application_id
+        where application_account.account_id = entry.account_id
+        order by application.created_at, application.id limit 1);
+      delete from application_communication where application_id is null;
+      alter table application_communication alter column application_id set not null;
+      alter table application_communication add constraint application_communication_application_account
+        foreign key (account_id, application_id) references application_account (account_id, application_id)
+        on delete cascade;
+      create index application_communication_application on application_communication (application_id);
+      alter table application_communication_disabled add column application_id uuid;
+      update application_communication_disabled disabled set application_id = (
+        select application_account.application_id from application_account
+        join application on application.id = application_account.application_id
+        where application_account.account_id = disabled.account_id
+        order by application.created_at, application.id limit 1);
+      delete from application_communication_disabled where application_id is null;
+      alter table application_communication_disabled alter column application_id set not null;
+      alter table application_communication_disabled drop constraint application_communication_disabled_key;
+      alter table application_communication_disabled add constraint application_communication_disabled_key
+        unique (account_id, application_id, communication_id);
+      alter table application_communication_disabled add constraint application_communication_disabled_account
+        foreign key (account_id, application_id) references application_account (account_id, application_id)
+        on delete cascade;
+      create index application_communication_disabled_application on application_communication_disabled (application_id);
+
+      -- Languages are only en and pt, without a region: a regional English or Portuguese becomes its base language.
+      insert into language (identifier)
+        select distinct lower(split_part(identifier, '-', 1)) from language
+        where identifier like '%-%' and lower(split_part(identifier, '-', 1)) in ('en', 'pt')
+        on conflict do nothing;
+      insert into application_language (application_id, language_id)
+        select application_language.application_id, base.id from application_language
+        join language regional on regional.id = application_language.language_id
+        join language base on lower(base.identifier) = lower(split_part(regional.identifier, '-', 1))
+        where regional.identifier like '%-%' and lower(split_part(regional.identifier, '-', 1)) in ('en', 'pt')
+        on conflict do nothing;
+      update account_language set language_id = base.id from language regional, language base
+        where regional.id = account_language.language_id and regional.identifier like '%-%'
+          and lower(split_part(regional.identifier, '-', 1)) in ('en', 'pt')
+          and lower(base.identifier) = lower(split_part(regional.identifier, '-', 1));
+      delete from language where identifier like '%-%' and lower(split_part(identifier, '-', 1)) in ('en', 'pt');
+    `,
+  },
+  {
+    // The owner's default schema is index: everything the account and protection libraries made in public moves there
+    // (tables with their indexes, constraints, triggers and sequences; views; functions; types), the functions that pin
+    // a search path pin index, every new session starts in index, and the empty public schema goes, so nothing lands
+    // there again. A database made fresh runs every migration and ends the same.
+    name: "0005-index-schema",
+    sql: `
+      create schema if not exists index;
+      do $$
+      declare item record;
+      begin
+        for item in select type.typname, type.typtype from pg_type type
+          where type.typnamespace = 'public'::regnamespace and type.typtype in ('e', 'd')
+        loop
+          execute format('alter %s public.%I set schema index',
+            case item.typtype when 'd' then 'domain' else 'type' end, item.typname);
+        end loop;
+        for item in select relation.relname, relation.relkind from pg_class relation
+          where relation.relnamespace = 'public'::regnamespace and relation.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+            and not (relation.relkind = 'S' and exists (select 1 from pg_depend dependency
+              where dependency.objid = relation.oid and dependency.deptype in ('a', 'i')))
+        loop
+          execute format('alter %s public.%I set schema index',
+            case item.relkind when 'v' then 'view' when 'm' then 'materialized view' when 'S' then 'sequence'
+              when 'f' then 'foreign table' else 'table' end, item.relname);
+        end loop;
+        for item in select procedure.oid::regprocedure::text as signature, procedure.prokind from pg_proc procedure
+          where procedure.pronamespace = 'public'::regnamespace
+        loop
+          execute format('alter %s %s set schema index',
+            case item.prokind when 'p' then 'procedure' when 'a' then 'aggregate' else 'function' end, item.signature);
+        end loop;
+        for item in select procedure.oid::regprocedure::text as signature from pg_proc procedure
+          where procedure.pronamespace = 'index'::regnamespace
+            and array_to_string(procedure.proconfig, ',') like '%search_path=%'
+        loop
+          execute format('alter function %s set search_path = index', item.signature);
+        end loop;
+        execute format('alter database %I set search_path = index', current_database());
+        execute format('alter role %I set search_path = index', current_user);
+        if exists (select 1 from pg_roles where rolname = 'backup_reader') then
+          alter role backup_reader set search_path = index;
+          grant usage on schema index to backup_reader;
+          grant select on all tables in schema index to backup_reader;
+          alter default privileges in schema index grant select on tables to backup_reader;
+        end if;
+      end $$;
+      set search_path = index;
+      drop schema public;
+    `,
+  },
 ];
 
 /**

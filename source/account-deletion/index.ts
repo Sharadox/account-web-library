@@ -8,7 +8,7 @@ import { removeAvatar } from "@sharadox/account-web-library/avatar-change";
  * everything in it (`deleteApplication`: its files' objects first, confirmed gone, then its rows, other accounts'
  * Avatars in it included); its own Avatar (`removeAvatar`, the same way); an object that can't be deleted stops
  * everything (`file-storage`) and the account stays, to try again. Then, at once, the account
- * (its links, Authentication Methods, Accesses, memberships and Notifications go with it), its Identifier and its
+ * (its links, Authentication Methods, Accesses, memberships and Communications go with it), its Identifier and its
  * Contacts, except an Identifier or Contact a Punishment is attached to, which stays so the Punishment can't be escaped.
  *
  * @example

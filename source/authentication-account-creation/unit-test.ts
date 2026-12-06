@@ -135,7 +135,7 @@ test("keeps the language the person was using when the Application speaks it, el
     .selectFrom("application")
     .select("owner_account_id")
     .executeTakeFirstOrThrow();
-  test_.server.application = { ...test_.server.application, languages: ["pt-PT"] };
+  test_.server.application = { ...test_.server.application, languages: ["pt"] };
   await setUpAccountApplication(test_.server, { ownerAccountId: owner.owner_account_id });
   const accounts = [];
   for (const [identifier, language] of [
@@ -156,7 +156,7 @@ test("keeps the language the person was using when the Application speaks it, el
     accounts.push(await readAccountLanguage(test_.server, { accountId: created.accountId }));
   }
   expect(accounts).toEqual([
-    { chosen: "pt-PT", language: "pt-PT" },
+    { chosen: "pt", language: "pt" },
     { chosen: null, language: "en" },
     { chosen: null, language: "en" },
   ]);

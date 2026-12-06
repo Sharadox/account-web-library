@@ -1,26 +1,29 @@
+import { formattingLocale } from "@sharadox/account-web-library/language";
 import { emailLayout } from "@sharadox/email-web-library/email-layout";
 import { communicationDisablingLink } from "@sharadox/account-web-library/communication-disabling-link";
 import type {
   CodeDelivery,
+  CommunicationContent,
+  CommunicationDelivery,
   ContactChannel,
-  Notice,
-  NoticeDelivery,
 } from "@sharadox/account-web-library/contact-channel/type";
 import type { EmailChannelOptions } from "@sharadox/account-web-library/email-channel/type";
 
-type NoticeOf<Kind extends Notice["kind"]> = Extract<Notice, { kind: Kind }>;
+type ContentOf<Kind extends CommunicationContent["kind"]> = Extract<CommunicationContent, { kind: Kind }>;
 
-/** The words of one notice; `link` names the link that turns this kind of notice off, when it has one. */
-interface NoticeWords<Kind extends Notice["kind"]> {
+/** The words of one Communication; `link` names the link that turns it off for this Contact (sent with a ticket). */
+interface CommunicationWords<Kind extends CommunicationContent["kind"]> {
   subject: string;
   heading: string;
-  body: (notice: NoticeOf<Kind>) => string[];
-  link?: string;
+  body: (content: ContentOf<Kind>) => string[];
+  link: string;
 }
 
-/** The day a notice names (`yyyy-mm-dd`), written out in the reader's language. */
+/** The day a Communication names (`yyyy-mm-dd`), written out in the reader's language. */
 const longDate = (day: string, language: string) =>
-  new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  new Intl.DateTimeFormat(formattingLocale(language), { dateStyle: "long", timeZone: "UTC" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
 
 interface Words {
   language: string;
@@ -33,7 +36,7 @@ interface Words {
   ignore: string;
   never: string;
   closing: string;
-  notice: { [Kind in Notice["kind"]]: NoticeWords<Kind> };
+  communication: { [Kind in CommunicationContent["kind"]]: CommunicationWords<Kind> };
 }
 
 const ENGLISH: Words = {
@@ -46,29 +49,47 @@ const ENGLISH: Words = {
   ignore: "If you didn't ask for it, you can ignore this email: without the code, nothing happens.",
   never: "We will never ask you for this code.",
   closing: "Best regards,",
-  notice: {
+  communication: {
     "contact-added": {
       subject: "Account · Email Added",
       heading: "An Email Was Added",
-      body: (notice) => [
-        `${notice.address} can now be used to sign in to your account.`,
+      body: (content) => [
+        `${content.address} can now be used to sign in to your account.`,
         "If it wasn't you, sign in, remove it, and delete the Accesses you don't recognize.",
       ],
+      link: "Turn Off These Emails",
     },
     "inactivity-warning": {
       subject: "Account · Inactivity Warning",
       heading: "Your Account Will Be Deleted",
-      body: (notice) => [
-        `Your account hasn't been used for a long time, so it will be deleted in ${notice.monthsLeft} ${notice.monthsLeft === 1 ? "month" : "months"}, on ${longDate(notice.deletionOn, "en-US")}, with everything in it.`,
+      body: (content) => [
+        `Your account hasn't been used for a long time, so it will be deleted in ${content.monthsLeft} ${content.monthsLeft === 1 ? "month" : "months"}, on ${longDate(content.deletionOn, "en")}, with everything in it.`,
         "To keep it, sign in before then: an account is deleted only after two years without being used.",
       ],
       link: "Turn Off Inactivity Warnings",
+    },
+    "punishment-issued": {
+      subject: "Account · Punishment",
+      heading: "Your Account Was Punished",
+      body: (content) => [
+        content.endsOn === null
+          ? `${content.application} gave your account a permanent Ban for breaking its Rule ${content.rule}.`
+          : `${content.application} gave your account a Ban for breaking its Rule ${content.rule}, until ${longDate(content.endsOn, "en")}.`,
+        "If you think it is a mistake, sign in and ask for a Punishment Review.",
+      ],
+      link: "Turn Off These Emails",
+    },
+    "punishment-review-decided": {
+      subject: "Account · Punishment Review",
+      heading: "Your Punishment Review Was Decided",
+      body: (content) => [`${content.application} reviewed your Punishment and ${content.outcome} it.`],
+      link: "Turn Off These Emails",
     },
   },
 };
 
 const PORTUGUESE: Words = {
-  language: "pt-PT",
+  language: "pt",
   subject: "Conta · Código de Autenticação",
   eyebrow: "Autenticação",
   heading: "O Seu Código de Autenticação",
@@ -77,39 +98,59 @@ const PORTUGUESE: Words = {
   ignore: "Se não o pediu, pode ignorar este email: sem o código, nada acontece.",
   never: "Nunca lhe pediremos este código.",
   closing: "Com os melhores cumprimentos,",
-  notice: {
+  communication: {
     "contact-added": {
       subject: "Conta · Email Adicionado",
       heading: "Foi Adicionado um Email",
-      body: (notice) => [
-        `${notice.address} pode agora ser usado para entrar na sua conta.`,
+      body: (content) => [
+        `${content.address} pode agora ser usado para entrar na sua conta.`,
         "Se não foi você, entre, remova-o e elimine os Acessos que não reconhece.",
       ],
+      link: "Desligar Estes Emails",
     },
     "inactivity-warning": {
       subject: "Conta · Aviso de Inatividade",
       heading: "A Sua Conta Vai Ser Eliminada",
-      body: (notice) => [
-        `A sua conta não é usada há muito tempo, por isso será eliminada dentro de ${notice.monthsLeft} ${notice.monthsLeft === 1 ? "mês" : "meses"}, a ${longDate(notice.deletionOn, "pt-PT")}, com tudo o que contém.`,
+      body: (content) => [
+        `A sua conta não é usada há muito tempo, por isso será eliminada dentro de ${content.monthsLeft} ${content.monthsLeft === 1 ? "mês" : "meses"}, a ${longDate(content.deletionOn, "pt")}, com tudo o que contém.`,
         "Para a manter, entre antes dessa data: uma conta só é eliminada após dois anos sem ser usada.",
       ],
       link: "Desligar os Avisos de Inatividade",
+    },
+    "punishment-issued": {
+      subject: "Conta · Punição",
+      heading: "A Sua Conta Foi Punida",
+      body: (content) => [
+        content.endsOn === null
+          ? `${content.application} deu à sua conta um Banimento permanente por quebrar a sua Regra ${content.rule}.`
+          : `${content.application} deu à sua conta um Banimento por quebrar a sua Regra ${content.rule}, até ${longDate(content.endsOn, "pt")}.`,
+        "Se acha que é um erro, entre e peça uma Revisão da Punição.",
+      ],
+      link: "Desligar Estes Emails",
+    },
+    "punishment-review-decided": {
+      subject: "Conta · Revisão de Punição",
+      heading: "A Sua Revisão de Punição Foi Decidida",
+      body: (content) => [
+        `${content.application} reviu a sua Punição e ${content.outcome === "lifted" ? "levantou-a" : "manteve-a"}.`,
+      ],
+      link: "Desligar Estes Emails",
     },
   },
 };
 
 /**
- * Sends Authentication Codes and notices by email, in the shared Sharadox email layout (email-web-library), in
+ * Sends Authentication Codes and Communications by email, in the shared Sharadox email layout (email-web-library), in
  * English or European Portuguese (any `pt` reader). Every code comes in one and the same email, "Account ·
  * Authentication Code"; every subject starts with "Account · " ("Conta · ") and the sender's name says whose. The
  * code is in the body only, one box per digit, never the subject (lock screens show subjects), with no link to click:
- * nothing to imitate in a phishing email. An inactivity warning carries one link, to `siteAddress`'s
- * `COMMUNICATION_DISABLING_PATH`, that turns those warnings off without a Sign In, and the same link as RFC 8058's
+ * nothing to imitate in a phishing email. A Communication sent with a ticket carries one link, to `siteAddress`'s
+ * `COMMUNICATION_DISABLING_PATH`, that turns it off for that Contact without a Sign In, and the same link as RFC 8058's
  * one-click unsubscribe (`List-Unsubscribe` and `List-Unsubscribe-Post`) for mail apps' own button.
  *
  * @example
  * const channel = createEmailChannel({ sender: createAmazonSesSender(configuration), from, design });
- * await channel.send({ address, code, language: "pt-PT", expiresAt });
+ * await channel.send({ address, code, language: "pt", expiresAt });
  */
 export function createEmailChannel({
   sender,
@@ -153,12 +194,12 @@ export function createEmailChannel({
       ].join("\n");
       await sender.send({ from, to: address, subject: words.subject, html, text, ...images });
     },
-    async notify({ address, language, notice }: NoticeDelivery) {
+    async communicate({ address, language, content, disablingTicket }: CommunicationDelivery) {
       const words = wordsFor(language);
-      const message = words.notice[notice.kind] as NoticeWords<Notice["kind"]>;
-      const paragraphs = message.body(notice as never);
-      const href = notice.kind === "inactivity-warning" ? communicationDisablingLink(siteAddress, notice.ticket) : "";
-      const link = message.link === undefined ? [] : [{ label: message.link, value: message.link, href }];
+      const message = words.communication[content.kind] as CommunicationWords<CommunicationContent["kind"]>;
+      const paragraphs = message.body(content as never);
+      const href = disablingTicket === undefined ? "" : communicationDisablingLink(siteAddress, disablingTicket);
+      const link = href ? [{ label: message.link, value: message.link, href }] : [];
       const html = emailLayout(
         {
           language: words.language,

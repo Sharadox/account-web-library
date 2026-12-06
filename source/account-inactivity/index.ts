@@ -1,11 +1,9 @@
 import { sql } from "kysely";
 import { activityDay } from "@sharadox/account-web-library/account-activity";
-import { accountLanguage } from "@sharadox/account-web-library/account-language";
 import { deleteAccount } from "@sharadox/account-web-library/account-deletion";
 import type { InactiveAccountHandling } from "@sharadox/account-web-library/account-inactivity/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { isCommunicationEnabled } from "@sharadox/account-web-library/communication-disabled";
-import { sealCommunicationDisabling } from "@sharadox/account-web-library/communication-disabling-link";
+import { communicate } from "@sharadox/account-web-library/communication";
 
 /** The identifier of the Communication that warns an account it will be deleted for inactivity. */
 export const INACTIVITY_WARNING_COMMUNICATION = "inactivity-warning";
@@ -20,9 +18,9 @@ interface Idle {
 
 /**
  * Deletes the accounts with no activity (Sign Ins, use of their Accesses; see `recordActivity`) for two years, the same
- * for every account, Application owners included, and warns the others by email at each `inactivity_warning_stage`
- * (6, 3 and 1 months before), unless
- * they turned the `inactivity-warning` Communication off (the email's link does that without a Sign In). An account
+ * for every account, Application owners included, and warns the others at each `inactivity_warning_stage`
+ * (6, 3 and 1 months before), in their bell and by email to each of their Contacts, wherever they didn't turn the
+ * `inactivity-warning` Communication off (each email's link does that for its Contact without a Sign In). An account
  * never active counts from the day it was created. Each warning is recorded before it is sent, and sent only when
  * newly recorded, so running again sends nothing twice; after a long gap, only the most urgent one is sent (the others
  * are recorded with it). A warning that can't be sent is forgotten, to be tried on the next run. Each account's
@@ -82,29 +80,14 @@ export async function handleInactiveAccounts(
       .execute();
     const urgent = reached.at(-1)!;
     if (!recorded.some((warning) => warning.inactivity_warning_stage_id === urgent.id)) continue;
-    if (!(await isCommunicationEnabled(database, { accountId, identifier: INACTIVITY_WARNING_COMMUNICATION })))
-      continue;
-    const emails = await database
-      .selectFrom("account_contact")
-      .innerJoin("email", "email.contact_id", "account_contact.contact_id")
-      .select("email.address")
-      .where("account_contact.account_id", "=", accountId)
-      .orderBy("email.address")
-      .execute();
-    const ticket = sealCommunicationDisabling(server, {
-      accountId,
-      identifier: INACTIVITY_WARNING_COMMUNICATION,
-      now,
-    });
-    const language = await accountLanguage(server, { accountId });
     try {
-      for (const { address } of emails)
-        await server.emailChannel.notify({
-          address,
-          language,
-          notice: { kind: "inactivity-warning", monthsLeft, deletionOn, ticket },
-        });
-      handling.inactivityWarnings += 1;
+      const sent = await communicate(server, {
+        accountId,
+        content: { kind: INACTIVITY_WARNING_COMMUNICATION, monthsLeft, deletionOn },
+        now,
+      });
+      // Counted when it reached the account somewhere (it may have turned the warnings off everywhere).
+      if (sent.application || sent.contacts > 0) handling.inactivityWarnings += 1;
     } catch {
       await database
         .deleteFrom("inactivity_warning")

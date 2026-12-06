@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const list = (properties: Partial<ApplicationActionListProperties>) =>
   render(
-    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
       <ApplicationActionList
         locale="en"
         application={{ id: "app", identifier: "shop" }}
