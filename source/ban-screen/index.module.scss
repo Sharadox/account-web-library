@@ -62,12 +62,6 @@
   color: $soft;
 }
 .field {
-  @include control-field;
   width: 100%;
   text-align: start;
-  label {
-    color: $soft;
-    font-size: 12px;
-    font-weight: 600;
-  }
 }

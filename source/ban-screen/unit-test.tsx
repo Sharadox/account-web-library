@@ -83,9 +83,11 @@ test("asking for a Penalty Review: the statement in a dialog, one fewer left at 
   const dialog = screen.getByRole("dialog");
   const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
   expect(send.disabled).toBe(true);
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Why Should This Penalty Be Reviewed?" }), {
-    target: { value: "It was a mistake." },
-  });
+  const statement = within(dialog).getByRole("textbox", { name: "Why Should This Penalty Be Reviewed?" });
+  expect(statement.getAttribute("maxlength")).toBe("2000");
+  const hint = document.getElementById(statement.getAttribute("aria-describedby")!);
+  expect(hint?.textContent).toBe("Say why in 1 to 2000 characters.");
+  fireEvent.change(statement, { target: { value: "It was a mistake." } });
   await act(async () => fireEvent.click(send));
   expect(requestPenaltyReview).toHaveBeenCalledWith({ penaltyId: "p1", statement: "It was a mistake." });
   expect(screen.getByText("A Penalty can be reviewed at most twice.")).toBeTruthy();
