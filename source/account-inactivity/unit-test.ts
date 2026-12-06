@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { sql } from "kysely";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
+import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
 import {
   handleInactiveAccounts,
   INACTIVITY_WARNING_COMMUNICATION,
@@ -35,11 +37,16 @@ const warnings = async () =>
       .selectFrom("inactivity_warning")
       .innerJoin("account_identifier", "account_identifier.account_id", "inactivity_warning.account_id")
       .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-      .select(["identifier.value", "inactivity_warning.months_left"])
+      .innerJoin(
+        "inactivity_warning_stage",
+        "inactivity_warning_stage.id",
+        "inactivity_warning.inactivity_warning_stage_id",
+      )
+      .select(["identifier.value", "inactivity_warning_stage.months_before_deletion"])
       .orderBy("identifier.value")
-      .orderBy("inactivity_warning.months_left")
+      .orderBy("inactivity_warning_stage.months_before_deletion")
       .execute()
-  ).map(({ value, months_left }) => `${value}:${months_left}`);
+  ).map(({ value, months_before_deletion }) => `${value}:${months_before_deletion}`);
 
 test("the Communication of inactivity warnings", () => {
   expect(INACTIVITY_WARNING_COMMUNICATION).toBe("inactivity-warning");
@@ -57,7 +64,11 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   await disableCommunication(server.database, { accountId: quiet, identifier: "inactivity-warning" });
   const second = await findOrCreateEmailContact(server.database, "six-too@example.com");
   await linkContact(server.database, { accountId: six, contactId: second.contactId });
-  expect(await handleInactiveAccounts(server, { now: JUNE_FIFTEENTH_2030, language: "pt-PT" })).toEqual({
+  // Each account in its own language: "six" chose European Portuguese, the others none (English).
+  server.application = { ...server.application, languages: ["pt-PT"] };
+  await setUpAccountApplication(server, { ownerAccountId: quiet });
+  await setAccountLanguage(server, { accountId: six, language: "pt-PT" });
+  expect(await handleInactiveAccounts(server, { now: JUNE_FIFTEENTH_2030 })).toEqual({
     inactiveAccountsDeleted: 1,
     inactivityWarnings: 3,
     inactivityWarningsFailed: 0,
@@ -67,11 +78,11 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   // Account by account, in the order they were created; the most urgent warning only.
   expect(notices.map(({ address, language, notice }) => ({ address, language, ...notice, ticket: "…" }))).toEqual(
     [
-      { address: "six-too@example.com", monthsLeft: 6, deletionOn: "2030-12-15" },
-      { address: "six@example.com", monthsLeft: 6, deletionOn: "2030-12-15" },
-      { address: "three@example.com", monthsLeft: 3, deletionOn: "2030-09-15" },
-      { address: "one@example.com", monthsLeft: 1, deletionOn: "2030-07-01" },
-    ].map((expected) => ({ ...expected, language: "pt-PT", kind: "inactivity-warning", ticket: "…" })),
+      { address: "six-too@example.com", language: "pt-PT", monthsLeft: 6, deletionOn: "2030-12-15" },
+      { address: "six@example.com", language: "pt-PT", monthsLeft: 6, deletionOn: "2030-12-15" },
+      { address: "three@example.com", language: "en", monthsLeft: 3, deletionOn: "2030-09-15" },
+      { address: "one@example.com", language: "en", monthsLeft: 1, deletionOn: "2030-07-01" },
+    ].map((expected) => ({ ...expected, kind: "inactivity-warning", ticket: "…" })),
   );
   // Each warning once, whatever runs again.
   notices.length = 0;
@@ -82,7 +93,7 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   });
   expect(notices).toEqual([]);
   // Three months later: "three" and "one" reach two years; "six" gets its next warning; "quiet" turned them off.
-  expect(await handleInactiveAccounts(server, { now: Date.UTC(2030, 8, 15), language: "en" })).toEqual({
+  expect(await handleInactiveAccounts(server, { now: Date.UTC(2030, 8, 15) })).toEqual({
     inactiveAccountsDeleted: 2,
     inactivityWarnings: 1,
     inactivityWarningsFailed: 0,
@@ -90,7 +101,7 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   expect(await warnings()).toEqual(["quiet:3", "quiet:6", "six:3", "six:6"]);
   // The link in the email turns the warnings off without a Sign In.
   const [toSix] = notices.filter(({ address }) => address === "six@example.com");
-  expect(toSix).toMatchObject({ language: "en", notice: { monthsLeft: 3 } });
+  expect(toSix).toMatchObject({ language: "pt-PT", notice: { monthsLeft: 3 } });
   if (toSix?.notice.kind !== "inactivity-warning") throw new Error("no warning");
   expect(
     await disableCommunicationFromLink(server, { ticket: toSix.notice.ticket, now: Date.UTC(2030, 8, 15) }),

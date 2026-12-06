@@ -1,4 +1,5 @@
 import type { Kysely } from "kysely";
+import { findKindId } from "@sharadox/account-web-library/kind";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { PunishmentReviewDecisionResult } from "@sharadox/account-web-library/punishment-review-decision/type";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
@@ -40,7 +41,11 @@ export async function decidePunishmentReview(
   else
     await database
       .insertInto("punishment_review_decision")
-      .values({ punishment_review_id: punishmentReviewId, outcome: "upheld", decided_at: new Date(now) })
+      .values({
+        punishment_review_id: punishmentReviewId,
+        punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
+        decided_at: new Date(now),
+      })
       .execute();
   return { decided: true };
 }

@@ -22,9 +22,14 @@ export async function listAuthenticationMethods(
     )
     .leftJoin("account_contact", "account_contact.id", "contact_authentication_method.account_contact_id")
     .leftJoin("email", "email.contact_id", "account_contact.contact_id")
-    .select([
+    .leftJoin(
+      "required_authentication_method",
+      "required_authentication_method.authentication_method_id",
       "authentication_method.id",
-      "authentication_method.required",
+    )
+    .select((expression) => [
+      expression("required_authentication_method.id", "is not", null).$castTo<boolean>().as("required"),
+      "authentication_method.id",
       "authentication_method.created_at",
       "email.contact_id",
       "email.address",

@@ -25,6 +25,7 @@ test("Account Settings: six areas under /<locale>/account, each one page with it
       { key: "avatar", label: "Avatar", href: "/en/account#avatar" },
       { key: "name", label: "Name", href: "/en/account#name" },
       { key: "identifier", label: "Identifier", href: "/en/account#identifier" },
+      { key: "language", label: "Language", href: "/en/account#language" },
       { key: "authorization-groups", label: "Authorization Groups", href: "/en/account#authorization-groups" },
     ],
   });

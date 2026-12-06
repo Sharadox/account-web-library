@@ -66,9 +66,14 @@ export async function confirmAuthenticatorApplication(
   return inTransaction(server.database, async (transaction) => {
     const method = await transaction
       .insertInto("authentication_method")
-      .values({ account_id: accountId, required, created_at: new Date(now) })
+      .values({ account_id: accountId, created_at: new Date(now) })
       .returning("id")
       .executeTakeFirstOrThrow();
+    if (required)
+      await transaction
+        .insertInto("required_authentication_method")
+        .values({ authentication_method_id: method.id })
+        .execute();
     const device = await transaction
       .insertInto("device_authentication_method")
       .values({ authentication_method_id: method.id })

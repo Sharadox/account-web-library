@@ -1,5 +1,9 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { identifierIs } from "@sharadox/account-web-library/identifier-match";
+import { accountLanguage } from "@sharadox/account-web-library/account-language";
+import {
+  CONTACT_ADDED_COMMUNICATION,
+  isCommunicationEnabled,
+} from "@sharadox/account-web-library/communication-disabled";
 import { verifyAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-sending";
 import type {
@@ -13,16 +17,16 @@ import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-co
 import { limitVerification } from "@sharadox/account-web-library/verification-limit";
 
 /**
- * Starts adding an Email to an account: an Authentication Code to it (see `sendAuthenticationCode`). Whether the Email
- * belongs to another account is told only once its code is proven.
+ * Starts adding an Email to an account: an Authentication Code to it (see `sendAuthenticationCode`), in the account's
+ * language. Whether the Email belongs to another account is told only once its code is proven.
  *
  * @example
- * const result = await requestContactAddition(server, { accountId, address, language, clientAddress, solution });
+ * const result = await requestContactAddition(server, { accountId, address, clientAddress, solution });
  * if (result.status === "sent") after(result.deliver);
  */
 export async function requestContactAddition(
   server: AccountServer,
-  { accountId, address, language, clientAddress, solution, now = Date.now() }: ContactAdditionRequest,
+  { accountId, address, clientAddress, solution, now = Date.now() }: ContactAdditionRequest,
 ): Promise<ContactAdditionRequestResult> {
   let contact;
   try {
@@ -39,7 +43,7 @@ export async function requestContactAddition(
   const sent = await sendAuthenticationCode(server, {
     contactId: contact.contactId,
     address: contact.address,
-    language,
+    language: await accountLanguage(server, { accountId }),
     clientAddress,
     solution,
     now,
@@ -49,23 +53,15 @@ export async function requestContactAddition(
 
 /**
  * Adds the Email once its code is proven, as a Contact Authentication Method (Required if asked); `deliver` then
- * tells the account's other Emails ("contact-added"), unless the account disabled that Communication.
+ * tells the account's other Emails ("contact-added", a required Communication), in the account's language.
  *
  * @example
- * const result = await confirmContactAddition(server, { accountId, contactId, code, language, clientAddress });
+ * const result = await confirmContactAddition(server, { accountId, contactId, code, clientAddress });
  * if (result.added) after(result.deliver);
  */
 export async function confirmContactAddition(
   server: AccountServer,
-  {
-    accountId,
-    contactId,
-    code,
-    required = false,
-    language,
-    clientAddress,
-    now = Date.now(),
-  }: ContactAdditionConfirmation,
+  { accountId, contactId, code, required = false, clientAddress, now = Date.now() }: ContactAdditionConfirmation,
 ): Promise<ContactAdditionResult> {
   const limit = await limitVerification(server, { clientAddress, now });
   if (!limit.allowed) return { added: false, reason: "rate-limit", retryAfterSeconds: limit.retryAfterSeconds };
@@ -84,17 +80,16 @@ export async function confirmContactAddition(
     .select("address")
     .where("contact_id", "=", contactId)
     .executeTakeFirstOrThrow();
-  const disabled = await server.database
-    .selectFrom("communication_disabled")
-    .select("id")
-    .where("account_id", "=", accountId)
-    .where(identifierIs("identifier", "contact-added"))
-    .executeTakeFirst();
+  const enabled = await isCommunicationEnabled(server.database, {
+    accountId,
+    identifier: CONTACT_ADDED_COMMUNICATION,
+  });
+  const language = await accountLanguage(server, { accountId });
   return {
     added: true,
     authenticationMethodId: link.authenticationMethodId,
     deliver: async () => {
-      if (disabled) return;
+      if (!enabled) return;
       for (const { address } of others)
         await server.emailChannel.notify({
           address,

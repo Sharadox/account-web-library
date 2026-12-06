@@ -33,6 +33,8 @@ export interface AccountExport {
   applications: { identifier: string; createdAt: string }[];
   notifications: { identifier: string; createdAt: string; readAt: string | null }[];
   disabledCommunications: string[];
+  /** The language chosen for everything sent to the account (BCP 47: `pt-PT`); null: none chosen, English. */
+  language: string | null;
   avatar: { contentType: string; byteSize: number; createdAt: string } | null;
   punishments: {
     applicationIdentifier: string;

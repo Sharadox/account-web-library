@@ -22,9 +22,14 @@ export interface AccountLimits {
   difficulty: number;
 }
 
-/** The Application this server is: its identifier (`luis-pires-decor`, kebab-case) and which branch it runs on. */
+/** The Application this server is: its identifier (`luis-pires-decor`, kebab-case), which branch it runs on and which languages it speaks. */
 export interface AccountServerApplication {
   identifier: string;
+  /**
+   * The languages it speaks besides English (BCP 47: `["pt-PT"]`), stored by `setUpAccountApplication`: the ones an
+   * account may choose for its Emails and Notifications. English always, and the default.
+   */
+  languages?: readonly string[];
   /** The git branch it runs on (`index`, `development`, `<feature>.development`; see `fileStorageBranch`). */
   branch: string;
 }

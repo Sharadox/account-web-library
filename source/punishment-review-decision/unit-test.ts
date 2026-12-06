@@ -51,9 +51,17 @@ test("upheld keeps the Punishment and records the decision, once", async () => {
   ).toEqual({
     decided: true,
   });
-  expect(await database.selectFrom("punishment_review_decision").select(["outcome", "decided_at"]).execute()).toEqual([
-    { outcome: "upheld", decided_at: new Date(5_000) },
-  ]);
+  expect(
+    await database
+      .selectFrom("punishment_review_decision")
+      .innerJoin(
+        "punishment_review_outcome",
+        "punishment_review_outcome.id",
+        "punishment_review_decision.punishment_review_outcome_id",
+      )
+      .select(["punishment_review_outcome.identifier as outcome", "decided_at"])
+      .execute(),
+  ).toEqual([{ outcome: "upheld", decided_at: new Date(5_000) }]);
   expect((await banState(database, { accountId: ana })).banned).toBe(true);
   expect(
     await decidePunishmentReview(database, { actorAccountId: owner, punishmentReviewId: reviewId, outcome: "lifted" }),

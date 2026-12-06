@@ -1,0 +1,60 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { LanguageCard, languageName } from "@sharadox/account-web-library/language-card";
+import type { LanguageCardProperties } from "@sharadox/account-web-library/language-card/type";
+
+afterEach(cleanup);
+
+const card = (properties: Partial<LanguageCardProperties>) => (
+  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <LanguageCard
+      locale="en"
+      language={Promise.resolve({ language: "en", languages: ["en", "pt-PT"] })}
+      changeLanguage={vi.fn(async () => null)}
+      {...properties}
+    />
+  </ToastProvider>
+);
+
+test("a language's name, in the reader's language, starting with a capital", () => {
+  expect(languageName("en", "en")).toBe("English");
+  expect(languageName("pt-PT", "en")).toBe("European Portuguese");
+  expect(languageName("pt-PT", "pt")).toBe("Português europeu");
+  expect(languageName("en", "pt")).toBe("Inglês");
+});
+
+test("while the language is on its way: the card, its label and a disabled Edit at once, a skeleton for the value", () => {
+  render(card({ language: new Promise(() => {}) }));
+  expect(screen.getByRole("heading", { name: "Language" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Edit" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});
+
+test("the language read-only; Edit offers the Application's languages, Save shows the new one at once", async () => {
+  const changeLanguage = vi.fn(async (language: string) => (language === "pt-PT" ? null : { reason: "x" }));
+  await act(async () => render(card({ changeLanguage })));
+  expect(screen.getByText("English")).toBeTruthy();
+  expect(screen.getByText("The language of the Emails and Notifications we send you.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Language" }));
+  expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+    "English",
+    "European Portuguese",
+  ]);
+  fireEvent.click(screen.getByRole("option", { name: "European Portuguese" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  expect(changeLanguage).toHaveBeenCalledWith("pt-PT");
+  expect(screen.getByText("European Portuguese")).toBeTruthy();
+  expect(screen.getByText("Saved.")).toBeTruthy();
+});
+
+test("a refusal brings the form back with its reason", async () => {
+  const changeLanguage = vi.fn(async () => ({ reason: "language-unsupported" }));
+  await act(async () => render(card({ changeLanguage })));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  expect(changeLanguage).toHaveBeenCalledWith("en");
+  expect(screen.getByRole("alert").textContent).toBe("This Application doesn't speak that language.");
+});

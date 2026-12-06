@@ -39,6 +39,9 @@ test("Notifications are unread, then read, then really deleted; newest first", a
     "punishment-issued",
   ]);
   expect((await createNotification(database, { accountId, identifier: "welcome" })).created).toBe(true);
+  expect(await database.selectFrom("notification_type").select("identifier").orderBy("identifier").execute()).toEqual(
+    expect.arrayContaining([{ identifier: "welcome" }]),
+  );
 });
 
 test("only the account's own; none when the Communication is off; identifiers checked", async () => {
@@ -67,8 +70,8 @@ test("only the account's own; none when the Communication is off; identifiers ch
     deleted: false,
     reason: "none",
   });
-  await disableCommunication(database, { accountId: ana.accountId, identifier: "contact-added" });
-  expect(await createNotification(database, { accountId: ana.accountId, identifier: "contact-added" })).toEqual({
+  await disableCommunication(database, { accountId: ana.accountId, identifier: "access-created" });
+  expect(await createNotification(database, { accountId: ana.accountId, identifier: "access-created" })).toEqual({
     created: false,
     reason: "disabled",
   });

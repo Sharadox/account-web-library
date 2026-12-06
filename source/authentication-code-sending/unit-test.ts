@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { limitCodeSending, sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-sending";
 import { verifyAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
+import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
@@ -35,7 +38,7 @@ test("sends a code after answering, with when it expires and when another may be
     {
       address: "ana@example.com",
       code: expect.stringMatching(/^\d{6}$/),
-      language: "pt-PT",
+      language: "en",
       expiresAt: new Date(600_000),
     },
   ]);
@@ -47,6 +50,26 @@ test("sends a code after answering, with when it expires and when another may be
       now: 1,
     }),
   ).toEqual({ valid: true });
+});
+
+test("the code is in the Contact's account's language, else the one asked for when the Application speaks it, else English", async () => {
+  const owner = await createTestAccount(test_.server.database, "owner");
+  test_.server.application = { ...test_.server.application, languages: ["pt-PT"] };
+  await setUpAccountApplication(test_.server, { ownerAccountId: owner.accountId });
+  const result = await send(0);
+  if (result.status !== "sent") throw new Error(result.reason);
+  await result.deliver();
+  const french = await send(60_000, { language: "fr" });
+  if (french.status !== "sent") throw new Error(french.reason);
+  await french.deliver();
+  await setAccountLanguage(test_.server, { accountId: owner.accountId, language: "pt-PT" });
+  const toOwner = await send(120_000, { contactId: owner.contactId, address: "owner@example.com", language: "en" });
+  if (toOwner.status !== "sent") throw new Error(toOwner.reason);
+  await toOwner.deliver();
+  const unasked = await send(180_000, { language: undefined });
+  if (unasked.status !== "sent") throw new Error(unasked.reason);
+  await unasked.deliver();
+  expect(test_.codes.map(({ language }) => language)).toEqual(["pt-PT", "en", "pt-PT", "en"]);
 });
 
 test("another code only after a minute; a missing or replayed proof of work is refused", async () => {

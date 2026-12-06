@@ -8,8 +8,9 @@ export const ACCOUNT_MIGRATION_TABLE = "account_migration";
 /**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
- * warnings, and files under their git branch (`0002-punishment-and-identifier`). The
- * database enforces the rules itself, as the last line behind the code: UUIDv7 ids, singular tables that each define
+ * warnings, and files under their git branch (`0002-punishment-and-identifier`), then languages (each Application's
+ * and each account's one) and every kind as a table of its own, every flag as a table whose row means yes
+ * (`0003-language-and-kind`). The database enforces the rules itself, as the last line behind the code: UUIDv7 ids, singular tables that each define
  * one thing, `on delete cascade` unless something must happen first (`restrict`: a Punishment keeps its Identifier and
  * Contacts, a stored file keeps its object), and, checked at commit, every account with exactly one Identifier and
  * at least one Contact Authentication Method.
@@ -568,6 +569,208 @@ export const accountMigrations: Migration[] = [
         add constraint file_area_check check (account_system_identifier(area)),
         add constraint file_thing_check check (account_system_identifier(thing));
       create index file_branch on file (branch, created_at);
+    `,
+  },
+  {
+    name: "0003-language-and-kind",
+    sql: `
+      -- Every kind is a table of identifiers (no display text, unique without regard to case), and every flag is a
+      -- table whose row means "yes": a new kind or capability is new rows or tables, never new columns.
+
+      -- Languages, by BCP 47 identifier (en, pt-PT): which an Application speaks, and the one an account chose.
+      create function account_language_identifier(value text) returns boolean
+      language sql immutable as $$ select value ~ '^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$' and length(value) <= 35 $$;
+      create table language (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_language_identifier(identifier))
+      );
+      create unique index language_identifier_key on language (lower(identifier));
+      insert into language (identifier) values ('en');
+
+      create table application_language (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        application_id uuid not null references application (id) on delete cascade,
+        language_id uuid not null references language (id) on delete cascade,
+        unique (application_id, language_id)
+      );
+      create index application_language_language on application_language (language_id);
+
+      create table account_language (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_id uuid not null unique references account (id) on delete cascade,
+        language_id uuid not null references language (id) on delete cascade
+      );
+      create index account_language_language on account_language (language_id);
+
+      -- Notification types.
+      create table notification_type (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index notification_type_identifier_key on notification_type (lower(identifier));
+      insert into notification_type (identifier) select distinct lower(identifier) from notification;
+      alter table notification add column notification_type_id uuid references notification_type (id) on delete cascade;
+      update notification set notification_type_id = type.id
+        from notification_type type where lower(type.identifier) = lower(notification.identifier);
+      alter table notification alter column notification_type_id set not null;
+      alter table notification drop column identifier;
+      create index notification_notification_type on notification (notification_type_id);
+
+      -- Communications, and the ones that can never be turned off.
+      create table communication (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index communication_identifier_key on communication (lower(identifier));
+      insert into communication (identifier) values ('authentication-code'), ('contact-added'), ('inactivity-warning');
+
+      create table required_communication (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        communication_id uuid not null unique references communication (id) on delete cascade
+      );
+      insert into required_communication (communication_id)
+        select id from communication where identifier in ('authentication-code', 'contact-added');
+
+      insert into communication (identifier) select distinct lower(identifier) from communication_disabled
+        on conflict ((lower(identifier))) do nothing;
+      alter table communication_disabled
+        add column communication_id uuid references communication (id) on delete cascade;
+      update communication_disabled set communication_id = communication.id
+        from communication where lower(communication.identifier) = lower(communication_disabled.identifier);
+      delete from communication_disabled
+        where communication_id in (select communication_id from required_communication);
+      alter table communication_disabled alter column communication_id set not null;
+      alter table communication_disabled drop column identifier;
+      alter table communication_disabled
+        add constraint communication_disabled_account_id_communication_id_key unique (account_id, communication_id);
+      create index communication_disabled_communication on communication_disabled (communication_id);
+
+      create function communication_disabled_not_required() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        if exists (select 1 from required_communication where communication_id = new.communication_id) then
+          raise exception 'a required communication can''t be turned off' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger communication_disabled_not_required before insert or update on communication_disabled
+        for each row execute function communication_disabled_not_required();
+      create function required_communication_enabled() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        delete from communication_disabled where communication_id = new.communication_id;
+        return null;
+      end $$;
+      create trigger required_communication_enabled after insert or update on required_communication
+        for each row execute function required_communication_enabled();
+
+      -- Required Authentication Methods.
+      create table required_authentication_method (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        authentication_method_id uuid not null unique references authentication_method (id) on delete cascade
+      );
+      insert into required_authentication_method (authentication_method_id)
+        select id from authentication_method where required;
+      alter table authentication_method drop column required;
+
+      -- Actions that require an Authentication.
+      create table authentication_required_action (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        action_id uuid not null unique references action (id) on delete cascade
+      );
+      insert into authentication_required_action (action_id) select id from action where requires_authentication;
+      alter table action drop column requires_authentication;
+
+      -- Punishment Review outcomes.
+      create table punishment_review_outcome (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index punishment_review_outcome_identifier_key on punishment_review_outcome (lower(identifier));
+      insert into punishment_review_outcome (identifier) values ('upheld');
+      alter table punishment_review_decision add column punishment_review_outcome_id uuid
+        references punishment_review_outcome (id) on delete cascade;
+      update punishment_review_decision set punishment_review_outcome_id = outcome_row.id
+        from punishment_review_outcome outcome_row where outcome_row.identifier = punishment_review_decision.outcome;
+      alter table punishment_review_decision alter column punishment_review_outcome_id set not null;
+      alter table punishment_review_decision drop column outcome;
+      create index punishment_review_decision_outcome on punishment_review_decision (punishment_review_outcome_id);
+
+      -- Inactivity warning stages: each a number of months before the deletion.
+      create table inactivity_warning_stage (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier)),
+        months_before_deletion smallint not null unique check (months_before_deletion between 1 and 23)
+      );
+      create unique index inactivity_warning_stage_identifier_key on inactivity_warning_stage (lower(identifier));
+      insert into inactivity_warning_stage (identifier, months_before_deletion)
+        values ('six-months', 6), ('three-months', 3), ('one-month', 1);
+      alter table inactivity_warning add column inactivity_warning_stage_id uuid
+        references inactivity_warning_stage (id) on delete cascade;
+      update inactivity_warning set inactivity_warning_stage_id = stage.id
+        from inactivity_warning_stage stage where stage.months_before_deletion = inactivity_warning.months_left;
+      alter table inactivity_warning alter column inactivity_warning_stage_id set not null;
+      alter table inactivity_warning drop column months_left;
+      alter table inactivity_warning add constraint inactivity_warning_account_id_inactivity_warning_stage_id_key
+        unique (account_id, inactivity_warning_stage_id);
+      create index inactivity_warning_inactivity_warning_stage on inactivity_warning (inactivity_warning_stage_id);
+
+      -- Files: their branch, area, thing and type are rows; each stays while a file uses it (restrict), so a
+      -- file's object is always deleted before its row, and a branch's row goes last.
+      create table branch (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (length(identifier) <= 100 and identifier ~ '^[a-z0-9]+([.-][a-z0-9]+)*$')
+      );
+      create unique index branch_identifier_key on branch (lower(identifier));
+      create table file_area (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index file_area_identifier_key on file_area (lower(identifier));
+      create table file_thing (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index file_thing_identifier_key on file_thing (lower(identifier));
+      create table file_type (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier)),
+        content_type text not null unique check (content_type ~ '^[a-z]+/[a-z0-9.+-]+$'),
+        extension text not null check (extension ~ '^[a-z0-9]{1,10}$')
+      );
+      create unique index file_type_identifier_key on file_type (lower(identifier));
+      insert into file_type (identifier, content_type, extension) values
+        ('png', 'image/png', 'png'), ('jpeg', 'image/jpeg', 'jpg'), ('gif', 'image/gif', 'gif'),
+        ('webp', 'image/webp', 'webp'), ('avif', 'image/avif', 'avif'), ('svg', 'image/svg+xml', 'svg');
+
+      insert into branch (identifier) select distinct branch from file;
+      insert into file_area (identifier) select distinct area from file;
+      insert into file_thing (identifier) select distinct thing from file;
+      insert into file_type (identifier, content_type, extension)
+        select distinct on (content_type) 'file-' || extension, content_type, extension from file
+        where content_type not in (select content_type from file_type)
+        order by content_type, extension;
+      alter table file
+        add column branch_id uuid references branch (id) on delete restrict,
+        add column file_area_id uuid references file_area (id) on delete restrict,
+        add column file_thing_id uuid references file_thing (id) on delete restrict,
+        add column file_type_id uuid references file_type (id) on delete restrict;
+      update file set
+        branch_id = (select id from branch where identifier = file.branch),
+        file_area_id = (select id from file_area where identifier = file.area),
+        file_thing_id = (select id from file_thing where identifier = file.thing),
+        file_type_id = (select id from file_type where content_type = file.content_type);
+      alter table file
+        alter column branch_id set not null,
+        alter column file_area_id set not null,
+        alter column file_thing_id set not null,
+        alter column file_type_id set not null;
+      alter table file
+        drop column branch, drop column area, drop column thing, drop column extension, drop column content_type;
+      create index file_branch on file (branch_id, created_at);
+      create index file_file_area on file (file_area_id);
+      create index file_file_thing on file (file_thing_id);
+      create index file_file_type on file (file_type_id);
     `,
   },
 ];

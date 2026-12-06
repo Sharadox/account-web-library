@@ -1,4 +1,4 @@
-/** What turning a Communication off came to (`required`: Communications about Authentication Codes stay on). */
+/** What turning a Communication off came to (`required`: a required Communication, such as Authentication Codes, stays on). */
 export type CommunicationDisabling =
   { disabled: true } | { disabled: false; reason: "required" | "system-identifier-invalid" };
 

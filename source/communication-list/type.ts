@@ -2,9 +2,10 @@ import type { AccountLocale } from "@sharadox/account-web-library/account-words/
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-/** A Communication the account may get, by identifier, and whether it is on. */
+/** A Communication the account may get, by identifier, whether it is required (never off) and whether it is on. */
 export interface CommunicationView {
   identifier: string;
+  required: boolean;
   enabled: boolean;
 }
 

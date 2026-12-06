@@ -1,6 +1,6 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { Avatar } from "@sharadox/account-web-library/avatar-read/type";
-import { fileKey } from "@sharadox/account-web-library/file-key";
+import { readFiles } from "@sharadox/account-web-library/file-record";
 import type { StoredObject } from "@sharadox/account-web-library/file-storage/type";
 
 /**
@@ -15,34 +15,13 @@ export async function readAvatar(
 ): Promise<Avatar | undefined> {
   const row = await server.database
     .selectFrom("account_avatar")
-    .innerJoin("file", "file.id", "account_avatar.file_id")
-    .select([
-      "file.id",
-      "file.branch",
-      "file.area",
-      "file.thing",
-      "file.extension",
-      "file.content_type",
-      "file.byte_size",
-      "file.created_at",
-    ])
-    .where("account_avatar.account_id", "=", accountId)
+    .select("file_id")
+    .where("account_id", "=", accountId)
     .executeTakeFirst();
-  return (
-    row && {
-      fileId: row.id,
-      key: fileKey({
-        branch: row.branch,
-        area: row.area,
-        thing: row.thing,
-        fileId: row.id,
-        extension: row.extension,
-      }),
-      contentType: row.content_type,
-      byteSize: row.byte_size,
-      createdAt: row.created_at,
-    }
-  );
+  if (!row) return undefined;
+  const [file] = await readFiles(server.database, { fileIds: [row.file_id] });
+  const { fileId, key, contentType, byteSize, createdAt } = file!;
+  return { fileId, key, contentType, byteSize, createdAt };
 }
 
 /**

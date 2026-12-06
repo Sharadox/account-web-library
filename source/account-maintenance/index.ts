@@ -12,22 +12,22 @@ const count = (result: { numDeletedRows: bigint }) => Number(result.numDeletedRo
 
 /**
  * The daily cleanup: deletes what has no use anymore. First the accounts idle for two years, after warning them 6, 3
- * and 1 months before in `language` (`handleInactiveAccounts`); then expired Authentication Codes, Accesses and authorization
+ * and 1 months before, each in its language (`handleInactiveAccounts`); then expired Authentication Codes, Accesses and authorization
  * codes; ended Punishments; then Contacts and Identifiers with no account and no Punishment (a new account could have
  * taken them until now); then the protection tables' idle rate-limit buckets and expired used challenges; then the
  * objects under the server's branch that no file row has, older than a day (`sweepOrphanFiles`). Run it
  * from a daily scheduled job.
  *
  * @example
- * const report = await runAccountMaintenance(server, { language: "pt-PT" });
+ * const report = await runAccountMaintenance(server);
  */
 export async function runAccountMaintenance(
   server: AccountServer,
-  { now = Date.now(), language = "en" }: { now?: number; language?: string } = {},
+  { now = Date.now() }: { now?: number } = {},
 ): Promise<AccountMaintenanceReport> {
   const { database } = server;
   const at = new Date(now);
-  const inactivity = await handleInactiveAccounts(server, { now, language });
+  const inactivity = await handleInactiveAccounts(server, { now });
   const authenticationCodes = count(
     await database.deleteFrom("authentication_code").where("expires_at", "<=", at).executeTakeFirst(),
   );

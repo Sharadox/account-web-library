@@ -17,7 +17,11 @@ test("signs an account in by its Email, for tests, and refuses when more is requ
   await createTestAccount(test_.server.database, "ana");
   const signedIn = await signInByEmail(test_, "ana@example.com");
   expect(signedIn.token).toMatch(/^[\w-]{43}$/);
-  await test_.server.database.updateTable("authentication_method").set({ required: true }).execute();
+  await test_.server.database
+    .insertInto("required_authentication_method")
+    .columns(["authentication_method_id"])
+    .expression((expression) => expression.selectFrom("authentication_method").select("id"))
+    .execute();
   await test_.server.database.insertInto("contact").defaultValues().execute();
   await expect(signInByEmail(test_, "nobody@example.com", 0)).rejects.toThrow("create-account");
   await expect(signInByEmail(test_, "nope")).rejects.toThrow("address");

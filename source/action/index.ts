@@ -26,15 +26,35 @@ export async function defineAction(
   if (!isDefinedIdentifier(identifier)) return { defined: false, reason: "defined-identifier-invalid" };
   const action = await database
     .insertInto("action")
-    .values({ application_id: applicationId, identifier, requires_authentication: requiresAuthentication })
+    .values({ application_id: applicationId, identifier })
     .onConflict((conflict) =>
-      conflict
-        .expression(identifierConflict("application_id"))
-        .doUpdateSet({ requires_authentication: requiresAuthentication }),
+      conflict.expression(identifierConflict("application_id")).doUpdateSet({ application_id: applicationId }),
     )
     .returning("id")
     .executeTakeFirstOrThrow();
+  await setAuthenticationRequired(database, [action.id], requiresAuthentication);
   return { defined: true, actionId: action.id };
+}
+
+/**
+ * Makes Actions require an Authentication (an `authentication_required_action` row each) or not.
+ *
+ * @example
+ * await setAuthenticationRequired(database, [actionId], true);
+ */
+export async function setAuthenticationRequired(
+  database: Kysely<AccountDatabase>,
+  actionIds: string[],
+  required: boolean,
+): Promise<void> {
+  if (actionIds.length === 0) return;
+  if (required)
+    await database
+      .insertInto("authentication_required_action")
+      .values(actionIds.map((actionId) => ({ action_id: actionId })))
+      .onConflict((conflict) => conflict.column("action_id").doNothing())
+      .execute();
+  else await database.deleteFrom("authentication_required_action").where("action_id", "in", actionIds).execute();
 }
 
 /**
@@ -69,9 +89,14 @@ export async function listActions(
 ): Promise<DefinedAction[]> {
   const rows = await database
     .selectFrom("action")
-    .select(["id", "identifier", "requires_authentication"])
-    .where("application_id", "=", applicationId)
-    .orderBy("identifier")
+    .leftJoin("authentication_required_action", "authentication_required_action.action_id", "action.id")
+    .select((expression) => [
+      "action.id",
+      "action.identifier",
+      expression("authentication_required_action.id", "is not", null).$castTo<boolean>().as("requires_authentication"),
+    ])
+    .where("action.application_id", "=", applicationId)
+    .orderBy("action.identifier")
     .execute();
   return rows.map(({ id, identifier, requires_authentication }) => ({
     id,

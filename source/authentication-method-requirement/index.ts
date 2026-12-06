@@ -2,8 +2,9 @@ import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 
 /**
- * Makes one of an account's Authentication Methods Required (proven at every Authentication) or not. Answers whether
- * it changed anything (not for another account's method).
+ * Makes one of an account's Authentication Methods Required (proven at every Authentication: a
+ * `required_authentication_method` row) or not. Answers whether it is the account's method (another account's is left
+ * alone).
  *
  * @example
  * await setAuthenticationMethodRequired(database, { accountId, authenticationMethodId, required: true });
@@ -16,11 +17,23 @@ export async function setAuthenticationMethodRequired(
     required,
   }: { accountId: string; authenticationMethodId: string; required: boolean },
 ): Promise<{ changed: boolean }> {
-  const result = await database
-    .updateTable("authentication_method")
-    .set({ required })
+  const method = await database
+    .selectFrom("authentication_method")
+    .select("id")
     .where("id", "=", authenticationMethodId)
     .where("account_id", "=", accountId)
     .executeTakeFirst();
-  return { changed: Number(result.numUpdatedRows) > 0 };
+  if (!method) return { changed: false };
+  if (required)
+    await database
+      .insertInto("required_authentication_method")
+      .values({ authentication_method_id: method.id })
+      .onConflict((conflict) => conflict.column("authentication_method_id").doNothing())
+      .execute();
+  else
+    await database
+      .deleteFrom("required_authentication_method")
+      .where("authentication_method_id", "=", method.id)
+      .execute();
+  return { changed: true };
 }

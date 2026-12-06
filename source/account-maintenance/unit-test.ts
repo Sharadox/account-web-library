@@ -112,7 +112,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   expect(await runAccountMaintenance(test_.server)).toMatchObject({ accesses: 0, orphanObjects: 1 });
 });
 
-test("deletes accounts idle for two years and warns the others, in the site's language", async () => {
+test("deletes accounts idle for two years and warns the others, in English unless they chose another language", async () => {
   const database = test_.server.database;
   const gone = await createTestAccount(database, "gone");
   const warned = await createTestAccount(database, "warned");
@@ -123,14 +123,14 @@ test("deletes accounts idle for two years and warns the others, in the site's la
       { account_id: warned.accountId, active_on: "2028-12-15" },
     ])
     .execute();
-  expect(await runAccountMaintenance(test_.server, { now: Date.UTC(2030, 5, 15), language: "pt-PT" })).toMatchObject({
+  expect(await runAccountMaintenance(test_.server, { now: Date.UTC(2030, 5, 15) })).toMatchObject({
     inactiveAccountsDeleted: 1,
     inactivityWarnings: 1,
     inactivityWarningsFailed: 0,
     contacts: 0,
   });
   expect(test_.notices).toMatchObject([
-    { address: "warned@example.com", language: "pt-PT", notice: { kind: "inactivity-warning", monthsLeft: 6 } },
+    { address: "warned@example.com", language: "en", notice: { kind: "inactivity-warning", monthsLeft: 6 } },
   ]);
   expect(await database.selectFrom("email").select("address").execute()).toEqual([{ address: "warned@example.com" }]);
 });

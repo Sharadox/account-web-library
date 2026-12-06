@@ -50,12 +50,17 @@ export interface AccountContactTable {
   contact_id: string;
 }
 
-/** An Authentication Method: a Contact or a Device, Required or not. */
+/** An Authentication Method: a Contact or a Device (Required when it has a `required_authentication_method` row). */
 export interface AuthenticationMethodTable {
   id: Id;
   account_id: string;
-  required: ColumnType<boolean, boolean | undefined, boolean>;
   created_at: DefaultTime;
+}
+
+/** A Required Authentication Method: proven at every Authentication. */
+export interface RequiredAuthenticationMethodTable {
+  id: Id;
+  authentication_method_id: string;
 }
 
 /** An Authentication Method that is one of the account's Contacts. */
@@ -139,7 +144,12 @@ export interface ActionTable {
   id: Id;
   application_id: string;
   identifier: string;
-  requires_authentication: ColumnType<boolean, boolean | undefined, boolean>;
+}
+
+/** An Action that requires an Authentication in the last 10 minutes. */
+export interface AuthenticationRequiredActionTable {
+  id: Id;
+  action_id: string;
 }
 
 /** An Authorization Group of an Application (`index` is its Index Authorization Group). */
@@ -215,11 +225,17 @@ export interface PunishmentReviewTable {
   created_at: DefaultTime;
 }
 
-/** The decision on a Punishment Review that upheld the Punishment (a lifted Punishment is deleted, reviews and all). */
+/** An outcome of a Punishment Review (`upheld`; a lifted Punishment is deleted, reviews and all). */
+export interface PunishmentReviewOutcomeTable {
+  id: Id;
+  identifier: string;
+}
+
+/** The decision on a Punishment Review, with its outcome. */
 export interface PunishmentReviewDecisionTable {
   id: Id;
   punishment_review_id: string;
-  outcome: "upheld";
+  punishment_review_outcome_id: string;
   decided_at: DefaultTime;
 }
 
@@ -233,11 +249,17 @@ export interface AuthorizationCodeTable {
   expires_at: Date;
 }
 
-/** A Notification for an account (its words come from internationalization, by identifier). */
+/** A type of Notification (its words come from internationalization, by identifier). */
+export interface NotificationTypeTable {
+  id: Id;
+  identifier: string;
+}
+
+/** A Notification for an account, of a type. */
 export interface NotificationTable {
   id: Id;
   account_id: string;
-  identifier: string;
+  notification_type_id: string;
   created_at: DefaultTime;
 }
 
@@ -248,25 +270,59 @@ export interface NotificationReadTable {
   read_at: DefaultTime;
 }
 
-/** A Communication the account turned off (never one about Authentication Codes). */
-export interface CommunicationDisabledTable {
+/** A kind of Communication: anything the system sends to the account or its Contacts (`contact-added`). */
+export interface CommunicationTable {
   id: Id;
-  account_id: string;
   identifier: string;
 }
 
-/** A stored file: the object is in storage, at a key derived from this row (see `fileKey`). */
+/** A Communication that can never be turned off (Authentication Codes, an Email added). */
+export interface RequiredCommunicationTable {
+  id: Id;
+  communication_id: string;
+}
+
+/** A Communication the account turned off (never a required one). */
+export interface CommunicationDisabledTable {
+  id: Id;
+  account_id: string;
+  communication_id: string;
+}
+
+/** A git branch files are stored under (`index`, `development`, `<feature>.development`); it goes after its files. */
+export interface BranchTable {
+  id: Id;
+  identifier: string;
+}
+
+/** An area of an application files belong to (`account`). */
+export interface FileAreaTable {
+  id: Id;
+  identifier: string;
+}
+
+/** A thing files are (`avatar`). */
+export interface FileThingTable {
+  id: Id;
+  identifier: string;
+}
+
+/** A type of file (`png`), with its media type and extension. */
+export interface FileTypeTable {
+  id: Id;
+  identifier: string;
+  content_type: string;
+  extension: string;
+}
+
+/** A stored file: the object is in storage, at a key derived from this row and its kinds (see `fileKey`). */
 export interface FileTable {
   id: Id;
   application_id: string;
-  /** The git branch it was stored under (`index`, `development`, `<feature>.development`). */
-  branch: string;
-  /** The area of the application (`account`). */
-  area: string;
-  /** The thing in the area (`avatar`). */
-  thing: string;
-  extension: string;
-  content_type: string;
+  branch_id: string;
+  file_area_id: string;
+  file_thing_id: string;
+  file_type_id: string;
   byte_size: number;
   created_at: DefaultTime;
 }
@@ -286,12 +342,39 @@ export interface AccountActivityTable {
   active_on: ColumnType<Date, Date | string, Date | string>;
 }
 
-/** An inactivity warning sent to an account (6, 3 or 1 months before its deletion), each once per idle period. */
+/** A stage of inactivity warnings: how many months before the deletion (`six-months`: 6). */
+export interface InactivityWarningStageTable {
+  id: Id;
+  identifier: string;
+  months_before_deletion: number;
+}
+
+/** An inactivity warning sent to an account at a stage, each once per idle period. */
 export interface InactivityWarningTable {
   id: Id;
   account_id: string;
-  months_left: 6 | 3 | 1;
+  inactivity_warning_stage_id: string;
   sent_at: DefaultTime;
+}
+
+/** A language, by its BCP 47 identifier (`en`, `pt-PT`). */
+export interface LanguageTable {
+  id: Id;
+  identifier: string;
+}
+
+/** A language an Application speaks (English always, as the default). */
+export interface ApplicationLanguageTable {
+  id: Id;
+  application_id: string;
+  language_id: string;
+}
+
+/** The one language an account is written to in (none: English). */
+export interface AccountLanguageTable {
+  id: Id;
+  account_id: string;
+  language_id: string;
 }
 
 /** The tables `accountMigrations` creates, for typing a Kysely instance. */
@@ -332,6 +415,20 @@ export interface AccountDatabase {
   account_avatar: AccountAvatarTable;
   account_activity: AccountActivityTable;
   inactivity_warning: InactivityWarningTable;
+  inactivity_warning_stage: InactivityWarningStageTable;
+  required_authentication_method: RequiredAuthenticationMethodTable;
+  authentication_required_action: AuthenticationRequiredActionTable;
+  punishment_review_outcome: PunishmentReviewOutcomeTable;
+  notification_type: NotificationTypeTable;
+  communication: CommunicationTable;
+  required_communication: RequiredCommunicationTable;
+  branch: BranchTable;
+  file_area: FileAreaTable;
+  file_thing: FileThingTable;
+  file_type: FileTypeTable;
+  language: LanguageTable;
+  application_language: ApplicationLanguageTable;
+  account_language: AccountLanguageTable;
 }
 
 /** The account tables and protection-web-library's, as one server database has them. */

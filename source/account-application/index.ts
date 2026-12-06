@@ -1,5 +1,6 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { AccountAction } from "@sharadox/account-web-library/account-application/type";
+import { setApplicationLanguages } from "@sharadox/account-web-library/application-language";
 import { INDEX_AUTHORIZATION_GROUP } from "@sharadox/account-web-library/authorization-group";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 
@@ -39,8 +40,9 @@ export const BANNED_ACCOUNT_ACTIONS: readonly string[] = [
 
 /**
  * Sets up the server's own Application (`server.application.identifier`), once (running it again changes nothing): created
- * for `ownerAccountId` if missing, with `ACCOUNT_ACTIONS` all granted to its Index Authorization Group, and every
- * existing account in that group. Accounts created afterwards join through `createAccount`'s `applicationIdentifier` (the
+ * for `ownerAccountId` if missing, with `ACCOUNT_ACTIONS` all granted to its Index Authorization Group, every
+ * existing account in that group, and the languages it speaks (`server.application.languages`, English always; throws
+ * on one that isn't BCP 47). Accounts created afterwards join through `createAccount`'s `applicationIdentifier` (the
  * Authentication flow passes `server.application.identifier`).
  *
  * @example
@@ -50,7 +52,7 @@ export async function setUpAccountApplication(
   server: AccountServer,
   { ownerAccountId }: { ownerAccountId: string },
 ): Promise<{ applicationId: string }> {
-  return server.database.transaction().execute(async (transaction) => {
+  const prepared = await server.database.transaction().execute(async (transaction) => {
     await transaction
       .insertInto("application")
       .values({ identifier: server.application.identifier, owner_account_id: ownerAccountId })
@@ -74,19 +76,29 @@ export async function setUpAccountApplication(
       .executeTakeFirstOrThrow();
     const actions = await transaction
       .insertInto("action")
-      .values(
-        ACCOUNT_ACTIONS.map(({ identifier, requiresAuthentication }) => ({
-          application_id: application.id,
-          identifier,
-          requires_authentication: requiresAuthentication,
-        })),
-      )
+      .values(ACCOUNT_ACTIONS.map(({ identifier }) => ({ application_id: application.id, identifier })))
       .onConflict((conflict) =>
-        conflict
-          .expression(identifierConflict("application_id"))
-          .doUpdateSet((update) => ({ requires_authentication: update.ref("excluded.requires_authentication") })),
+        conflict.expression(identifierConflict("application_id")).doUpdateSet({ application_id: application.id }),
       )
-      .returning("id")
+      .returning(["id", "identifier"])
+      .execute();
+    const requiring = new Set(
+      ACCOUNT_ACTIONS.filter(({ requiresAuthentication }) => requiresAuthentication).map(
+        ({ identifier }) => identifier,
+      ),
+    );
+    await transaction
+      .insertInto("authentication_required_action")
+      .values(actions.filter(({ identifier }) => requiring.has(identifier)).map(({ id }) => ({ action_id: id })))
+      .onConflict((conflict) => conflict.column("action_id").doNothing())
+      .execute();
+    await transaction
+      .deleteFrom("authentication_required_action")
+      .where(
+        "action_id",
+        "in",
+        actions.filter(({ identifier }) => !requiring.has(identifier)).map(({ id }) => id),
+      )
       .execute();
     await transaction
       .insertInto("authorization_group_action")
@@ -103,6 +115,13 @@ export async function setUpAccountApplication(
       .execute();
     return { applicationId: application.id };
   });
+  const languages = await setApplicationLanguages(server.database, {
+    applicationId: prepared.applicationId,
+    languages: server.application.languages ?? [],
+  });
+  if (!languages.set)
+    throw new Error(`the Application "${server.application.identifier}" declares a language that isn't BCP 47`);
+  return prepared;
 }
 
 /**

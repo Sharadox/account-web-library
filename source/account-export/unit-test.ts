@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
+import { findKindId, kindId } from "@sharadox/account-web-library/kind";
 import { setAvatar } from "@sharadox/account-web-library/avatar-change";
 import { createTestImage } from "@sharadox/account-web-library/test-image";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -31,6 +32,7 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
     applications: [],
     notifications: [],
     disabledCommunications: [],
+    language: null,
     avatar: null,
     punishments: [],
   });
@@ -78,9 +80,13 @@ test("everything the model keeps about the account, never a secret or a token", 
   const device = await database.transaction().execute(async (transaction) => {
     const method = await transaction
       .insertInto("authentication_method")
-      .values({ account_id: ana.accountId, required: true, created_at: new Date(Date.now() + 60_000) })
+      .values({ account_id: ana.accountId, created_at: new Date(Date.now() + 60_000) })
       .returning("id")
       .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("required_authentication_method")
+      .values({ authentication_method_id: method.id })
+      .execute();
     const part = await transaction
       .insertInto("device_authentication_method")
       .values({ authentication_method_id: method.id })
@@ -96,8 +102,16 @@ test("everything the model keeps about the account, never a secret or a token", 
   const [unread, read] = await database
     .insertInto("notification")
     .values([
-      { account_id: ana.accountId, identifier: "welcome", created_at: new Date(7_000) },
-      { account_id: ana.accountId, identifier: "contact-added", created_at: new Date(8_000) },
+      {
+        account_id: ana.accountId,
+        notification_type_id: await kindId(database, "notification_type", "welcome"),
+        created_at: new Date(7_000),
+      },
+      {
+        account_id: ana.accountId,
+        notification_type_id: await kindId(database, "notification_type", "contact-added"),
+        created_at: new Date(8_000),
+      },
     ])
     .returning("id")
     .execute();
@@ -108,7 +122,14 @@ test("everything the model keeps about the account, never a secret or a token", 
     .execute();
   await database
     .insertInto("communication_disabled")
-    .values({ account_id: ana.accountId, identifier: "contact-added" })
+    .values({
+      account_id: ana.accountId,
+      communication_id: await kindId(database, "communication", "inactivity-warning"),
+    })
+    .execute();
+  await database
+    .insertInto("account_language")
+    .values({ account_id: ana.accountId, language_id: await kindId(database, "language", "pt-PT") })
     .execute();
   await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png", now: 9_000 });
   const rule = await createTestRule(database, {
@@ -141,7 +162,11 @@ test("everything the model keeps about the account, never a secret or a token", 
     .execute();
   await database
     .insertInto("punishment_review_decision")
-    .values({ punishment_review_id: first!.id, outcome: "upheld", decided_at: new Date(11_500) })
+    .values({
+      punishment_review_id: first!.id,
+      punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
+      decided_at: new Date(11_500),
+    })
     .execute();
 
   await recordActivity(database, { accountId: ana.accountId, now: Date.UTC(2026, 11, 6) });
@@ -168,7 +193,8 @@ test("everything the model keeps about the account, never a secret or a token", 
       { identifier: "welcome", createdAt: at(7_000), readAt: null },
       { identifier: "contact-added", createdAt: at(8_000), readAt: at(8_500) },
     ],
-    disabledCommunications: ["contact-added"],
+    disabledCommunications: ["inactivity-warning"],
+    language: "pt-PT",
     avatar: { contentType: "image/png", byteSize: png.length, createdAt: at(9_000) },
     punishments: [
       {

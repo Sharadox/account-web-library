@@ -5,7 +5,6 @@ import type { CodeSendingRefusal } from "@sharadox/account-web-library/authentic
 export interface ContactAdditionRequest {
   accountId: string;
   address: string;
-  language: string;
   clientAddress: string;
   solution: Solution;
   now?: number;
@@ -24,8 +23,6 @@ export interface ContactAdditionConfirmation {
   code: string;
   /** Whether it becomes a Required method. */
   required?: boolean;
-  /** The language the notices to the account's other Emails are written in. */
-  language: string;
   clientAddress: string;
   now?: number;
 }
