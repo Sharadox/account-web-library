@@ -1053,6 +1053,13 @@ export const accountMigrations: Migration[] = [
       drop schema public;
     `,
   },
+  {
+    name: "0006-punishment-lifted",
+    sql: `
+      -- Lifting a Punishment directly tells the account, on both types (the trigger adds them), like a lifted review.
+      insert into communication (identifier) values ('punishment-lifted') on conflict ((lower(identifier))) do nothing;
+    `,
+  },
 ];
 
 /**

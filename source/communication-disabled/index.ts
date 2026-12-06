@@ -23,6 +23,9 @@ export const PUNISHMENT_ISSUED_COMMUNICATION = "punishment-issued";
 /** The identifier of the Communication sent to an account when its Punishment Review is decided. */
 export const PUNISHMENT_REVIEW_DECIDED_COMMUNICATION = "punishment-review-decided";
 
+/** The identifier of the Communication sent to an account when the owner of an Application lifts its Punishment. */
+export const PUNISHMENT_LIFTED_COMMUNICATION = "punishment-lifted";
+
 /**
  * Whether a Communication is required (a `required_communication` row: Authentication Codes), so it can never be
  * turned off.

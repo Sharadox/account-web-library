@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.10.0
+
+The bell entry is written before the Emails, so it shows at once (a failed sending takes it back). Lifting a Punishment directly tells the account: the new punishment-lifted Communication (bell and Email, can be turned off; migration 0006). liftPunishment takes the server and answers deliver.
+
 ## 0.9.0
 
 Communications instead of Notifications, per type and per Email, only Authentication Codes required; one Action per operation; Application Accounts; owner languages, issued Punishments and lifting; languages en and pt without a region; everything in the index schema (migrations 0004, 0005)

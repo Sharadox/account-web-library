@@ -196,3 +196,40 @@ test("no bell before the server's Application is set up, nor for an account with
   await server.database.deleteFrom("application_account").where("account_id", "=", accountId).execute();
   expect(await communicate(server, { accountId, content })).toEqual({ application: false, contacts: 1 });
 });
+
+test("the bell comes first, so it shows a Communication without waiting on the Emails; a failed sending takes it back", async () => {
+  const { server } = context;
+  const { database } = server;
+  const owner = await createTestAccount(database, "owner");
+  const down = async () => {
+    throw new Error("the email service is down");
+  };
+  const content = { kind: "contact-added", address: "x@example.com" } as const;
+  // Before the server's Application is set up there is no bell to take back.
+  await expect(
+    communicate(
+      { ...server, emailChannel: { ...server.emailChannel, communicate: down } },
+      {
+        accountId: owner.accountId,
+        content,
+      },
+    ),
+  ).rejects.toThrow("the email service is down");
+  const { applicationId } = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
+  const { accountId } = await createTestAccount(database, "ana", { applicationIdentifier: "example" });
+  const inBell: number[] = [];
+  const failing = {
+    ...server,
+    emailChannel: {
+      ...server.emailChannel,
+      communicate: async () => {
+        inBell.push((await listApplicationCommunications(database, { accountId, applicationId })).length);
+        await down();
+      },
+    },
+  };
+  await expect(communicate(failing, { accountId, content })).rejects.toThrow("the email service is down");
+  expect(inBell).toEqual([1]);
+  // Sending again puts it back: one entry, not one per try.
+  expect(await listApplicationCommunications(database, { accountId, applicationId })).toEqual([]);
+});

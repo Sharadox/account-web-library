@@ -61,7 +61,9 @@ export async function createApplicationCommunication(
  * Sends a Communication to an account on every type it goes on: in its bell in the server's own Application (once set
  * up, and while the account has an Application Account there), and by Email to each of its Contacts
  * (but `exceptContactIds`), each where the account didn't turn it off, in the account's language. Each Email carries
- * the link that turns it off for its Contact (none for a required Communication). A failing Email stops the sending before the bell.
+ * the link that turns it off for its Contact (none for a required Communication). The bell comes first, so it shows the
+ * Communication without waiting on the Emails; a failing Email stops the sending and takes the bell entry back, so
+ * sending again doesn't repeat it.
  *
  * @example
  * await communicate(server, { accountId, content: { kind: "contact-added", address } });
@@ -72,6 +74,15 @@ export async function communicate(
 ): Promise<CommunicationSent> {
   const { database } = server;
   const identifier = content.kind;
+  // The bell first: it shows the Communication at once, without waiting on the Emails.
+  const application = await database
+    .selectFrom("application")
+    .select("id")
+    .where(identifierIs("identifier", server.application.identifier))
+    .executeTakeFirst();
+  const entry = application
+    ? await createApplicationCommunication(database, { accountId, applicationId: application.id, identifier, now })
+    : ({ created: false } as const);
   const contacts = await database
     .selectFrom("account_contact")
     .innerJoin("email", "email.contact_id", "account_contact.contact_id")
@@ -82,24 +93,25 @@ export async function communicate(
   const required = await isCommunicationRequired(database, identifier);
   const language = await accountLanguage(server, { accountId });
   let sent = 0;
-  for (const { contact_id: contactId, address } of contacts) {
-    if (exceptContactIds.includes(contactId)) continue;
-    if (!(await isCommunicationEnabled(database, { accountId, identifier, type: "contact", contactId }))) continue;
-    const ticket = required
-      ? {}
-      : { disablingTicket: sealCommunicationDisabling(server, { accountId, identifier, contactId, now }) };
-    await server.emailChannel.communicate({ address, language, content, ...ticket });
-    sent += 1;
+  try {
+    for (const { contact_id: contactId, address } of contacts) {
+      if (exceptContactIds.includes(contactId)) continue;
+      if (!(await isCommunicationEnabled(database, { accountId, identifier, type: "contact", contactId }))) continue;
+      const ticket = required
+        ? {}
+        : { disablingTicket: sealCommunicationDisabling(server, { accountId, identifier, contactId, now }) };
+      await server.emailChannel.communicate({ address, language, content, ...ticket });
+      sent += 1;
+    }
+  } catch (error) {
+    // Sending again (as the inactivity warnings do) puts it back: one entry, not one per try.
+    if (entry.created)
+      await database
+        .deleteFrom("application_communication")
+        .where("id", "=", entry.applicationCommunicationId)
+        .execute();
+    throw error;
   }
-  // The bell last: an Email that fails leaves nothing behind, so sending again doesn't repeat it.
-  const application = await database
-    .selectFrom("application")
-    .select("id")
-    .where(identifierIs("identifier", server.application.identifier))
-    .executeTakeFirst();
-  const entry = application
-    ? await createApplicationCommunication(database, { accountId, applicationId: application.id, identifier, now })
-    : { created: false };
   return { application: entry.created, contacts: sent };
 }
 

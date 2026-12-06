@@ -85,6 +85,12 @@ const ENGLISH: Words = {
       body: (content) => [`${content.application} reviewed your Punishment and ${content.outcome} it.`],
       link: "Turn Off These Emails",
     },
+    "punishment-lifted": {
+      subject: "Account · Punishment Lifted",
+      heading: "Your Punishment Was Lifted",
+      body: (content) => [`${content.application} lifted your Punishment.`],
+      link: "Turn Off These Emails",
+    },
   },
 };
 
@@ -134,6 +140,12 @@ const PORTUGUESE: Words = {
       body: (content) => [
         `${content.application} reviu a sua Punição e ${content.outcome === "lifted" ? "levantou-a" : "manteve-a"}.`,
       ],
+      link: "Desligar Estes Emails",
+    },
+    "punishment-lifted": {
+      subject: "Conta · Punição Levantada",
+      heading: "A Sua Punição Foi Levantada",
+      body: (content) => [`${content.application} levantou a sua Punição.`],
       link: "Desligar Estes Emails",
     },
   },

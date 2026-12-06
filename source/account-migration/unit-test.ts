@@ -77,6 +77,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0003-language-and-kind",
     "0004-communication-type-and-contact",
     "0005-index-schema",
+    "0006-punishment-lifted",
   ]);
   const tables = await sql<{
     name: string;
@@ -156,6 +157,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "contact-added",
     "inactivity-warning",
     "punishment-issued",
+    "punishment-lifted",
     "punishment-review-decided",
   ]);
   expect(await identifiers("punishment_review_outcome")).toEqual(["upheld"]);
@@ -182,6 +184,8 @@ test("applies once, tracked in its own table, creating exactly the model's table
     { communication: "inactivity-warning", type: "contact" },
     { communication: "punishment-issued", type: "application" },
     { communication: "punishment-issued", type: "contact" },
+    { communication: "punishment-lifted", type: "application" },
+    { communication: "punishment-lifted", type: "contact" },
     { communication: "punishment-review-decided", type: "application" },
     { communication: "punishment-review-decided", type: "contact" },
   ]);
@@ -1377,7 +1381,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
     await migrateProtection(old.database);
     await migrate(old.database, accountMigrations.slice(0, 4), { table: ACCOUNT_MIGRATION_TABLE });
     await old.database.insertInto("identifier").values({ value: "Ana" }).execute();
-    expect(await migrateAccount(old.database)).toEqual(["0005-index-schema"]);
+    expect(await migrateAccount(old.database)).toEqual(["0005-index-schema", "0006-punishment-lifted"]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
       { nspname: "index" },
@@ -1402,5 +1406,34 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
     expect(await migrateProtection(old.database)).toEqual([]);
   } finally {
     await old.close();
+  }
+});
+
+test("0006 adds punishment-lifted on both types, also where a sending added it already", async () => {
+  for (const sentBefore of [false, true]) {
+    const old = await createMemoryDatabase<AccountServerDatabase>();
+    try {
+      await migrateProtection(old.database);
+      await migrate(old.database, accountMigrations.slice(0, 5), { table: ACCOUNT_MIGRATION_TABLE });
+      if (sentBefore)
+        await old.database.insertInto("communication").values({ identifier: "punishment-lifted" }).execute();
+      expect(await migrateAccount(old.database)).toEqual(["0006-punishment-lifted"]);
+      expect(
+        await old.database
+          .selectFrom("communication_communication_type")
+          .innerJoin("communication", "communication.id", "communication_communication_type.communication_id")
+          .innerJoin(
+            "communication_type",
+            "communication_type.id",
+            "communication_communication_type.communication_type_id",
+          )
+          .select("communication_type.identifier as type")
+          .where("communication.identifier", "=", "punishment-lifted")
+          .orderBy("communication_type.identifier")
+          .execute(),
+      ).toEqual([{ type: "application" }, { type: "contact" }]);
+    } finally {
+      await old.close();
+    }
   }
 });

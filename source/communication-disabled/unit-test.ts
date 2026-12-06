@@ -148,6 +148,7 @@ test("every Communication, required or not, on or off in the Application and for
     { identifier: "inactivity-warning", required: false, application: false, contacts: contacts(true) },
     { identifier: "newsletter", required: false, application: true, contacts: contacts(true) },
     { identifier: "punishment-issued", required: false, application: true, contacts: contacts(true) },
+    { identifier: "punishment-lifted", required: false, application: true, contacts: contacts(true) },
     { identifier: "punishment-review-decided", required: false, application: true, contacts: contacts(true) },
   ]);
   // A Communication only in the Application has no Contacts to list, and none gets it.

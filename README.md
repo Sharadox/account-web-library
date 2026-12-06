@@ -94,7 +94,7 @@ cascade unless they protect something. Tables: `account`, `identifier`, `account
 `punishment_review_outcome` (`upheld`), `punishment_review_decision`, `authorization_code`,
 `application_account` (an account in each Application it uses: made by its first membership, Access or code of Sign In
 with…; deleting it takes them, and its bell and switches there, with it), `communication` (`authentication-code`,
-`contact-added`, `inactivity-warning`, `punishment-issued`, `punishment-review-decided`), `communication_type`
+`contact-added`, `inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`), `communication_type`
 (`application`: the bell; `contact`: Emails), `communication_communication_type` (every Communication on every type,
 Authentication Codes only to Contacts), `application_communication` (the bell, per Application Account),
 `application_communication_read`, `application_communication_disabled`, `contact_communication_disabled`,
@@ -311,8 +311,8 @@ hosting, owned }[]`, `deleteApplicationAccount(server, { accountId, applicationI
   Application's goes only with Delete Account).
 - `/application-language`: `readApplicationLanguages` and `changeApplicationLanguages` (owner only), besides
   `listApplicationLanguages` and `setApplicationLanguages`. `/punishment-list`: `listIssuedPunishments(database, {
-actorAccountId, applicationId })` (owner only). `/punishment-lifting`: `liftPunishment(database, { actorAccountId,
-punishmentId })` (deleted, as a lifted review). `/punishment-issue` and `/punishment-review-decision` take the
+actorAccountId, applicationId })` (owner only). `/punishment-lifting`: `liftPunishment(server, { actorAccountId,
+punishmentId })` (deleted, as a lifted review). `/punishment-issue`, `/punishment-lifting` and `/punishment-review-decision` take the
   server and answer `deliver`, which tells the account.
 - `/account-maintenance`: `runAccountMaintenance(server, { now? })` daily, idempotent: inactive accounts (each
   warned in its language), expired codes, Accesses, authorization codes, ended Punishments,
@@ -346,7 +346,7 @@ punishments: { punishmentId, type, endsAt }[] }` (every Punishment the Rule carr
 (`createMemoryFileStorage({ now? })`), `/amazon-s3-file-storage` (`createAmazonS3FileStorage({ bucket, region?,
 roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/email-channel` (`createEmailChannel({
 sender, from, design, siteAddress, logos? })` → `ContactChannel { send, communicate }`; Communications: `contact-added`,
-`inactivity-warning`, `punishment-issued`, `punishment-review-decided`).
+`inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`).
 
 For unit tests only (never a deployment): `/test-database` `createTestAccountDatabase()`, `/test-server`
 `createTestServer()` → `{ server, codes, communications, close }` (Application `example` on `development`), `/test-account`
