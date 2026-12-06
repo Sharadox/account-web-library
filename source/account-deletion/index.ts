@@ -3,11 +3,11 @@ import type { AccountDeletion } from "@sharadox/account-web-library/account-dele
 import { removeAvatar } from "@sharadox/account-web-library/avatar-change";
 
 /**
- * Deletes an account, keeping nothing but what a Penalty holds. Refused while it owns an Application (deleting one
+ * Deletes an account, keeping nothing but what a Punishment holds. Refused while it owns an Application (deleting one
  * removes everything in it, other people's files included, so its owner does that first). In order: the Avatar's
  * object, then its rows (the database refuses to delete an account that still has them); then, at once, the account
  * (its links, Authentication Methods, Accesses, memberships and Notifications go with it), its Identifier and its
- * Contacts, except an Identifier or Contact a Penalty is attached to, which stays so the Penalty can't be escaped.
+ * Contacts, except an Identifier or Contact a Punishment is attached to, which stays so the Punishment can't be escaped.
  *
  * @example
  * const result = await deleteAccount(server, { accountId: access.accountId });
@@ -51,9 +51,9 @@ export async function deleteAccount(
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("penalty_identifier")
+            selectFrom("punishment_identifier")
               .select("id")
-              .whereRef("penalty_identifier.identifier_id", "=", "identifier.id"),
+              .whereRef("punishment_identifier.identifier_id", "=", "identifier.id"),
           ),
         ),
       )
@@ -67,7 +67,9 @@ export async function deleteAccount(
       )
       .where(({ not, exists, selectFrom }) =>
         not(
-          exists(selectFrom("penalty_contact").select("id").whereRef("penalty_contact.contact_id", "=", "contact.id")),
+          exists(
+            selectFrom("punishment_contact").select("id").whereRef("punishment_contact.contact_id", "=", "contact.id"),
+          ),
         ),
       )
       .execute();

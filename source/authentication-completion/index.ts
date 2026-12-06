@@ -1,24 +1,30 @@
-import { accountLimits } from "@sharadox/account-web-library/account-server";
+import { serverApplicationId } from "@sharadox/account-web-library/account-application";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { markAccessAuthenticated } from "@sharadox/account-web-library/access-authentication";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { authenticationChoices } from "@sharadox/account-web-library/authentication-choice";
 import type { AuthenticationCompletion } from "@sharadox/account-web-library/authentication-completion/type";
 import { openAuthentication } from "@sharadox/account-web-library/authentication-state";
+import { signInExpiry } from "@sharadox/account-web-library/sign-in-expiry";
 
 /**
  * Completes an Authentication once every method it needs is proven (checked again against the account's methods
- * now): Sign In creates an Access without specific Authorizations (lasting `signInAccessSeconds`); an Action's
+ * now): Sign In creates an Access without specific Authorizations for the server's Application (never expiring, or for
+ * 30 days when `deleteAfterThirtyDays`, the Authentication screen's checkbox); an Action's
  * Authentication marks its Access as authenticated (for 10 minutes). An Email without an account goes to Create
  * Account instead (`createAccountFromAuthentication`).
  *
  * @example
  * const result = await completeAuthentication(server, { ticket });
- * if (result.status === "signed-in") cookies().set("access", result.token, { expires: result.expiresAt });
+ * if (result.status === "signed-in") cookies().set("__Host-access", result.token, result.expiresAt ? { expires: result.expiresAt } : { maxAge: 400 * 86_400 });
  */
 export async function completeAuthentication(
   server: AccountServer,
-  { ticket, now = Date.now() }: { ticket: string; now?: number },
+  {
+    ticket,
+    deleteAfterThirtyDays = false,
+    now = Date.now(),
+  }: { ticket: string; deleteAfterThirtyDays?: boolean; now?: number },
 ): Promise<AuthenticationCompletion> {
   const state = openAuthentication(server, ticket, now);
   if (!state) return { status: "refused", reason: "ticket" };
@@ -37,9 +43,10 @@ export async function completeAuthentication(
     await markAccessAuthenticated(server.database, { accessId: access.id, now });
     return { status: "authenticated", accessId: access.id };
   }
-  const expiresAt = new Date(now + accountLimits(server).signInAccessSeconds * 1000);
+  const expiresAt = signInExpiry({ deleteAfterThirtyDays, now });
   const { accessId, token } = await createAccess(server.database, {
     accountId,
+    applicationId: await serverApplicationId(server),
     expiresAt,
     authenticatedAt: new Date(now),
     now,

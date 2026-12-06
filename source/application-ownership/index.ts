@@ -18,7 +18,7 @@ export async function ownedApplication(
   if (!isUuid(applicationId)) return undefined;
   return database
     .selectFrom("application")
-    .select(["id", "key"])
+    .select(["id", "identifier"])
     .where("id", "=", applicationId)
     .where("owner_account_id", "=", accountId)
     .executeTakeFirst();

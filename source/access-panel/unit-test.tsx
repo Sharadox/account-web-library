@@ -13,7 +13,7 @@ const browser: ListedAccessView = {
   createdAt: "2026-12-01T10:00:00.000Z",
   expiresAt: "2027-03-01T10:00:00.000Z",
   current: true,
-  applicationKey: null,
+  applicationIdentifier: "example",
   actions: [],
 };
 const key: ListedAccessView = {
@@ -21,8 +21,8 @@ const key: ListedAccessView = {
   createdAt: "2026-12-02T10:00:00.000Z",
   expiresAt: null,
   current: false,
-  applicationKey: "shop",
-  actions: [{ applicationKey: "shop", actionKey: "order-refund" }],
+  applicationIdentifier: "shop",
+  actions: [{ applicationIdentifier: "shop", actionIdentifier: "order-refund" }],
 };
 
 const list = (properties: Partial<AccessPanelProperties> = {}) => (

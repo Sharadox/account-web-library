@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { PunishmentReviewList } from "@sharadox/account-web-library/punishment-review-list";
+import type {
+  PunishmentReviewListProperties,
+  PunishmentReviewView,
+} from "@sharadox/account-web-library/punishment-review-list/type";
+
+afterEach(cleanup);
+
+const review = (id: string, decided = false): PunishmentReviewView => ({
+  id,
+  punishmentId: `punishment-${id}`,
+  applicationIdentifier: "shop",
+  ruleIdentifier: "spam",
+  identifier: id === "1" ? "ana" : null,
+  statement: `Statement ${id}`,
+  createdAt: "2026-07-01T12:05:00.000Z",
+  decision: decided ? { outcome: "upheld", decidedAt: "2026-07-02T12:05:00.000Z" } : null,
+});
+
+const list = (properties: Partial<PunishmentReviewListProperties>) => (
+  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <PunishmentReviewList
+      locale="en"
+      punishmentReviews={Promise.resolve([review("1"), review("2"), review("3", true)])}
+      words={{ "shop.spam": "No Spam", shop: "Shop" }}
+      decidePunishmentReview={vi.fn(async () => null)}
+      {...properties}
+    />
+  </ToastProvider>
+);
+
+test("while the Punishment Reviews are on their way: a card with skeletons and its buttons waiting", () => {
+  render(list({ punishmentReviews: new Promise(() => {}) }));
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Uphold" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Lift" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("each review: the Rule, the Application, who, when and why; Uphold and Lift show at once, and go back if refused", async () => {
+  let finish: (value: null | { reason: string }) => void = () => {};
+  const decidePunishmentReview = vi.fn(() => new Promise<null | { reason: string }>((resolve) => (finish = resolve)));
+  await act(async () => render(list({ decidePunishmentReview })));
+  expect(screen.getAllByText("No Spam")).toHaveLength(3);
+  expect(screen.getAllByText("Shop")).toHaveLength(3);
+  expect(screen.getByText("@ana")).toBeTruthy();
+  expect(screen.getByText("Statement 1")).toBeTruthy();
+  expect(screen.getAllByText("1 Jul 2026, 13:05")).toHaveLength(3);
+  expect(screen.getByText("Upheld")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: "Uphold" })).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: "Uphold" })[0]!);
+  expect(decidePunishmentReview).toHaveBeenCalledWith({ punishmentReviewId: "1", outcome: "upheld" });
+  expect(screen.getAllByText("Upheld")).toHaveLength(2);
+  await act(async () => finish({ reason: "owner" }));
+  expect(screen.getAllByText("Upheld")).toHaveLength(1);
+  fireEvent.click(screen.getAllByRole("button", { name: "Uphold" })[0]!);
+  await act(async () => finish(null));
+  expect(screen.getByText("Punishment upheld.")).toBeTruthy();
+  expect(screen.getAllByText("Upheld")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Lift" }));
+  expect(decidePunishmentReview).toHaveBeenLastCalledWith({ punishmentReviewId: "2", outcome: "lifted" });
+  await act(async () => finish(null));
+  expect(screen.queryByText("Statement 2")).toBeNull();
+  expect(screen.getByText("Punishment lifted.")).toBeTruthy();
+});
+
+test("nothing to decide", async () => {
+  await act(async () => render(list({ punishmentReviews: Promise.resolve([]) })));
+  expect(screen.getByText("No Punishment Reviews to decide.")).toBeTruthy();
+});

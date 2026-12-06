@@ -1,7 +1,7 @@
 "use client";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { checkIdentifier, identifierKey } from "@sharadox/account-web-library/identifier";
-import { KeyList } from "@sharadox/account-web-library/key-list";
+import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { AuthorizationGroupMemberListProperties } from "@sharadox/account-web-library/authorization-group-member-list/type";
@@ -15,12 +15,12 @@ const bare = (value: string) => value.replace(/^@/, "");
  * refused.
  *
  * @example
- * <AuthorizationGroupMemberList locale="en" application={{ id, key }} words={words} groupKey="staff" members={group.members} addMember={…} removeMember={…} />
+ * <AuthorizationGroupMemberList locale="en" application={{ id, identifier }} words={words} groupIdentifier="staff" members={group.members} addMember={…} removeMember={…} />
  */
 export function AuthorizationGroupMemberList({
   locale,
   application,
-  groupKey,
+  groupIdentifier,
   members,
   addMember,
   removeMember,
@@ -31,7 +31,7 @@ export function AuthorizationGroupMemberList({
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
   return (
-    <KeyList
+    <IdentifierList
       locale={locale}
       title={say(text.members, locale)}
       addLabel={say(text.addMember, locale)}
@@ -50,12 +50,14 @@ export function AuthorizationGroupMemberList({
       onAdd={(value) => {
         const identifier = bare(value);
         void list.add({ identifier }, () =>
-          run(() => addMember({ applicationId, groupKey, identifier }), common.added),
+          run(() => addMember({ applicationId, groupIdentifier, identifier }), common.added),
         );
       }}
       onDelete={(id) => {
         const accountId = list.items.find(({ item }) => identifierKey(item.identifier) === id)!.item.accountId!;
-        void list.remove(id, () => run(() => removeMember({ applicationId, groupKey, accountId }), common.removed));
+        void list.remove(id, () =>
+          run(() => removeMember({ applicationId, groupIdentifier, accountId }), common.removed),
+        );
       }}
     />
   );

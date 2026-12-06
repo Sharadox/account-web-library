@@ -8,7 +8,7 @@ export interface CodeDelivery {
   expiresAt: Date;
 }
 
-/** A Communication about the account, sent to each of its Contacts unless the account disabled its key. */
+/** A Communication about the account, sent to each of its Contacts unless the account disabled its identifier. */
 export type Notice =
   /** Another Email was added to the account. */
   { kind: "contact-added"; address: string };

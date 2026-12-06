@@ -61,7 +61,7 @@ test("an account that disabled the notice isn't told", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
   await test_.server.database
     .insertInto("communication_disabled")
-    .values({ account_id: ana.accountId, key: "contact-added" })
+    .values({ account_id: ana.accountId, identifier: "contact-added" })
     .execute();
   const sent = await request(ana.accountId, "new@example.com");
   if (sent.status !== "sent") throw new Error(sent.reason);

@@ -6,7 +6,7 @@ import type { TestAccount } from "@sharadox/account-web-library/test-account/typ
 
 /**
  * For tests: an account named after its Identifier, with `<identifier>@example.com` as its Contact Authentication
- * Method, joining the Index Authorization Group of `applicationKey` when given.
+ * Method, joining the Index Authorization Group of `applicationIdentifier` when given.
  *
  * @example
  * const { accountId } = await createTestAccount(memory.database, "ana");
@@ -14,7 +14,7 @@ import type { TestAccount } from "@sharadox/account-web-library/test-account/typ
 export async function createTestAccount(
   database: Kysely<AccountDatabase>,
   identifier: string,
-  { now, applicationKey }: { now?: number; applicationKey?: string } = {},
+  { now, applicationIdentifier }: { now?: number; applicationIdentifier?: string } = {},
 ): Promise<TestAccount> {
   const { contactId } = await findOrCreateEmailContact(database, `${identifier.toLowerCase()}@example.com`);
   const result = await createAccount(database, {
@@ -22,7 +22,7 @@ export async function createTestAccount(
     identifier,
     contactId,
     ...(now === undefined ? {} : { now }),
-    ...(applicationKey === undefined ? {} : { applicationKey }),
+    ...(applicationIdentifier === undefined ? {} : { applicationIdentifier }),
   });
   if (!result.created) throw new Error(`test account "${identifier}" not created: ${result.reason}`);
   return {

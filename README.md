@@ -9,8 +9,8 @@ authentication framework, in Postgres (Kysely):
 - **Accesses:** what a signed-in browser, a key or an Application holds; one token each, stored only as a hash.
 - **Authorization:** Applications define Actions and Authorization Groups (the Index Authorization Group holds
   everyone); an Access may do an Action when one of its account's groups grants it.
-- **Penalties:** Applications publish Rules; a broken Rule brings a Penalty, a Ban when the Rule says so, with up to
-  two Penalty Reviews.
+- **Punishments:** Applications publish Rules; a broken Rule brings a Punishment, a Ban when the Rule says so, with up to
+  two Punishment Reviews.
 - **Sign In with an Application:** OAuth 2.0 authorization codes with PKCE, a token endpoint and introspection.
 - **Avatars** in any S3 bucket (or memory, for tests), checked by their bytes; Notifications and Communications.
 
@@ -62,14 +62,14 @@ Every id is a UUIDv7; foreign keys cascade unless they protect something. Tables
 `account_identifier`, `contact`, `email`, `account_contact`, `authentication_method`, `contact_authentication_method`,
 `device_authentication_method`, `authenticator_application`, `authentication_code`, `access`, `access_action`,
 `access_application`, `application`, `application_address`, `application_secret`, `action`, `authorization_group`,
-`authorization_group_action`, `account_authorization_group`, `rule`, `rule_ban`, `penalty`, `penalty_identifier`,
-`penalty_contact`, `penalty_review`, `penalty_review_decision`, `authorization_code`, `notification`,
+`authorization_group_action`, `account_authorization_group`, `rule`, `rule_ban`, `punishment`, `punishment_identifier`,
+`punishment_contact`, `punishment_review`, `punishment_review_decision`, `authorization_code`, `notification`,
 `notification_read`, `communication_disabled`, `file`, `account_avatar`.
 
 The database itself keeps the rules: every account has exactly one Identifier and at least one Email Authentication
 Method (deferred checks, so a transaction can swap them); removing a Contact or a Device removes its Authentication
-Method; links stay within one account and one Application; a Penalty keeps its Identifier and Contacts from being
-deleted; a Penalty has at most two reviews; an Application can't be deleted while it holds files. Types:
+Method; links stay within one account and one Application; a Punishment keeps its Identifier and Contacts from being
+deleted; a Punishment has at most two reviews; an Application can't be deleted while it holds files. Types:
 `AccountDatabase`, `AccountServerDatabase` at `/account-database/type`.
 
 ## Authentication
@@ -118,7 +118,7 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
   `/access-deletion`: `deleteAccess(database, { accountId, accessId })`, `deleteAllAccesses(database, { accountId })`.
 - `/access-authentication`: `AUTHENTICATION_FRESHNESS_SECONDS` (600), `markAccessAuthenticated(database, { accessId })`,
   `isRecentlyAuthenticated(access)`.
-- `/authorization-check`: `may(database, { access, applicationKey, actionKey })` → `{ allowed: true }` or `{ allowed:
+- `/authorization-check`: `may(database, { access, applicationIdentifier, actionIdentifier })` → `{ allowed: true }` or `{ allowed:
 false, reason: "action" | "authorization" | "ban" | "authentication" }`. An Access bound to an Application may do
   only that Application's Actions; under a Ban only `BANNED_ACCOUNT_ACTIONS`.
 - `/application`: `createApplication(database, { ownerAccountId, key })`, `listOwnedApplications(database, {
@@ -135,13 +135,13 @@ accountId })`, `deleteApplication(server, { actorAccountId, applicationId })`. `
 - `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, with `requiresAuthentication`),
   `BANNED_ACCOUNT_ACTIONS`, `setUpAccountApplication(server, { ownerAccountId })` (the account system's own
   Application, its Actions and Index Authorization Group).
-- `/key-check` `isKey(text)` (lowercase words joined by `-`); `/uuid-check` `isUuid(text)`; `/return-address-check` `isReturnAddress(address)` (browser-safe).
+- `/system-identifier-check` `isSystemIdentifier(text)` (lowercase words joined by `-`); `/uuid-check` `isUuid(text)`; `/return-address-check` `isReturnAddress(address)` (browser-safe).
 
 ## Sign In with an Application
 
-- `/authorization-code`: `issueAuthorizationCode(database, { accountId, applicationKey, returnAddress, codeChallenge,
+- `/authorization-code`: `issueAuthorizationCode(database, { accountId, applicationIdentifier, returnAddress, codeChallenge,
 codeChallengeMethod: "S256" })` → a single-use code for 60 seconds (`AUTHORIZATION_CODE_LIFETIME_SECONDS`), only to
-  a registered return address; `exchangeAuthorizationCode(server, { applicationKey, code, codeVerifier,
+  a registered return address; `exchangeAuthorizationCode(server, { applicationIdentifier, code, codeVerifier,
 applicationSecret?, clientAddress })` → an Access bound to the Application.
 - `/application-token-endpoint`: `handleApplicationTokenRequest(server, request, { clientAddress })` → the OAuth token
   response (`grant_type=authorization_code`, client secret by Basic or form, PKCE always).
@@ -158,9 +158,9 @@ applicationSecret?, clientAddress })` → an Access bound to the Application.
 - `/identifier`: `checkIdentifier(value)`, `identifierKey(value)`, `IDENTIFIER_MAXIMUM_LENGTH` (letters, digits, single
   `-`, `_` or `.` between them, 1–50). `/identifier-availability`: `identifierStatus`, `identifierAvailability(database,
 { value, accountId?, contactIds? })` → `{ available: true }` or `{ available: false, reason: "invalid" | "taken" |
-"penalty" }`. `/identifier-claim` `claimIdentifier`; `/identifier-change` `changeIdentifier(database, { accountId,
-value })` (not during a Ban; the old Identifier goes unless a Penalty holds it).
-- `/account-creation`: `createAccount(database, { name, identifier, contactId, applicationKey? })`.
+"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-change` `changeIdentifier(database, { accountId,
+value })` (not during a Ban; the old Identifier goes unless a Punishment holds it).
+- `/account-creation`: `createAccount(database, { name, identifier, contactId, applicationIdentifier? })`.
   `/account-read`: `readAccount(database, { accountId })` → Name, Identifier, Emails.
 - `/email-address` `normalizeEmail(address)`; `/email-hint` `hintEmail(address)` (`a•••@g•••.com`);
   `/email-contact` `findEmailContact`, `findOrCreateEmailContact`; `/contact-link` `linkContact(database, { accountId,
@@ -186,19 +186,19 @@ accountId, ticket, code, required? })`. `/authenticator-application-verification
   `/communication-disabled`: `disableCommunication`, `enableCommunication`, `listDisabledCommunications`,
   `isCommunicationEnabled` (`AUTHENTICATION_CODE_COMMUNICATION` can't be turned off).
 - `/account-maintenance`: `runAccountMaintenance(server)` nightly: expired codes, Accesses, authorization codes,
-  Penalties, rate limits and used challenges.
+  Punishments, rate limits and used challenges.
 
-## Penalties
+## Punishments
 
 - `/rule`: `defineRule(database, { actorAccountId, applicationId, key, banSeconds? })` (`banSeconds`: a Ban for that
   long; null: a permanent Ban; left out: no Ban), `deleteRule`, `listRules`.
-- `/penalty-issue`: `issuePenalty(database, { actorAccountId, ruleId, accountId, endsAt? })`: the Penalty holds the
+- `/punishment-issue`: `issuePunishment(database, { actorAccountId, ruleId, accountId, endsAt? })`: the Punishment holds the
   account's Identifier and Emails, so a new account can't take them back.
-- `/penalty-list` `activePenalties(database, { accountId })`; `/ban-state` `banState(database, { accountId })`.
-- `/penalty-review`: `requestPenaltyReview(database, { accountId, penaltyId, statement })` (`PENALTY_REVIEW_LIMIT` 2,
-  `PENALTY_REVIEW_STATEMENT_MAXIMUM_LENGTH`), `listPenaltyReviews(database, { actorAccountId })`.
-  `/penalty-review-decision`: `decidePenaltyReview(database, { actorAccountId, penaltyReviewId, outcome: "upheld" |
-"lifted" })` (lifted: the Penalty is deleted).
+- `/punishment-list` `activePunishments(database, { accountId })`; `/ban-state` `banState(database, { accountId })`.
+- `/punishment-review`: `requestPunishmentReview(database, { accountId, punishmentId, statement })` (`PUNISHMENT_REVIEW_LIMIT` 2,
+  `PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH`), `listPunishmentReviews(database, { actorAccountId })`.
+  `/punishment-review-decision`: `decidePunishmentReview(database, { actorAccountId, punishmentReviewId, outcome: "upheld" |
+"lifted" })` (lifted: the Punishment is deleted).
 
 ## Building blocks
 
@@ -228,8 +228,8 @@ words for its own keys and its server actions (passed as props; each answers `Sc
   `ToastProvider`.
 - **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`), Title Case for labels,
   buttons and headings. Rules, Actions, Authorization Groups, Notifications and Communications are keys: their
-  words come from the Application as a `KeyWords` dictionary (`/key-words/type`: `"<application key>.<key>"` or
-  `"<key>"` → words; `keyWord(words, key, applicationKey?)`; `accountKeyWords(locale, applicationKey?)` gives the
+  words come from the Application as a `IdentifierWords` dictionary (`/identifier-words/type`: `"<application key>.<key>"` or
+  `"<key>"` → words; `identifierWord(words, key, applicationIdentifier?)`; `accountIdentifierWords(locale, applicationIdentifier?)` gives the
   account system's own).
 
 ### Authentication: `/<locale>/account/authentication`
@@ -261,7 +261,7 @@ identifierAvailability, createAccount })`: the one place for every Authenticatio
 removeAvatar() })` (any image, shown as uploaded, SVG included); `NameCard({ locale, name: Promise<string>,
 changeName(name) })`; `IdentifierCard({ locale, identifier: Promise<string>, identifierAvailability(value),
 changeIdentifier(value) })` (copy button, live availability); `AuthorizationGroupList({ locale, groups:
-Promise<{ applicationKey, groupKey }[]>, words })` (never the Index one).
+Promise<{ applicationIdentifier, groupIdentifier }[]>, words })` (never the Index one).
 - **Authentication:** `EmailList({ locale, emails: Promise<ListedEmail[]>, challenge, requestEmail({ address, solution
 }) → { status: "sent", contactId, expiresAt, resendAt } | refusal, confirmEmail({ contactId, code, required }),
 removeEmail(contactId), setRequired({ authenticationMethodId, required }) })`;
@@ -272,7 +272,7 @@ confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticator
   Required switch and Remove.
 - **Access:** `AccessPanel({ locale, accesses: Promise<ListedAccessView[]>, words, deleteAccess(accessId),
 deleteAllAccesses() })` (creation date, expiration, "Current", Sign Out of All); `AccessCreationPanel({ locale,
-actions: Promise<{ applicationKey, actionKey }[]>, words, createAccess({ actions, expiresAt: string | null }) → {
+actions: Promise<{ applicationIdentifier, actionIdentifier }[]>, words, createAccess({ actions, expiresAt: string | null }) → {
 status: "created", token } | refusal })` (specific Actions or none, no expiration or a date and time; the token
   shown once with a copy button).
 - **Notifications:** `NotificationInbox({ locale, notifications: Promise<{ id, key, createdAt, readAt }[]>, words,
@@ -280,12 +280,12 @@ markRead(ids), deleteNotification(id) })`; `CommunicationList({ locale, communic
 }[]>, words, setCommunication({ key, enabled }) })` (Authentication Codes locked on).
 - **Applications:** `ApplicationList({ locale, applications: Promise<ApplicationDetail[]>, words, createApplication(key),
 deleteApplication(applicationId), …ApplicationActions })` (`/application-list/type`: Actions, Authorization Groups
-  with their Actions and members, Rules with their Penalty, return addresses, the secret shown once), built from
+  with their Actions and members, Rules with their Punishment, return addresses, the secret shown once), built from
   `ApplicationDetailPanel`, `ApplicationActionList`, `ApplicationAuthorizationGroupList`,
   `AuthorizationGroupActionList`, `AuthorizationGroupMemberList`, `ApplicationRuleList`, `ApplicationAddressList`,
-  `ApplicationSecretCard`, `KeyList` (`/key-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`);
-  `PenaltyReviewList({ locale, penaltyReviews: Promise<PenaltyReviewView[]>, words, decidePenaltyReview({
-penaltyReviewId, outcome: "upheld" | "lifted" }) })`.
+  `ApplicationSecretCard`, `IdentifierList` (`/identifier-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`);
+  `PunishmentReviewList({ locale, punishmentReviews: Promise<PunishmentReviewView[]>, words, decidePunishmentReview({
+punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
 - **Data:** `DownloadPanel({ locale, href })`; `AccountDeletionCard({ locale, identifier: Promise<string>,
 deleteAccount() })` (the Identifier typed to confirm).
 - Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size? })`, `formatAccountTime(iso,
@@ -293,9 +293,9 @@ locale)`, `AccountTheme({ theme })`.
 
 ### Ban, navigation, Rules, Sign In with an Application
 
-- `BanScreen({ locale, ban: Promise<{ endsAt, penalties: { penaltyId, applicationKey, ruleKey, endsAt, reviewCount
-}[] }>, words, requestPenaltyReview({ penaltyId, statement }), deleteAccount(), signOut(form), addAccountHref })`:
-  the only screen of a banned account (the countdown or "Permanent Ban", Penalty Reviews left of two).
+- `BanScreen({ locale, ban: Promise<{ endsAt, punishments: { punishmentId, applicationIdentifier, ruleIdentifier, endsAt, reviewCount
+}[] }>, words, requestPunishmentReview({ punishmentId, statement }), deleteAccount(), signOut(form), addAccountHref })`:
+  the only screen of a banned account (the countdown or "Permanent Ban", Punishment Reviews left of two).
 - `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
   only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
@@ -303,9 +303,9 @@ addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right 
   and the account's Authorization Groups (never the Index one); forms post `account` (empty: every account).
   `NotificationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteNotification(id),
 inboxHref })`.
-- `RuleList({ locale, applicationKey, rules: Promise<{ id, key, ban }[]>, words })`: the public Rules of an
-  Application with their Penalty (`describePenalty(ban, locale)`, `/penalty-description`).
-- `AuthorizationScreen({ locale, request: Promise<{ applicationKey, returnHost, account: { name, identifier,
+- `RuleList({ locale, applicationIdentifier, rules: Promise<{ id, key, ban }[]>, words })`: the public Rules of an
+  Application with their Punishment (`describePunishment(ban, locale)`, `/punishment-description`).
+- `AuthorizationScreen({ locale, request: Promise<{ applicationIdentifier, returnHost, account: { name, identifier,
 avatarUrl } }>, words, proceed(), cancel(), addAccountHref })`: Sign In with an Application, which account and what
   Application, Continue or Cancel (`{ status: "leave", address }` sends the page there).
 

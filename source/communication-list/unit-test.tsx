@@ -8,9 +8,9 @@ import type { CommunicationListProperties } from "@sharadox/account-web-library/
 afterEach(cleanup);
 
 const communications = [
-  { key: "authentication-code", enabled: true },
-  { key: "contact-added", enabled: true },
-  { key: "order-shipped", enabled: false },
+  { identifier: "authentication-code", enabled: true },
+  { identifier: "contact-added", enabled: true },
+  { identifier: "order-shipped", enabled: false },
 ];
 
 const list = (properties: Partial<CommunicationListProperties> = {}) => (
@@ -46,7 +46,7 @@ test("flipping one shows at once and saves; a refusal flips it back and says why
   await act(async () => render(list({ setCommunication })));
   const contact = screen.getByRole("switch", { name: "An Email Was Added" });
   await act(async () => fireEvent.click(contact));
-  expect(setCommunication).toHaveBeenCalledWith({ key: "contact-added", enabled: false });
+  expect(setCommunication).toHaveBeenCalledWith({ identifier: "contact-added", enabled: false });
   expect(contact.getAttribute("aria-checked")).toBe("false");
   expect(screen.getByText("Saved.")).toBeTruthy();
   const order = screen.getByRole("switch", { name: "order-shipped" });

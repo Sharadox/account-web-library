@@ -9,11 +9,11 @@ import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { TextArea } from "@sharadox/interface-web-library/text-area";
 import { formatClock, useCountdown } from "@sharadox/account-web-library/account-countdown";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import {
-  PENALTY_REVIEW_LIMIT,
-  PENALTY_REVIEW_STATEMENT_MAXIMUM_LENGTH,
-} from "@sharadox/account-web-library/penalty-review";
+  PUNISHMENT_REVIEW_LIMIT,
+  PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH,
+} from "@sharadox/account-web-library/punishment-review";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type { BanScreenProperties, BanView } from "@sharadox/account-web-library/ban-screen/type";
@@ -48,8 +48,8 @@ function SignOutButton({ label, disabled }: { label: string; disabled: boolean }
 function BanScreenView({
   locale,
   ban,
-  words: keys,
-  requestPenaltyReview,
+  words: identifiers,
+  requestPunishmentReview,
   deleteAccount,
   signOut,
   addAccountHref,
@@ -62,16 +62,16 @@ function BanScreenView({
   const [deleting, setDeleting] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const loading = say(ACCOUNT_WORDS.common.loading, locale);
-  const penalties = ban?.penalties ?? [undefined];
+  const punishments = ban?.punishments ?? [undefined];
 
   const sendReview = async () => {
-    const penaltyId = reviewing!;
+    const punishmentId = reviewing!;
     const text = statement.trim();
     setReviewing(null);
     setStatement("");
-    setAsked((before) => ({ ...before, [penaltyId]: (before[penaltyId] ?? 0) + 1 }));
-    const done = await run(() => requestPenaltyReview({ penaltyId, statement: text }), words.asked);
-    if (!done) setAsked((before) => ({ ...before, [penaltyId]: before[penaltyId]! - 1 }));
+    setAsked((before) => ({ ...before, [punishmentId]: (before[punishmentId] ?? 0) + 1 }));
+    const done = await run(() => requestPunishmentReview({ punishmentId, statement: text }), words.asked);
+    if (!done) setAsked((before) => ({ ...before, [punishmentId]: before[punishmentId]! - 1 }));
   };
 
   const confirmDeletion = async () => {
@@ -87,23 +87,27 @@ function BanScreenView({
       <p className={styles.countdown}>
         {ban ? <BanEnd locale={locale} endsAt={ban.endsAt} /> : <SkeletonValue width="12ch" label={loading} />}
       </p>
-      <div className={styles.penalties}>
-        {penalties.map((penalty, index) => {
-          const left = penalty
-            ? Math.max(0, PENALTY_REVIEW_LIMIT - penalty.reviewCount - (asked[penalty.penaltyId] ?? 0))
+      <div className={styles.punishments}>
+        {punishments.map((punishment, index) => {
+          const left = punishment
+            ? Math.max(0, PUNISHMENT_REVIEW_LIMIT - punishment.reviewCount - (asked[punishment.punishmentId] ?? 0))
             : undefined;
           return (
-            <article key={penalty?.penaltyId ?? index} className={styles.penalty}>
+            <article key={punishment?.punishmentId ?? index} className={styles.punishment}>
               <Card
                 action={
-                  <Button look="secondary" disabled={!left} onClick={() => setReviewing(penalty!.penaltyId)}>
+                  <Button look="secondary" disabled={!left} onClick={() => setReviewing(punishment!.punishmentId)}>
                     {say(words.askReview, locale)}
                   </Button>
                 }
               >
                 <span className={styles.label}>{say(words.ruleBroken, locale)}</span>
                 <strong className={styles.rule}>
-                  {penalty ? keyWord(keys, penalty.ruleKey, penalty.applicationKey) : <SkeletonValue width="14ch" />}
+                  {punishment ? (
+                    identifierWord(identifiers, punishment.ruleIdentifier, punishment.applicationIdentifier)
+                  ) : (
+                    <SkeletonValue width="14ch" />
+                  )}
                 </strong>
                 <span className={styles.label}>
                   {say(words.reviewsLeft, locale)}{" "}
@@ -136,7 +140,7 @@ function BanScreenView({
           label={say(words.statement, locale)}
           hint={say(ACCOUNT_WORDS.error.statement, locale)}
           value={statement}
-          maxLength={PENALTY_REVIEW_STATEMENT_MAXIMUM_LENGTH}
+          maxLength={PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH}
           rows={5}
           onChange={(event) => setStatement(event.target.value)}
         />
@@ -180,13 +184,13 @@ function LoadedBan({ ban, ...properties }: BanScreenProperties) {
 }
 
 /**
- * The only screen a banned Account sees: a countdown to the end of the Ban (or "Permanent Ban"), each Penalty's
- * Rule with "Ask for a Penalty Review" (a statement in a dialog; at most two per Penalty, how many are left shown and
+ * The only screen a banned Account sees: a countdown to the end of the Ban (or "Permanent Ban"), each Punishment's
+ * Rule with "Ask for a Punishment Review" (a statement in a dialog; at most two per Punishment, how many are left shown and
  * counted at once), Delete Account (asked first), Sign Out and Add Account. The screen shows at once; the Ban
  * streams in.
  *
  * @example
- * <BanScreen locale="en" ban={readBan()} words={words} requestPenaltyReview={review} deleteAccount={remove} signOut={signOut} addAccountHref="/en/account/authentication" />
+ * <BanScreen locale="en" ban={readBan()} words={words} requestPunishmentReview={review} deleteAccount={remove} signOut={signOut} addAccountHref="/en/account/authentication" />
  */
 export function BanScreen(properties: BanScreenProperties) {
   return (

@@ -6,9 +6,11 @@ import type { Migration } from "@sharadox/database-web-library/migration/type";
 export const ACCOUNT_MIGRATION_TABLE = "account_migration";
 
 /**
- * The account tables, forward only, starting from one fresh migration (the account model of 2026-12-06). The
+ * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
+ * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
+ * warnings, and files under their git branch (`0002-punishment-and-identifier`). The
  * database enforces the rules itself, as the last line behind the code: UUIDv7 ids, singular tables that each define
- * one thing, `on delete cascade` unless something must happen first (`restrict`: a Penalty keeps its Identifier and
+ * one thing, `on delete cascade` unless something must happen first (`restrict`: a Punishment keeps its Identifier and
  * Contacts, a stored file keeps its object), and, checked at commit, every account with exactly one Identifier and
  * at least one Contact Authentication Method.
  */
@@ -372,6 +374,200 @@ export const accountMigrations: Migration[] = [
         account_id uuid not null unique references account (id) on delete restrict,
         file_id uuid not null unique references file (id) on delete restrict
       );
+    `,
+  },
+  {
+    name: "0002-punishment-and-identifier",
+    sql: `
+      -- Identifiers: one column name everywhere, unique without regard to case within its scope. The system's own
+      -- are kebab-case; the ones an account defines for its Applications take any form (trimmed, no control
+      -- characters, at most 100).
+      create function account_system_identifier(value text) returns boolean
+      language sql immutable as $$ select value ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' and length(value) <= 100 $$;
+      create function account_defined_identifier(value text) returns boolean
+      language sql immutable as $$
+        select length(value) between 1 and 100 and value = btrim(value) and value !~ '[[:cntrl:]]'
+      $$;
+
+      alter table application rename column key to identifier;
+      alter table application drop constraint application_key_check, drop constraint application_key_key;
+      alter table application add constraint application_identifier_check check (account_defined_identifier(identifier));
+      create unique index application_identifier_key on application (lower(identifier));
+
+      alter table action rename column key to identifier;
+      alter table action drop constraint action_key_check, drop constraint action_application_id_key_key;
+      alter table action add constraint action_identifier_check check (account_defined_identifier(identifier));
+      create unique index action_identifier_key on action (application_id, lower(identifier));
+      update action set identifier = 'punishment-review-request' where identifier = 'penalty-review-request';
+
+      alter table authorization_group rename column key to identifier;
+      alter table authorization_group
+        drop constraint authorization_group_key_check, drop constraint authorization_group_application_id_key_key;
+      alter table authorization_group
+        add constraint authorization_group_identifier_check check (account_defined_identifier(identifier));
+      create unique index authorization_group_identifier_key on authorization_group (application_id, lower(identifier));
+
+      alter table rule rename column key to identifier;
+      alter table rule drop constraint rule_key_check, drop constraint rule_application_id_key_key;
+      alter table rule add constraint rule_identifier_check check (account_defined_identifier(identifier));
+      create unique index rule_identifier_key on rule (application_id, lower(identifier));
+
+      alter table notification rename column key to identifier;
+      alter table notification drop constraint notification_key_check;
+      alter table notification add constraint notification_identifier_check check (account_system_identifier(identifier));
+
+      alter table communication_disabled rename column key to identifier;
+      alter table communication_disabled
+        drop constraint communication_disabled_key_check, drop constraint communication_disabled_account_id_key_key;
+      alter table communication_disabled add constraint communication_disabled_identifier_check
+        check (account_system_identifier(identifier) and identifier !~ '^authentication-code');
+      create unique index communication_disabled_identifier_key on communication_disabled (account_id, lower(identifier));
+
+      drop function account_key_pattern(text);
+
+      -- Punishments (formerly Penalties): each has a type (Ban is the first); a type's own data goes in its own
+      -- tables, so a new type is new tables, never new columns. A Rule carries its Punishments.
+      create table punishment_type (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index punishment_type_identifier_key on punishment_type (lower(identifier));
+      insert into punishment_type (identifier) values ('ban');
+
+      create table rule_punishment (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        rule_id uuid not null references rule (id) on delete cascade,
+        punishment_type_id uuid not null references punishment_type (id) on delete cascade,
+        duration_seconds integer check (duration_seconds > 0),
+        unique (rule_id, punishment_type_id)
+      );
+      create index rule_punishment_type on rule_punishment (punishment_type_id);
+      insert into rule_punishment (rule_id, punishment_type_id, duration_seconds)
+        select rule_id, (select id from punishment_type where identifier = 'ban'), duration_seconds from rule_ban;
+
+      create table punishment (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        rule_id uuid not null,
+        punishment_type_id uuid not null,
+        created_at timestamptz not null default now(),
+        ends_at timestamptz,
+        check (ends_at is null or ends_at > created_at),
+        constraint punishment_rule_punishment_fkey foreign key (rule_id, punishment_type_id)
+          references rule_punishment (rule_id, punishment_type_id) on delete cascade
+      );
+      create index punishment_rule on punishment (rule_id, punishment_type_id);
+      create index punishment_ends_at on punishment (ends_at) where ends_at is not null;
+
+      create table punishment_identifier (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        punishment_id uuid not null references punishment (id) on delete cascade,
+        identifier_id uuid not null references identifier (id) on delete restrict,
+        unique (punishment_id, identifier_id)
+      );
+      create index punishment_identifier_identifier on punishment_identifier (identifier_id);
+
+      create table punishment_contact (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        punishment_id uuid not null references punishment (id) on delete cascade,
+        contact_id uuid not null references contact (id) on delete restrict,
+        unique (punishment_id, contact_id)
+      );
+      create index punishment_contact_contact on punishment_contact (contact_id);
+
+      create table punishment_review (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        punishment_id uuid not null references punishment (id) on delete cascade,
+        statement text not null check (length(statement) between 1 and 2000),
+        created_at timestamptz not null default now()
+      );
+      create index punishment_review_punishment on punishment_review (punishment_id);
+
+      create table punishment_review_decision (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        punishment_review_id uuid not null unique references punishment_review (id) on delete cascade,
+        outcome text not null check (outcome = 'upheld'),
+        decided_at timestamptz not null default now()
+      );
+
+      -- The old Penalties of Rules with a Ban become Ban Punishments (same ids); the others had no effect and go.
+      insert into punishment (id, rule_id, punishment_type_id, created_at, ends_at)
+        select penalty.id, penalty.rule_id, rule_punishment.punishment_type_id, penalty.created_at, penalty.ends_at
+        from penalty join rule_punishment on rule_punishment.rule_id = penalty.rule_id;
+      insert into punishment_identifier (id, punishment_id, identifier_id)
+        select id, penalty_id, identifier_id from penalty_identifier where penalty_id in (select id from punishment);
+      insert into punishment_contact (id, punishment_id, contact_id)
+        select id, penalty_id, contact_id from penalty_contact where penalty_id in (select id from punishment);
+      insert into punishment_review (id, punishment_id, statement, created_at)
+        select id, penalty_id, statement, created_at from penalty_review where penalty_id in (select id from punishment);
+      insert into punishment_review_decision (id, punishment_review_id, outcome, decided_at)
+        select id, penalty_review_id, outcome, decided_at from penalty_review_decision
+        where penalty_review_id in (select id from punishment_review);
+      drop table penalty_review_decision, penalty_review, penalty_contact, penalty_identifier, penalty, rule_ban;
+      drop function penalty_review_at_most_two();
+
+      create function punishment_review_at_most_two() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        perform 1 from punishment where id = new.punishment_id for update;
+        if (select count(*) from punishment_review where punishment_id = new.punishment_id) >= 2 then
+          raise exception 'a punishment has at most two reviews' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger punishment_review_at_most_two before insert on punishment_review
+        for each row execute function punishment_review_at_most_two();
+
+      -- An Access works for exactly one Application; its specific Authorizations are that Application's Actions.
+      alter table access add column application_id uuid references application (id) on delete cascade;
+      update access set application_id = link.application_id from access_application link where link.access_id = access.id;
+      delete from access where application_id is null;
+      alter table access alter column application_id set not null;
+      drop table access_application;
+      create index access_application on access (application_id);
+      create function access_action_same_application() returns trigger
+      language plpgsql set search_path = public as $$
+      begin
+        if not exists (
+          select 1 from access join action on action.application_id = access.application_id
+          where access.id = new.access_id and action.id = new.action_id
+        ) then
+          raise exception 'an access is authorized only for its own application''s actions' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger access_action_same_application before insert or update on access_action
+        for each row execute function access_action_same_application();
+
+      -- Activity, for deleting accounts idle for two years, and the warnings sent before.
+      create table account_activity (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_id uuid not null unique references account (id) on delete cascade,
+        active_on date not null
+      );
+      create index account_activity_active_on on account_activity (active_on);
+
+      create table inactivity_warning (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_id uuid not null references account (id) on delete cascade,
+        months_left smallint not null check (months_left in (6, 3, 1)),
+        sent_at timestamptz not null default now(),
+        unique (account_id, months_left)
+      );
+
+      -- Files: stored under their git branch, at <branch>/<area>/<thing>/<id>.<extension>.
+      alter table file add column branch text, add column thing text;
+      update file set
+        branch = 'development',
+        thing = case when position('/' in area) > 0 then replace(substr(area, position('/' in area) + 1), '/', '-') else 'file' end,
+        area = split_part(area, '/', 1);
+      alter table file alter column branch set not null, alter column thing set not null;
+      alter table file drop constraint file_area_check;
+      alter table file
+        add constraint file_branch_check
+          check (length(branch) <= 100 and branch ~ '^[a-z0-9]+([.-][a-z0-9]+)*$'),
+        add constraint file_area_check check (account_system_identifier(area)),
+        add constraint file_thing_check check (account_system_identifier(thing));
+      create index file_branch on file (branch, created_at);
     `,
   },
 ];

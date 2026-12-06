@@ -46,7 +46,7 @@ vi.mock("@aws-sdk/client-s3", () => {
 vi.mock("@vercel/oidc-aws-credentials-provider", () => ({
   awsCredentialsProvider: (options: { roleArn: string }) => ({ provider: options.roleArn }),
 }));
-const { amazonS3FileStorageFromEnvironment, createAmazonS3FileStorage, fileStorageEnvironment } =
+const { amazonS3FileStorageFromEnvironment, createAmazonS3FileStorage, fileStorageBranch } =
   await import("@sharadox/account-web-library/amazon-s3-file-storage");
 
 beforeEach(() => {
@@ -103,12 +103,16 @@ test("reads its bucket, region and role from the environment, naming what is mis
   expect(() => amazonS3FileStorageFromEnvironment()).toThrow("FILE_STORAGE_AMAZON_S3_BUCKET is missing");
 });
 
-test("the branch the files belong to: index or development, nothing else", () => {
-  expect(fileStorageEnvironment({ FILE_STORAGE_ENVIRONMENT: "index" })).toBe("index");
-  expect(fileStorageEnvironment({ FILE_STORAGE_ENVIRONMENT: "development" })).toBe("development");
-  expect(() => fileStorageEnvironment({ FILE_STORAGE_ENVIRONMENT: "production" })).toThrow(
-    'FILE_STORAGE_ENVIRONMENT must be "index" or "development"',
+test("the branch the files belong to: FILE_STORAGE_BRANCH, else the deployment's git branch, validated", () => {
+  expect(fileStorageBranch({ FILE_STORAGE_BRANCH: "index" })).toBe("index");
+  expect(fileStorageBranch({ VERCEL_GIT_COMMIT_REF: "punishment.development" })).toBe("punishment.development");
+  expect(fileStorageBranch({ FILE_STORAGE_BRANCH: "development", VERCEL_GIT_COMMIT_REF: "x.development" })).toBe(
+    "development",
   );
-  delete process.env.FILE_STORAGE_ENVIRONMENT;
-  expect(() => fileStorageEnvironment()).toThrow("FILE_STORAGE_ENVIRONMENT must be");
+  expect(() => fileStorageBranch({ FILE_STORAGE_BRANCH: "Main/Branch" })).toThrow(
+    "FILE_STORAGE_BRANCH (or VERCEL_GIT_COMMIT_REF) must be a branch name",
+  );
+  delete process.env.FILE_STORAGE_BRANCH;
+  delete process.env.VERCEL_GIT_COMMIT_REF;
+  expect(() => fileStorageBranch()).toThrow("must be a branch name");
 });

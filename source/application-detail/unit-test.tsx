@@ -16,11 +16,11 @@ test("everything an Application defines, one part under another", () => {
         words={{}}
         application={{
           id: "app",
-          key: "shop",
+          identifier: "shop",
           createdAt: "2026-12-06T10:00:00.000Z",
-          actions: [{ id: "1", key: "order-read", requiresAuthentication: false }],
-          authorizationGroups: [{ id: "g", key: "index", actionKeys: [], members: [] }],
-          rules: [{ id: "r", key: "spam", ban: null }],
+          actions: [{ id: "1", identifier: "order-read", requiresAuthentication: false }],
+          authorizationGroups: [{ id: "g", identifier: "index", actionIdentifiers: [], members: [] }],
+          rules: [{ id: "r", identifier: "spam", punishments: [] }],
           returnAddresses: ["https://shop.example.com/back"],
           hasSecret: true,
         }}
@@ -48,7 +48,7 @@ test("everything an Application defines, one part under another", () => {
     "Return Addresses",
     "Secret",
   ]);
-  expect(screen.getByText("spam · No Ban")).toBeTruthy();
+  expect(screen.getByText("spam · No Punishment")).toBeTruthy();
   expect(screen.getByText("https://shop.example.com/back")).toBeTruthy();
   expect(screen.getByText("A Secret is set.")).toBeTruthy();
 });

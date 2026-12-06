@@ -10,7 +10,7 @@ const assign = vi.fn();
 Object.defineProperty(window, "location", { value: { ...window.location, assign }, configurable: true });
 
 const request = {
-  applicationKey: "shop",
+  applicationIdentifier: "shop",
   returnHost: "shop.example.com",
   account: { name: "Ana Silva", identifier: "ana", avatarUrl: null },
 };

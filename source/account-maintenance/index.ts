@@ -10,7 +10,7 @@ const count = (result: { numDeletedRows: bigint }) => Number(result.numDeletedRo
 
 /**
  * The daily cleanup: deletes what has no use anymore. Expired Authentication Codes, Accesses and authorization
- * codes; ended Penalties; then Contacts and Identifiers with no account and no Penalty (a new account could have
+ * codes; ended Punishments; then Contacts and Identifiers with no account and no Punishment (a new account could have
  * taken them until now); then the protection tables' idle rate-limit buckets and expired used challenges. Run it
  * from a daily scheduled job.
  *
@@ -30,7 +30,7 @@ export async function runAccountMaintenance(
   const authorizationCodes = count(
     await database.deleteFrom("authorization_code").where("expires_at", "<=", at).executeTakeFirst(),
   );
-  const penalties = count(await database.deleteFrom("penalty").where("ends_at", "<=", at).executeTakeFirst());
+  const punishments = count(await database.deleteFrom("punishment").where("ends_at", "<=", at).executeTakeFirst());
   const contacts = count(
     await database
       .deleteFrom("contact")
@@ -41,7 +41,9 @@ export async function runAccountMaintenance(
       )
       .where(({ not, exists, selectFrom }) =>
         not(
-          exists(selectFrom("penalty_contact").select("id").whereRef("penalty_contact.contact_id", "=", "contact.id")),
+          exists(
+            selectFrom("punishment_contact").select("id").whereRef("punishment_contact.contact_id", "=", "contact.id"),
+          ),
         ),
       )
       .executeTakeFirst(),
@@ -61,9 +63,9 @@ export async function runAccountMaintenance(
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("penalty_identifier")
+            selectFrom("punishment_identifier")
               .select("id")
-              .whereRef("penalty_identifier.identifier_id", "=", "identifier.id"),
+              .whereRef("punishment_identifier.identifier_id", "=", "identifier.id"),
           ),
         ),
       )
@@ -75,7 +77,7 @@ export async function runAccountMaintenance(
     authenticationCodes,
     accesses,
     authorizationCodes,
-    penalties,
+    punishments,
     contacts,
     identifiers,
     rateLimitBuckets,

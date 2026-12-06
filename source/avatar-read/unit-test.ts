@@ -15,7 +15,7 @@ test("reads an account's Avatar and serves its object by file id", async () => {
   const { accountId } = await createTestAccount(test_.server.database, "ana");
   await test_.server.database
     .insertInto("application")
-    .values({ key: "example", owner_account_id: accountId })
+    .values({ identifier: "example", owner_account_id: accountId })
     .execute();
   expect(await readAvatar(test_.server, { accountId })).toBeUndefined();
   const result = await setAvatar(test_.server, { accountId, bytes: png, contentType: "image/png", now: 1_000 });

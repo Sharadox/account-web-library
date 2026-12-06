@@ -13,7 +13,7 @@ test("the return addresses, checked as typed; added and removed at once", async 
     <ToastProvider label="Notifications" dismissLabel="Dismiss">
       <ApplicationAddressList
         locale="en"
-        application={{ id: "app", key: "shop" }}
+        application={{ id: "app", identifier: "shop" }}
         words={{}}
         returnAddresses={["https://shop.example.com/back"]}
         addReturnAddress={addReturnAddress}

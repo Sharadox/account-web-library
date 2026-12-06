@@ -1,3 +1,4 @@
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { readAccess } from "@sharadox/account-web-library/access-read";
 import {
@@ -13,7 +14,11 @@ import type { TestServer } from "@sharadox/account-web-library/test-server/type"
 import { createTestSolution } from "@sharadox/account-web-library/test-solution";
 
 let test_: TestServer;
-beforeEach(async () => (test_ = await createTestServer()));
+beforeEach(async () => {
+  test_ = await createTestServer();
+  const owner = await createTestAccount(test_.server.database, "site-owner");
+  await setUpAccountApplication(test_.server, { ownerAccountId: owner.accountId });
+});
 afterEach(() => test_.close());
 
 const provenEmail = async (address: string) => {
@@ -50,7 +55,7 @@ test("stores the account only once a valid Name and Identifier are given, and si
     status: "refused",
     reason: "name",
   });
-  expect(await test_.server.database.selectFrom("account").select("id").execute()).toEqual([]);
+  expect(await test_.server.database.selectFrom("account").select("id").execute()).toHaveLength(1);
   const created = await createAccountFromAuthentication(test_.server, {
     ticket,
     name: "Zed",
@@ -58,8 +63,13 @@ test("stores the account only once a valid Name and Identifier are given, and si
     now: 0,
   });
   if (created.status !== "created") throw new Error(created.reason);
-  const access = await readAccess(test_.server.database, { token: created.token, now: 1 });
-  expect(access).toMatchObject({ accountId: created.accountId, authenticatedAt: new Date(0) });
+  const access = await readAccess(test_.server.database, {
+    applicationIdentifier: "example",
+    token: created.token,
+    now: 1,
+  });
+  expect(access).toMatchObject({ accountId: created.accountId, authenticatedAt: new Date(0), expiresAt: null });
+  expect(created.expiresAt).toBeNull();
   expect(
     await createAccountFromAuthentication(test_.server, { ticket, name: "Zed", identifier: "zed2", now: 0 }),
   ).toEqual({
@@ -69,27 +79,23 @@ test("stores the account only once a valid Name and Identifier are given, and si
 });
 
 test("joins the server's Application's Index Authorization Group", async () => {
-  const owner = await createTestAccount(test_.server.database, "owner");
-  const application = await test_.server.database
-    .insertInto("application")
-    .values({ key: "example", owner_account_id: owner.accountId })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await test_.server.database
-    .insertInto("authorization_group")
-    .values({ application_id: application.id, key: "index" })
-    .execute();
   const { ticket } = await provenEmail("zed@example.com");
   const created = await createAccountFromAuthentication(test_.server, {
     ticket,
     name: "Zed",
     identifier: "zed",
+    deleteAfterThirtyDays: true,
     now: 0,
   });
   if (created.status !== "created") throw new Error(created.reason);
-  expect(await test_.server.database.selectFrom("account_authorization_group").select("account_id").execute()).toEqual([
-    { account_id: created.accountId },
-  ]);
+  expect(created.expiresAt).toEqual(new Date(30 * 86_400_000));
+  expect(
+    await test_.server.database
+      .selectFrom("account_authorization_group")
+      .select("account_id")
+      .where("account_id", "=", created.accountId)
+      .execute(),
+  ).toEqual([{ account_id: created.accountId }]);
 });
 
 test("refuses without a proven Email without an account, or a bad ticket", async () => {

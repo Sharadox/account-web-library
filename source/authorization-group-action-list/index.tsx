@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Checkbox } from "@sharadox/interface-web-library/checkbox";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type { AuthorizationGroupActionListProperties } from "@sharadox/account-web-library/authorization-group-action-list/type";
@@ -13,13 +13,13 @@ import type { AuthorizationGroupActionListProperties } from "@sharadox/account-w
  * change shows at once with a loader, and goes back if refused.
  *
  * @example
- * <AuthorizationGroupActionList locale="en" application={{ id, key }} words={words} groupKey="staff" actions={actions} grantedActionKeys={group.actionKeys} grantAction={…} revokeAction={…} />
+ * <AuthorizationGroupActionList locale="en" application={{ id, identifier }} words={words} groupIdentifier="staff" actions={actions} grantedActionKeys={group.actionIdentifiers} grantAction={…} revokeAction={…} />
  */
 export function AuthorizationGroupActionList({
   locale,
   application,
   words,
-  groupKey,
+  groupIdentifier,
   actions,
   grantedActionKeys,
   grantAction,
@@ -29,14 +29,14 @@ export function AuthorizationGroupActionList({
   const run = useScreenAction(locale);
   const text = ACCOUNT_WORDS.applications;
 
-  const toggle = async (actionKey: string, granted: boolean) => {
-    setChanges((map) => new Map(map).set(actionKey, { granted, pending: true }));
-    const input = { applicationId: application.id, groupKey, actionKey };
+  const toggle = async (actionIdentifier: string, granted: boolean) => {
+    setChanges((map) => new Map(map).set(actionIdentifier, { granted, pending: true }));
+    const input = { applicationId: application.id, groupIdentifier, actionIdentifier };
     const done = await run(() => (granted ? grantAction(input) : revokeAction(input)), ACCOUNT_WORDS.common.saved);
     setChanges((map) => {
       const next = new Map(map);
-      if (done) next.set(actionKey, { granted, pending: false });
-      else next.delete(actionKey);
+      if (done) next.set(actionIdentifier, { granted, pending: false });
+      else next.delete(actionIdentifier);
       return next;
     });
   };
@@ -49,15 +49,15 @@ export function AuthorizationGroupActionList({
       ) : (
         <div className={styles.choices}>
           {actions.map((action) => {
-            const change = changes.get(action.key);
-            const granted = change?.granted ?? grantedActionKeys.includes(action.key);
+            const change = changes.get(action.identifier);
+            const granted = change?.granted ?? grantedActionKeys.includes(action.identifier);
             return (
-              <span key={action.key} className={styles.choice}>
+              <span key={action.identifier} className={styles.choice}>
                 <Checkbox
-                  label={keyWord(words, action.key, application.key)}
+                  label={identifierWord(words, action.identifier, application.identifier)}
                   checked={granted}
                   disabled={change?.pending}
-                  onChange={(event) => void toggle(action.key, event.target.checked)}
+                  onChange={(event) => void toggle(action.identifier, event.target.checked)}
                 />
                 {change?.pending && <PendingMark label={say(ACCOUNT_WORDS.common.saving, locale)} />}
               </span>

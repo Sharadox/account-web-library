@@ -6,7 +6,7 @@ import type {
 
 export interface AuthorizationGroupMemberListProperties
   extends ApplicationPartProperties, Pick<ApplicationActions, "addMember" | "removeMember"> {
-  /** The Authorization Group's key. */
-  groupKey: string;
+  /** The Authorization Group's identifier. */
+  groupIdentifier: string;
   members: AuthorizationGroupMemberView[];
 }

@@ -1,3 +1,4 @@
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { readAccess } from "@sharadox/account-web-library/access-read";
@@ -6,12 +7,17 @@ import { completeAuthentication } from "@sharadox/account-web-library/authentica
 import { proveAuthenticationMethod } from "@sharadox/account-web-library/authentication-proof";
 import { startActionAuthentication, startAuthentication } from "@sharadox/account-web-library/authentication-start";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 import { createTestSolution } from "@sharadox/account-web-library/test-solution";
 
 let test_: TestServer;
-beforeEach(async () => (test_ = await createTestServer()));
+beforeEach(async () => {
+  test_ = await createTestServer();
+  const owner = await createTestAccount(test_.server.database, "site-owner");
+  await setUpAccountApplication(test_.server, { ownerAccountId: owner.accountId });
+});
 afterEach(() => test_.close());
 
 /** Sends and proves the first method of a view; answers the new ticket. */
@@ -52,8 +58,14 @@ test("signing in, once complete, creates an Access without specific Authorizatio
   const ticket = await proveFirst(started.view);
   const done = await completeAuthentication(test_.server, { ticket, now: 1_000 });
   if (done.status !== "signed-in") throw new Error(done.status);
-  expect(done).toMatchObject({ accountId: ana.accountId, expiresAt: new Date(1_000 + 90 * 86_400_000) });
-  const access = await readAccess(test_.server.database, { token: done.token, now: 2_000 });
+  expect(done).toMatchObject({ accountId: ana.accountId, expiresAt: null });
+  const temporary = await completeAuthentication(test_.server, { ticket, deleteAfterThirtyDays: true, now: 1_000 });
+  expect(temporary).toMatchObject({ status: "signed-in", expiresAt: new Date(1_000 + 30 * 86_400_000) });
+  const access = await readAccess(test_.server.database, {
+    applicationIdentifier: "example",
+    token: done.token,
+    now: 2_000,
+  });
   expect(access).toMatchObject({
     id: done.accessId,
     accountId: ana.accountId,
@@ -78,15 +90,20 @@ test("an Email without an account must create one first", async () => {
 
 test("an Action's Authentication marks the Access as authenticated", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  const { token } = await createAccess(test_.server.database, { accountId: ana.accountId });
-  const access = (await readAccess(test_.server.database, { token }))!;
+  const { token } = await createAccess(test_.server.database, {
+    accountId: ana.accountId,
+    applicationId: await createTestApplication(test_.server.database, ana.accountId),
+  });
+  const access = (await readAccess(test_.server.database, { applicationIdentifier: "example", token }))!;
   const view = await startActionAuthentication(test_.server, { access, now: 0 });
   const ticket = await proveFirst(view);
   expect(await completeAuthentication(test_.server, { ticket, now: 5_000 })).toEqual({
     status: "authenticated",
     accessId: access.id,
   });
-  expect((await readAccess(test_.server.database, { token }))!.authenticatedAt).toEqual(new Date(5_000));
+  expect(
+    (await readAccess(test_.server.database, { applicationIdentifier: "example", token }))!.authenticatedAt,
+  ).toEqual(new Date(5_000));
   await test_.server.database.deleteFrom("access").execute();
   expect(await completeAuthentication(test_.server, { ticket, now: 6_000 })).toEqual({
     status: "refused",

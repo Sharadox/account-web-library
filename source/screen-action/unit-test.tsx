@@ -27,10 +27,10 @@ test("runs an action: a notification when done, the refusal explained, a failure
   expect(result).toBe(true);
   expect(screen.getByText("Saved.")).toBeTruthy();
   await act(async () => {
-    result = await run(async (): Promise<ScreenAnswer> => ({ reason: "key-taken" }));
+    result = await run(async (): Promise<ScreenAnswer> => ({ reason: "defined-identifier-taken" }));
   });
   expect(result).toBe(false);
-  expect(screen.getByText("That key is taken. Try another.")).toBeTruthy();
+  expect(screen.getByText("That identifier is taken (capitals don't count). Try another.")).toBeTruthy();
   await act(async () => {
     result = await run(async () => {
       throw new Error("offline");

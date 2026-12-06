@@ -6,7 +6,7 @@ import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type { AccessPanelProperties, ListedAccessView } from "@sharadox/account-web-library/access-panel/type";
@@ -76,7 +76,8 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }
                 <SkeletonValue width="16ch" />
               ),
             )}
-            {access?.applicationKey && row(say(text.application, locale), keyWord(words, access.applicationKey))}
+            {access?.applicationIdentifier &&
+              row(say(text.application, locale), identifierWord(words, access.applicationIdentifier))}
             {row(
               say(text.actions, locale),
               access ? (
@@ -84,8 +85,10 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }
                   say(text.everything, locale)
                 ) : (
                   <ul className={styles.actions}>
-                    {access.actions.map(({ applicationKey, actionKey }) => (
-                      <li key={`${applicationKey}.${actionKey}`}>{keyWord(words, actionKey, applicationKey)}</li>
+                    {access.actions.map(({ applicationIdentifier, actionIdentifier }) => (
+                      <li key={`${applicationIdentifier}.${actionIdentifier}`}>
+                        {identifierWord(words, actionIdentifier, applicationIdentifier)}
+                      </li>
                     ))}
                   </ul>
                 )

@@ -18,7 +18,7 @@ beforeEach(async () => {
   context = await createTestServer();
   const { database } = context.server;
   owner = (await createTestAccount(database, "owner")).accountId;
-  const created = await createApplication(database, { ownerAccountId: owner, key: "shop" });
+  const created = await createApplication(database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   applicationId = created.applicationId;
   await addApplicationAddress(database, {
@@ -28,7 +28,7 @@ beforeEach(async () => {
   });
   const issued = await issueAuthorizationCode(database, {
     accountId: owner,
-    applicationKey: "shop",
+    applicationIdentifier: "shop",
     returnAddress: "https://shop.example.com/back",
     codeChallenge: codeChallenge(VERIFIER),
     codeChallengeMethod: "S256",
@@ -58,7 +58,6 @@ test("exchanges a code for a Bearer Access token", async () => {
   expect(await response.json()).toEqual({
     access_token: expect.stringMatching(/^[\w-]{43}$/),
     token_type: "Bearer",
-    expires_in: 90 * 86_400,
   });
 });
 

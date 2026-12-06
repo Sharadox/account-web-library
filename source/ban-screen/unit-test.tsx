@@ -21,9 +21,15 @@ beforeAll(() => {
 
 const ban: BanView = {
   endsAt: "2026-12-07T11:01:01.000Z",
-  penalties: [
-    { penaltyId: "p1", applicationKey: "shop", ruleKey: "spam", endsAt: "2026-12-07T11:01:01.000Z", reviewCount: 1 },
-    { penaltyId: "p2", applicationKey: "shop", ruleKey: "fraud", endsAt: null, reviewCount: 2 },
+  punishments: [
+    {
+      punishmentId: "p1",
+      applicationIdentifier: "shop",
+      ruleIdentifier: "spam",
+      endsAt: "2026-12-07T11:01:01.000Z",
+      reviewCount: 1,
+    },
+    { punishmentId: "p2", applicationIdentifier: "shop", ruleIdentifier: "fraud", endsAt: null, reviewCount: 2 },
   ],
 };
 
@@ -33,7 +39,7 @@ const banScreen = (properties: Partial<BanScreenProperties>) => (
       locale="en"
       ban={Promise.resolve(ban)}
       words={{ "shop.spam": "No Spam" }}
-      requestPenaltyReview={vi.fn(async () => null)}
+      requestPunishmentReview={vi.fn(async () => null)}
       deleteAccount={vi.fn(async () => null)}
       signOut={vi.fn(async () => {})}
       addAccountHref="/en/account/authentication"
@@ -46,13 +52,15 @@ test("while the Ban is on its way: the screen at once, skeletons for its values,
   render(banScreen({ ban: new Promise(() => {}) }));
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your Account Is Under a Ban");
   expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
-  expect((screen.getByRole("button", { name: "Ask for a Penalty Review" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Ask for a Punishment Review" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
   expect((screen.getByRole("button", { name: "Delete Account" }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Sign Out" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole("link", { name: "Add Account" }).getAttribute("href")).toBe("/en/account/authentication");
 });
 
-test("counts down to the end of the Ban; each Penalty's Rule, and the Penalty Reviews left", async () => {
+test("counts down to the end of the Ban; each Punishment's Rule, and the Punishment Reviews left", async () => {
   vi.useFakeTimers({ now: new Date("2026-12-06T10:00:00.000Z"), toFake: ["Date", "setInterval", "clearInterval"] });
   await act(async () => render(banScreen({})));
   expect(screen.getByText("1d 01:01:01")).toBeTruthy();
@@ -64,41 +72,41 @@ test("counts down to the end of the Ban; each Penalty's Rule, and the Penalty Re
   expect(within(second!).getByText("fraud")).toBeTruthy();
   expect(within(second!).getByText("0")).toBeTruthy();
   expect(
-    (within(second!).getByRole("button", { name: "Ask for a Penalty Review" }) as HTMLButtonElement).disabled,
+    (within(second!).getByRole("button", { name: "Ask for a Punishment Review" }) as HTMLButtonElement).disabled,
   ).toBe(true);
 });
 
 test("a permanent Ban says so", async () => {
-  await act(async () => render(banScreen({ ban: Promise.resolve({ endsAt: null, penalties: [] }) })));
+  await act(async () => render(banScreen({ ban: Promise.resolve({ endsAt: null, punishments: [] }) })));
   expect(screen.getByText("Permanent Ban")).toBeTruthy();
   expect(screen.queryAllByRole("article")).toHaveLength(0);
 });
 
-test("asking for a Penalty Review: the statement in a dialog, one fewer left at once, back if refused", async () => {
-  const requestPenaltyReview = vi.fn().mockResolvedValueOnce({ reason: "limit" }).mockResolvedValueOnce(null);
-  await act(async () => render(banScreen({ requestPenaltyReview })));
+test("asking for a Punishment Review: the statement in a dialog, one fewer left at once, back if refused", async () => {
+  const requestPunishmentReview = vi.fn().mockResolvedValueOnce({ reason: "limit" }).mockResolvedValueOnce(null);
+  await act(async () => render(banScreen({ requestPunishmentReview })));
   const first = screen.getAllByRole("article")[0]!;
-  const ask = () => fireEvent.click(within(first).getByRole("button", { name: "Ask for a Penalty Review" }));
+  const ask = () => fireEvent.click(within(first).getByRole("button", { name: "Ask for a Punishment Review" }));
   ask();
   const dialog = screen.getByRole("dialog");
   const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
   expect(send.disabled).toBe(true);
-  const statement = within(dialog).getByRole("textbox", { name: "Why Should This Penalty Be Reviewed?" });
+  const statement = within(dialog).getByRole("textbox", { name: "Why Should This Punishment Be Reviewed?" });
   expect(statement.getAttribute("maxlength")).toBe("2000");
   const hint = document.getElementById(statement.getAttribute("aria-describedby")!);
   expect(hint?.textContent).toBe("Say why in 1 to 2000 characters.");
   fireEvent.change(statement, { target: { value: "It was a mistake." } });
   await act(async () => fireEvent.click(send));
-  expect(requestPenaltyReview).toHaveBeenCalledWith({ penaltyId: "p1", statement: "It was a mistake." });
-  expect(screen.getByText("A Penalty can be reviewed at most twice.")).toBeTruthy();
+  expect(requestPunishmentReview).toHaveBeenCalledWith({ punishmentId: "p1", statement: "It was a mistake." });
+  expect(screen.getByText("A Punishment can be reviewed at most twice.")).toBeTruthy();
   expect(within(first).getByText("1")).toBeTruthy();
   ask();
-  fireEvent.change(screen.getByRole("textbox", { name: "Why Should This Penalty Be Reviewed?" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Why Should This Punishment Be Reviewed?" }), {
     target: { value: "Please." },
   });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
   expect(within(first).getByText("0")).toBeTruthy();
-  expect(screen.getByText("Your Penalty Review was asked for.")).toBeTruthy();
+  expect(screen.getByText("Your Punishment Review was asked for.")).toBeTruthy();
   ask();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   ask();

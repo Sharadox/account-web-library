@@ -11,7 +11,7 @@ let applicationId: string;
 beforeEach(async () => {
   context = await createTestServer();
   owner = (await createTestAccount(context.server.database, "ana")).accountId;
-  const created = await createApplication(context.server.database, { ownerAccountId: owner, key: "shop" });
+  const created = await createApplication(context.server.database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   applicationId = created.applicationId;
 });
@@ -19,42 +19,42 @@ afterEach(() => context.close());
 
 test("the owner defines Actions (defining again changes whether they require Authentication) and deletes them", async () => {
   const { database } = context.server;
-  const order = await defineAction(database, { actorAccountId: owner, applicationId, key: "order" });
+  const order = await defineAction(database, { actorAccountId: owner, applicationId, identifier: "order" });
   if (!order.defined) throw new Error(order.reason);
   const again = await defineAction(database, {
     actorAccountId: owner,
     applicationId,
-    key: "order",
+    identifier: "order",
     requiresAuthentication: true,
   });
   expect(again).toEqual({ defined: true, actionId: order.actionId });
-  await defineAction(database, { actorAccountId: owner, applicationId, key: "browse" });
+  await defineAction(database, { actorAccountId: owner, applicationId, identifier: "browse" });
   expect(await listActions(database, { applicationId })).toEqual([
-    { id: expect.any(String), key: "browse", requiresAuthentication: false },
-    { id: order.actionId, key: "order", requiresAuthentication: true },
+    { id: expect.any(String), identifier: "browse", requiresAuthentication: false },
+    { id: order.actionId, identifier: "order", requiresAuthentication: true },
   ]);
-  expect(await deleteAction(database, { actorAccountId: owner, applicationId, key: "order" })).toEqual({
+  expect(await deleteAction(database, { actorAccountId: owner, applicationId, identifier: "order" })).toEqual({
     deleted: true,
   });
-  expect(await deleteAction(database, { actorAccountId: owner, applicationId, key: "order" })).toEqual({
+  expect(await deleteAction(database, { actorAccountId: owner, applicationId, identifier: "order" })).toEqual({
     deleted: false,
     reason: "none",
   });
-  expect((await listActions(database, { applicationId })).map(({ key }) => key)).toEqual(["browse"]);
+  expect((await listActions(database, { applicationId })).map(({ identifier }) => identifier)).toEqual(["browse"]);
 });
 
-test("refuses anyone but the owner, and keys that aren't keys", async () => {
+test("refuses anyone but the owner, and identifiers that aren't identifiers", async () => {
   const { database } = context.server;
   const other = (await createTestAccount(database, "bea")).accountId;
-  expect(await defineAction(database, { actorAccountId: other, applicationId, key: "order" })).toEqual({
+  expect(await defineAction(database, { actorAccountId: other, applicationId, identifier: "order" })).toEqual({
     defined: false,
     reason: "owner",
   });
-  expect(await defineAction(database, { actorAccountId: owner, applicationId, key: "Order" })).toEqual({
+  expect(await defineAction(database, { actorAccountId: owner, applicationId, identifier: " Order" })).toEqual({
     defined: false,
-    reason: "key-invalid",
+    reason: "defined-identifier-invalid",
   });
-  expect(await deleteAction(database, { actorAccountId: other, applicationId, key: "order" })).toEqual({
+  expect(await deleteAction(database, { actorAccountId: other, applicationId, identifier: "order" })).toEqual({
     deleted: false,
     reason: "owner",
   });

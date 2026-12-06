@@ -11,9 +11,9 @@ afterEach(cleanup);
 const page = (): BellPage => ({
   unread: 2,
   notifications: [
-    { id: "1", key: "order-shipped", createdAt: "2026-11-25T10:00:00.000Z", readAt: null },
-    { id: "2", key: "contact-added", createdAt: "2026-11-24T10:00:00.000Z", readAt: null },
-    { id: "3", key: "contact-added", createdAt: "2026-11-23T10:00:00.000Z", readAt: "2026-11-23T11:00:00.000Z" },
+    { id: "1", identifier: "order-shipped", createdAt: "2026-11-25T10:00:00.000Z", readAt: null },
+    { id: "2", identifier: "contact-added", createdAt: "2026-11-24T10:00:00.000Z", readAt: null },
+    { id: "3", identifier: "contact-added", createdAt: "2026-11-23T10:00:00.000Z", readAt: "2026-11-23T11:00:00.000Z" },
   ],
 });
 
@@ -58,7 +58,7 @@ test("while the count is on its way: the bell without a badge", () => {
   expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
 });
 
-test("a badge with the unread count; opening loads the latest behind a skeleton, worded by key", async () => {
+test("a badge with the unread count; opening loads the latest behind a skeleton, worded by identifier", async () => {
   let finish: (value: BellPage) => void = () => {};
   await setUp({ load: vi.fn(() => new Promise<BellPage>((resolve) => (finish = resolve))) });
   fireEvent.click(screen.getByRole("button", { name: "Notifications, 2 unread" }));

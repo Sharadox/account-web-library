@@ -3,7 +3,7 @@ export interface AccountMaintenanceReport {
   authenticationCodes: number;
   accesses: number;
   authorizationCodes: number;
-  penalties: number;
+  punishments: number;
   contacts: number;
   identifiers: number;
   rateLimitBuckets: number;

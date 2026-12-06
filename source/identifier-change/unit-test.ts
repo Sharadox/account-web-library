@@ -4,6 +4,7 @@ import type { AccountServerDatabase } from "@sharadox/account-web-library/accoun
 import { changeIdentifier } from "@sharadox/account-web-library/identifier-change";
 import { claimIdentifier } from "@sharadox/account-web-library/identifier-claim";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -18,8 +19,8 @@ const identifierOf = (accountId: string) =>
     .where("account_identifier.account_id", "=", accountId)
     .executeTakeFirstOrThrow();
 
-/** A penalty for a rule of the `shop` application (a Ban when `ban`), attached to `attach`. */
-const penalty = async (
+/** A punishment for a rule of the `shop` application (a Ban when `ban`), attached to `attach`. */
+const punishment = async (
   ownerId: string,
   key: string,
   {
@@ -32,27 +33,29 @@ const penalty = async (
   let application = await memory.database.selectFrom("application").select("id").executeTakeFirst();
   application ??= await memory.database
     .insertInto("application")
-    .values({ key: "shop", owner_account_id: ownerId })
+    .values({ identifier: "shop", owner_account_id: ownerId })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const rule = await memory.database
-    .insertInto("rule")
-    .values({ application_id: application.id, key })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  if (ban) await memory.database.insertInto("rule_ban").values({ rule_id: rule.id, duration_seconds: null }).execute();
+  const rule = await createTestRule(memory.database, {
+    applicationId: application.id,
+    identifier: key,
+    type: ban ? "ban" : "warning",
+  });
   const { id } = await memory.database
-    .insertInto("penalty")
-    .values({ rule_id: rule.id, created_at: new Date(0), ends_at: endsAt })
+    .insertInto("punishment")
+    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, created_at: new Date(0), ends_at: endsAt })
     .returning("id")
     .executeTakeFirstOrThrow();
   if (identifierId)
     await memory.database
-      .insertInto("penalty_identifier")
-      .values({ penalty_id: id, identifier_id: identifierId })
+      .insertInto("punishment_identifier")
+      .values({ punishment_id: id, identifier_id: identifierId })
       .execute();
   if (contactId)
-    await memory.database.insertInto("penalty_contact").values({ penalty_id: id, contact_id: contactId }).execute();
+    await memory.database
+      .insertInto("punishment_contact")
+      .values({ punishment_id: id, contact_id: contactId })
+      .execute();
   return id;
 };
 
@@ -77,7 +80,7 @@ test("a change of writing keeps the same Identifier", async () => {
   expect(await identifierOf(ana.accountId)).toEqual({ id: ana.identifierId, value: "ANA" });
 });
 
-test("refuses an invalid Identifier, one taken, or one held by someone else's Penalty", async () => {
+test("refuses an invalid Identifier, one taken, or one held by someone else's Punishment", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   await createTestAccount(memory.database, "bea");
   expect(await changeIdentifier(memory.database, { accountId: ana.accountId, value: "a--" })).toEqual({
@@ -89,21 +92,21 @@ test("refuses an invalid Identifier, one taken, or one held by someone else's Pe
     reason: "taken",
   });
   const held = await claimIdentifier(memory.database, { value: "held", contactIds: [] });
-  await penalty(ana.accountId, "spam", {
+  await punishment(ana.accountId, "spam", {
     ban: false,
     endsAt: null,
     identifierId: held.claimed ? held.identifierId : "",
   });
   expect(await changeIdentifier(memory.database, { accountId: ana.accountId, value: "held" })).toEqual({
     changed: false,
-    reason: "penalty",
+    reason: "punishment",
   });
 });
 
 test("a Ban blocks the change", async () => {
   const owner = await createTestAccount(memory.database, "owner");
   const ana = await createTestAccount(memory.database, "ana");
-  await penalty(owner.accountId, "spam", { ban: true, endsAt: null, contactId: ana.contactId });
+  await punishment(owner.accountId, "spam", { ban: true, endsAt: null, contactId: ana.contactId });
   expect(await changeIdentifier(memory.database, { accountId: ana.accountId, value: "other" })).toEqual({
     changed: false,
     reason: "ban",
@@ -111,10 +114,10 @@ test("a Ban blocks the change", async () => {
   expect((await identifierOf(ana.accountId)).value).toBe("ana");
 });
 
-test("a Penalty that isn't a Ban moves to the new Identifier; an ended Ban keeps the old one until the cleanup", async () => {
+test("a Punishment that isn't a Ban moves to the new Identifier; an ended Ban keeps the old one until the cleanup", async () => {
   const owner = await createTestAccount(memory.database, "owner");
   const ana = await createTestAccount(memory.database, "ana");
-  const warning = await penalty(owner.accountId, "rudeness", {
+  const warning = await punishment(owner.accountId, "rudeness", {
     ban: false,
     endsAt: null,
     identifierId: ana.identifierId,
@@ -122,13 +125,17 @@ test("a Penalty that isn't a Ban moves to the new Identifier; an ended Ban keeps
   const result = await changeIdentifier(memory.database, { accountId: ana.accountId, value: "second", now: 0 });
   if (!result.changed) throw new Error(result.reason);
   expect(
-    await memory.database.selectFrom("penalty_identifier").select(["penalty_id", "identifier_id"]).execute(),
-  ).toEqual([{ penalty_id: warning, identifier_id: result.identifierId }]);
+    await memory.database.selectFrom("punishment_identifier").select(["punishment_id", "identifier_id"]).execute(),
+  ).toEqual([{ punishment_id: warning, identifier_id: result.identifierId }]);
   expect(await memory.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
     { value: "owner" },
     { value: "second" },
   ]);
-  await penalty(owner.accountId, "old-ban", { ban: true, endsAt: new Date(1_000), identifierId: result.identifierId });
+  await punishment(owner.accountId, "old-ban", {
+    ban: true,
+    endsAt: new Date(1_000),
+    identifierId: result.identifierId,
+  });
   const again = await changeIdentifier(memory.database, { accountId: ana.accountId, value: "third", now: 5_000 });
   if (!again.changed) throw new Error(again.reason);
   expect(await memory.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([

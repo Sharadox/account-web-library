@@ -9,8 +9,8 @@ import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/t
 afterEach(cleanup);
 
 const notifications = [
-  { id: "1", key: "contact-added", createdAt: "2026-12-05T10:00:00.000Z", readAt: null },
-  { id: "2", key: "order-shipped", createdAt: "2026-12-04T10:00:00.000Z", readAt: "2026-12-04T11:00:00.000Z" },
+  { id: "1", identifier: "contact-added", createdAt: "2026-12-05T10:00:00.000Z", readAt: null },
+  { id: "2", identifier: "order-shipped", createdAt: "2026-12-04T10:00:00.000Z", readAt: "2026-12-04T11:00:00.000Z" },
 ];
 
 const inbox = (properties: Partial<NotificationInboxProperties> = {}) => (
@@ -32,7 +32,7 @@ test("while the Notifications are on their way: a card with skeletons and its bu
   expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("one card each, unread marked, words by key (the key itself when unknown)", async () => {
+test("one card each, unread marked, words by identifier (the identifier itself when unknown)", async () => {
   await act(async () => render(inbox()));
   const [first, second] = screen.getAllByRole("article");
   expect(within(first!).getByText("An Email Was Added")).toBeTruthy();

@@ -1,11 +1,11 @@
-/** A key of an Application's Action. */
+/** A identifier of an Application's Action. */
 export interface ExportedAction {
-  applicationKey: string;
-  actionKey: string;
+  applicationIdentifier: string;
+  actionIdentifier: string;
 }
 
-/** A Penalty Review and its decision (null: not decided yet). */
-export interface ExportedPenaltyReview {
+/** A Punishment Review and its decision (null: not decided yet). */
+export interface ExportedPunishmentReview {
   statement: string;
   createdAt: string;
   decision: { outcome: "upheld"; decidedAt: string } | null;
@@ -25,20 +25,20 @@ export interface AccountExport {
     createdAt: string;
     expiresAt: string | null;
     authenticatedAt: string | null;
-    applicationKey: string | null;
+    applicationIdentifier: string;
     actions: ExportedAction[];
   }[];
-  authorizationGroups: { applicationKey: string; groupKey: string }[];
-  applications: { key: string; createdAt: string }[];
-  notifications: { key: string; createdAt: string; readAt: string | null }[];
+  authorizationGroups: { applicationIdentifier: string; groupIdentifier: string }[];
+  applications: { identifier: string; createdAt: string }[];
+  notifications: { identifier: string; createdAt: string; readAt: string | null }[];
   disabledCommunications: string[];
   avatar: { contentType: string; byteSize: number; createdAt: string } | null;
-  penalties: {
-    applicationKey: string;
-    ruleKey: string;
-    ban: boolean;
+  punishments: {
+    applicationIdentifier: string;
+    ruleIdentifier: string;
+    type: string;
     createdAt: string;
     endsAt: string | null;
-    reviews: ExportedPenaltyReview[];
+    reviews: ExportedPunishmentReview[];
   }[];
 }

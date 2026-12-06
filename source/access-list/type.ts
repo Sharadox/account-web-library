@@ -6,8 +6,8 @@ export interface ListedAccess {
   expiresAt: Date | null;
   /** Whether it is the Access this list was asked with. */
   current: boolean;
-  /** The Application it was given to (Sign In with…), or null. */
-  applicationKey: string | null;
+  /** The one Application it works for. */
+  applicationIdentifier: string;
   /** Its specific Authorizations (empty: whatever the account may). */
-  actions: { applicationKey: string; actionKey: string }[];
+  actions: { applicationIdentifier: string; actionIdentifier: string }[];
 }

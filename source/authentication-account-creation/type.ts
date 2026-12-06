@@ -2,7 +2,7 @@ import type { AccountCreationResult } from "@sharadox/account-web-library/accoun
 
 /** The account created and signed in, or why not. */
 export type AuthenticationAccountCreation =
-  | { status: "created"; accountId: string; accessId: string; token: string; expiresAt: Date }
+  | { status: "created"; accountId: string; accessId: string; token: string; expiresAt: Date | null }
   | {
       status: "refused";
       reason: "ticket" | "incomplete" | Exclude<AccountCreationResult, { created: true }>["reason"];

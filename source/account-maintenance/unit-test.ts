@@ -4,6 +4,8 @@ import { runAccountMaintenance } from "@sharadox/account-web-library/account-mai
 import { createAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -17,11 +19,18 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   // Expired and live codes, Accesses and authorization codes.
   const orphan = await findOrCreateEmailContact(database, "orphan@example.com");
   await createAuthenticationCode(database, { contactId: ana.contactId, secret: test_.server.secret, now: 0 });
-  await createAccess(database, { accountId: ana.accountId, expiresAt: new Date(1_000) });
-  await createAccess(database, { accountId: ana.accountId });
+  await createAccess(database, {
+    accountId: ana.accountId,
+    applicationId: await createTestApplication(database, ana.accountId),
+    expiresAt: new Date(1_000),
+  });
+  await createAccess(database, {
+    accountId: ana.accountId,
+    applicationId: await createTestApplication(database, ana.accountId),
+  });
   const application = await database
     .insertInto("application")
-    .values({ key: "shop", owner_account_id: ana.accountId })
+    .values({ identifier: "shop", owner_account_id: ana.accountId })
     .returning("id")
     .executeTakeFirstOrThrow();
   await database
@@ -34,20 +43,21 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
       expires_at: new Date(1_000),
     })
     .execute();
-  // An ended Penalty holding an Identifier and a Contact without an account; an active one holding others.
-  const rule = await database
-    .insertInto("rule")
-    .values({ application_id: application.id, key: "spam" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  // An ended Punishment holding an Identifier and a Contact without an account; an active one holding others.
+  const rule = await createTestRule(database, { applicationId: application.id, identifier: "spam", type: "warning" });
   const ended = await database
-    .insertInto("penalty")
-    .values({ rule_id: rule.id, created_at: new Date(0), ends_at: new Date(1_000) })
+    .insertInto("punishment")
+    .values({
+      rule_id: rule.id,
+      punishment_type_id: rule.punishment_type_id,
+      created_at: new Date(0),
+      ends_at: new Date(1_000),
+    })
     .returning("id")
     .executeTakeFirstOrThrow();
   const active = await database
-    .insertInto("penalty")
-    .values({ rule_id: rule.id, created_at: new Date(0), ends_at: null })
+    .insertInto("punishment")
+    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, created_at: new Date(0), ends_at: null })
     .returning("id")
     .executeTakeFirstOrThrow();
   const [left, held] = await database
@@ -58,17 +68,17 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   const kept = await findOrCreateEmailContact(database, "kept@example.com");
   const freed = await findOrCreateEmailContact(database, "freed@example.com");
   await database
-    .insertInto("penalty_identifier")
+    .insertInto("punishment_identifier")
     .values([
-      { penalty_id: ended.id, identifier_id: left!.id },
-      { penalty_id: active.id, identifier_id: held!.id },
+      { punishment_id: ended.id, identifier_id: left!.id },
+      { punishment_id: active.id, identifier_id: held!.id },
     ])
     .execute();
   await database
-    .insertInto("penalty_contact")
+    .insertInto("punishment_contact")
     .values([
-      { penalty_id: ended.id, contact_id: freed.contactId },
-      { penalty_id: active.id, contact_id: kept.contactId },
+      { punishment_id: ended.id, contact_id: freed.contactId },
+      { punishment_id: active.id, contact_id: kept.contactId },
     ])
     .execute();
   await database.insertInto("contact").defaultValues().execute();
@@ -76,7 +86,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     authenticationCodes: 1,
     accesses: 1,
     authorizationCodes: 1,
-    penalties: 1,
+    punishments: 1,
     contacts: 3,
     identifiers: 1,
     rateLimitBuckets: 0,

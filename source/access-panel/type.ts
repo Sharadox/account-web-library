@@ -1,5 +1,5 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
-import type { KeyWords } from "@sharadox/account-web-library/key-words/type";
+import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
 /** An Access as the list shows it (`listAccesses`, its dates as ISO strings). */
@@ -10,10 +10,10 @@ export interface ListedAccessView {
   expiresAt: string | null;
   /** The Access this page was asked with. */
   current: boolean;
-  /** The Application it was given to (Sign In with…), or null. */
-  applicationKey: string | null;
+  /** The one Application it works for. */
+  applicationIdentifier: string;
   /** Its specific Authorizations (empty: whatever the account's Authorization Groups allow). */
-  actions: { applicationKey: string; actionKey: string }[];
+  actions: { applicationIdentifier: string; actionIdentifier: string }[];
 }
 
 export interface AccessPanelProperties {
@@ -21,7 +21,7 @@ export interface AccessPanelProperties {
   /** The account's Accesses, on their way. */
   accesses: Promise<ListedAccessView[]>;
   /** The words of Application and Action keys. */
-  words: KeyWords;
+  words: IdentifierWords;
   /** The server action around `deleteAccess`. */
   deleteAccess: (accessId: string) => Promise<ScreenAnswer>;
   /** The server action around `deleteAllAccesses` (signs this browser out too). */

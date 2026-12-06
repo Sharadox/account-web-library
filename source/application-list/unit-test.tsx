@@ -18,7 +18,7 @@ beforeAll(() => {
 const action = vi.fn(async () => null);
 const shop: ApplicationDetail = {
   id: "app",
-  key: "shop",
+  identifier: "shop",
   createdAt: "2026-07-01T12:05:00.000Z",
   actions: [],
   authorizationGroups: [],
@@ -61,7 +61,7 @@ test("while the Applications are on their way: the description and a disabled Cr
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
 });
 
-test("each Application in its own card with its key, creation date and everything it defines", async () => {
+test("each Application in its own card with its identifier, creation date and everything it defines", async () => {
   await act(async () => render(list({})));
   expect(screen.getByText("Shop")).toBeTruthy();
   expect(screen.getByText("shop · Created 1 Jul 2026, 13:05")).toBeTruthy();
@@ -74,9 +74,9 @@ test("a new Application shows at once (what it defines once the page has it); de
   await act(async () => render(list({ createApplication, deleteApplication, applications: Promise.resolve([]) })));
   expect(screen.getByText("No Applications yet.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Create Application" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Key" }), { target: { value: "Shop" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "x".repeat(101) } });
   expect(screen.getByRole("alert")).toBeTruthy();
-  fireEvent.change(screen.getByRole("textbox", { name: "Key" }), { target: { value: "blog" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "blog" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
   expect(createApplication).toHaveBeenCalledWith("blog");
   expect(screen.getByText("Created.")).toBeTruthy();
@@ -86,7 +86,7 @@ test("a new Application shows at once (what it defines once the page has it); de
   await act(async () => render(list({ deleteApplication })));
   fireEvent.click(screen.getByRole("button", { name: "Delete Shop" }));
   expect(
-    screen.getByText("Deletes the Application with its Actions, Authorization Groups, Rules and Penalties."),
+    screen.getByText("Deletes the Application with its Actions, Authorization Groups, Rules and Punishments."),
   ).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Application" })));
   expect(deleteApplication).toHaveBeenCalledWith("app");

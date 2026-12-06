@@ -11,9 +11,9 @@ afterEach(() => {
 });
 
 const actions = [
-  { applicationKey: "shop", actionKey: "order-refund" },
-  { applicationKey: "shop", actionKey: "order-read" },
-  { applicationKey: "account", actionKey: "account-read" },
+  { applicationIdentifier: "shop", actionIdentifier: "order-refund" },
+  { applicationIdentifier: "shop", actionIdentifier: "order-read" },
+  { applicationIdentifier: "account", actionIdentifier: "account-read" },
 ];
 
 const panel = (properties: Partial<AccessCreationPanelProperties> = {}) => (
@@ -73,8 +73,8 @@ test("specific Actions and a date: sent as ISO; a past date is refused here; a r
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
   expect(createAccess).toHaveBeenCalledWith({
     actions: [
-      { applicationKey: "shop", actionKey: "order-refund" },
-      { applicationKey: "account", actionKey: "account-read" },
+      { applicationIdentifier: "shop", actionIdentifier: "order-refund" },
+      { applicationIdentifier: "account", actionIdentifier: "account-read" },
     ],
     expiresAt: new Date("2027-01-01T10:00").toISOString(),
   });

@@ -8,7 +8,7 @@ import { Select } from "@sharadox/interface-web-library/select";
 import { TextField } from "@sharadox/interface-web-library/text-field";
 import { useToast } from "@sharadox/interface-web-library/toast";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
-import { keyWord } from "@sharadox/account-web-library/key-words";
+import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type {
   AccessCreationPanelProperties,
@@ -21,7 +21,7 @@ type Shown = Omit<AccessCreationPanelProperties, "actions"> & { actions?: Action
 const byApplication = (actions: ActionReference[]) => {
   const groups = new Map<string, ActionReference[]>();
   for (const action of actions)
-    groups.set(action.applicationKey, [...(groups.get(action.applicationKey) ?? []), action]);
+    groups.set(action.applicationIdentifier, [...(groups.get(action.applicationIdentifier) ?? []), action]);
   return [...groups];
 };
 
@@ -80,15 +80,15 @@ function CreationView({ locale, actions, words, createAccess }: Shown) {
           {actions!.length > 0 && (
             <div className={styles.actions}>
               <p className={styles.label}>{say(text.specificActions, locale)}</p>
-              {byApplication(actions!).map(([applicationKey, list]) => (
-                <fieldset key={applicationKey} className={styles.group}>
-                  <legend>{keyWord(words, applicationKey)}</legend>
+              {byApplication(actions!).map(([applicationIdentifier, list]) => (
+                <fieldset key={applicationIdentifier} className={styles.group}>
+                  <legend>{identifierWord(words, applicationIdentifier)}</legend>
                   {list.map((action) => (
                     <Checkbox
-                      key={action.actionKey}
+                      key={action.actionIdentifier}
                       name="action"
                       value={JSON.stringify(action)}
-                      label={keyWord(words, action.actionKey, applicationKey)}
+                      label={identifierWord(words, action.actionIdentifier, applicationIdentifier)}
                     />
                   ))}
                 </fieldset>

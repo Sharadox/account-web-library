@@ -1,3 +1,4 @@
+import { isBranchName } from "@sharadox/account-web-library/branch-check";
 import { DeleteObjectCommand, GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
 import type { AmazonS3FileStorageOptions } from "@sharadox/account-web-library/amazon-s3-file-storage/type";
@@ -6,7 +7,7 @@ import type { FileStorage } from "@sharadox/account-web-library/file-storage/typ
 /**
  * Files in a private S3 bucket, reached with the deployment's own short-lived identity: the Vercel OIDC token is
  * exchanged for the role's credentials (no stored key). Keys are whole object keys (`fileKey`), so each branch's
- * files sit under its own folder (`<index|development>/…`), which is all each role may touch. Objects
+ * files sit under its own folder (`<branch>/…`). Objects
  * are immutable: a new file gets a new key, so they are cached for a year.
  *
  * @example
@@ -71,17 +72,15 @@ export function amazonS3FileStorageFromEnvironment(
 }
 
 /**
- * The branch a deployment's files belong to, from `FILE_STORAGE_ENVIRONMENT` (`index` or `development`; anything
- * else throws), for the account server's `application.environment`.
+ * The git branch a deployment's files belong to, for the account server's `application.branch`: `FILE_STORAGE_BRANCH`,
+ * else `VERCEL_GIT_COMMIT_REF` (the branch Vercel built: `index`, `development`, `<feature>.development`), validated
+ * as a branch name (anything else throws).
  *
  * @example
- * const server = { …, application: { key: "luis-pires-decor", environment: fileStorageEnvironment() } };
+ * const server = { …, application: { identifier: "luis-pires-decor", branch: fileStorageBranch() } };
  */
-export function fileStorageEnvironment(
-  environment: Record<string, string | undefined> = process.env,
-): "index" | "development" {
-  const value = environment.FILE_STORAGE_ENVIRONMENT;
-  if (value !== "index" && value !== "development")
-    throw new Error('FILE_STORAGE_ENVIRONMENT must be "index" or "development"');
+export function fileStorageBranch(environment: Record<string, string | undefined> = process.env): string {
+  const value = environment.FILE_STORAGE_BRANCH || environment.VERCEL_GIT_COMMIT_REF || "";
+  if (!isBranchName(value)) throw new Error("FILE_STORAGE_BRANCH (or VERCEL_GIT_COMMIT_REF) must be a branch name");
   return value;
 }

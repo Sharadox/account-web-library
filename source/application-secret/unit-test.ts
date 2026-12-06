@@ -15,7 +15,7 @@ let applicationId: string;
 beforeEach(async () => {
   context = await createTestServer();
   owner = (await createTestAccount(context.server.database, "ana")).accountId;
-  const created = await createApplication(context.server.database, { ownerAccountId: owner, key: "shop" });
+  const created = await createApplication(context.server.database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   applicationId = created.applicationId;
 });

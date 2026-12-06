@@ -1,10 +1,10 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
-import type { KeyWords } from "@sharadox/account-web-library/key-words/type";
+import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-/** A Communication the account may get, by key, and whether it is on. */
+/** A Communication the account may get, by identifier, and whether it is on. */
 export interface CommunicationView {
-  key: string;
+  identifier: string;
   enabled: boolean;
 }
 
@@ -12,8 +12,8 @@ export interface CommunicationListProperties {
   locale: AccountLocale;
   /** Every Communication the Application sends, with whether the account turned it off, on its way. */
   communications: Promise<CommunicationView[]>;
-  /** The words of Communication keys. */
-  words: KeyWords;
+  /** The words of Communication identifiers. */
+  words: IdentifierWords;
   /** The server action around `enableCommunication` and `disableCommunication`. */
-  setCommunication: (change: { key: string; enabled: boolean }) => Promise<ScreenAnswer>;
+  setCommunication: (change: { identifier: string; enabled: boolean }) => Promise<ScreenAnswer>;
 }

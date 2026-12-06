@@ -9,6 +9,6 @@ export interface Access {
   authenticatedAt: Date | null;
   /** Its specific Authorizations (empty: whatever the account may). */
   actionIds: string[];
-  /** The Application it was given to (Sign In with…), or null. */
-  applicationId: string | null;
+  /** The one Application it works for. */
+  applicationId: string;
 }

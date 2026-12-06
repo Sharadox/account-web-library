@@ -12,7 +12,7 @@ const card = (properties: Partial<ApplicationSecretCardProperties>) =>
     <ToastProvider label="Notifications" dismissLabel="Dismiss">
       <ApplicationSecretCard
         locale="en"
-        application={{ id: "app", key: "shop" }}
+        application={{ id: "app", identifier: "shop" }}
         words={{}}
         hasSecret={false}
         createSecret={vi.fn(async () => ({ status: "created" as const, secret: "s3cr3t" }))}

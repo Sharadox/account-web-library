@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   ACCOUNT_ACTIONS,
   BANNED_ACCOUNT_ACTIONS,
+  serverApplicationId,
   setUpAccountApplication,
 } from "@sharadox/account-web-library/account-application";
 import { listActions } from "@sharadox/account-web-library/action";
@@ -15,11 +16,13 @@ beforeEach(async () => (context = await createTestServer()));
 afterEach(() => context.close());
 
 test("the account system's own Actions, those requiring Authentication, and those a banned account keeps", () => {
-  const keys = ACCOUNT_ACTIONS.map(({ key }) => key);
+  const keys = ACCOUNT_ACTIONS.map(({ identifier }) => identifier);
   expect(new Set(keys).size).toBe(keys.length);
   for (const key of BANNED_ACCOUNT_ACTIONS) expect(keys).toContain(key);
-  expect(ACCOUNT_ACTIONS.find(({ key }) => key === "account-deletion")?.requiresAuthentication).toBe(true);
-  expect(ACCOUNT_ACTIONS.find(({ key }) => key === "sign-out")?.requiresAuthentication).toBe(false);
+  expect(ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "account-deletion")?.requiresAuthentication).toBe(
+    true,
+  );
+  expect(ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "sign-out")?.requiresAuthentication).toBe(false);
 });
 
 test("sets up the server's Application once: its Actions, all granted to its Index group, every account in it", async () => {
@@ -30,16 +33,30 @@ test("sets up the server's Application once: its Actions, all granted to its Ind
   const second = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
   expect(second).toEqual(first);
   const application = await server.database.selectFrom("application").selectAll().executeTakeFirstOrThrow();
-  expect(application).toMatchObject({ id: first.applicationId, key: "example", owner_account_id: owner.accountId });
+  expect(application).toMatchObject({
+    id: first.applicationId,
+    identifier: "example",
+    owner_account_id: owner.accountId,
+  });
   const actions = await listActions(server.database, { applicationId: first.applicationId });
-  expect(actions.map(({ key, requiresAuthentication }) => ({ key, requiresAuthentication }))).toEqual(
-    [...ACCOUNT_ACTIONS].sort((a, b) => a.key.localeCompare(b.key)),
+  expect(actions.map(({ identifier, requiresAuthentication }) => ({ identifier, requiresAuthentication }))).toEqual(
+    [...ACCOUNT_ACTIONS].sort((a, b) => a.identifier.localeCompare(b.identifier)),
   );
   const [index] = await listApplicationAuthorizationGroups(server.database, { applicationId: first.applicationId });
-  expect(index).toMatchObject({ key: "index", memberCount: 2 });
-  expect(index!.actionKeys).toHaveLength(ACCOUNT_ACTIONS.length);
-  // An account made later joins through createAccount's applicationKey.
-  await createTestAccount(server.database, "bea", { applicationKey: "example" });
+  expect(index).toMatchObject({ identifier: "index", memberCount: 2 });
+  expect(index!.actionIdentifiers).toHaveLength(ACCOUNT_ACTIONS.length);
+  // An account made later joins through createAccount's applicationIdentifier.
+  await createTestAccount(server.database, "bea", { applicationIdentifier: "example" });
   const [after] = await listApplicationAuthorizationGroups(server.database, { applicationId: first.applicationId });
   expect(after!.memberCount).toBe(3);
+});
+
+test("the server's Application id, once set up; before, an error says what to do", async () => {
+  const { server } = context;
+  await expect(serverApplicationId(server)).rejects.toThrow("run setUpAccountApplication");
+  const owner = await createTestAccount(server.database, "owner");
+  const { applicationId } = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
+  expect(await serverApplicationId({ ...server, application: { ...server.application, identifier: "EXAMPLE" } })).toBe(
+    applicationId,
+  );
 });

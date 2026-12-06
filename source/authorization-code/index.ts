@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
+import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { accountLimits, accountTables } from "@sharadox/account-web-library/account-server";
+import { accountTables } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { createAccess } from "@sharadox/account-web-library/access-creation";
 import { createAccessToken, hashAccessToken } from "@sharadox/account-web-library/access-token";
@@ -27,14 +28,14 @@ const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
  * account joins the Application's Index Authorization Group if it hadn't.
  *
  * @example
- * const result = await issueAuthorizationCode(database, { accountId, applicationKey, returnAddress, codeChallenge, codeChallengeMethod });
+ * const result = await issueAuthorizationCode(database, { accountId, applicationIdentifier, returnAddress, codeChallenge, codeChallengeMethod });
  * if (result.issued) redirect(`${returnAddress}?code=${result.code}&state=${state}`);
  */
 export async function issueAuthorizationCode(
   database: Kysely<AccountDatabase>,
   {
     accountId,
-    applicationKey,
+    applicationIdentifier,
     returnAddress,
     codeChallenge,
     codeChallengeMethod,
@@ -44,7 +45,7 @@ export async function issueAuthorizationCode(
   const application = await database
     .selectFrom("application")
     .select("id")
-    .where("key", "=", applicationKey)
+    .where(identifierIs("identifier", applicationIdentifier))
     .executeTakeFirst();
   if (!application) return { issued: false, reason: "application" };
   const address = await database
@@ -72,7 +73,7 @@ export async function issueAuthorizationCode(
       .selectFrom("authorization_group")
       .select("id")
       .where("application_id", "=", application.id)
-      .where("key", "=", INDEX_AUTHORIZATION_GROUP)
+      .where(identifierIs("identifier", INDEX_AUTHORIZATION_GROUP))
       .executeTakeFirstOrThrow();
     await transaction
       .insertInto("account_authorization_group")
@@ -87,21 +88,29 @@ export async function issueAuthorizationCode(
  * Exchanges an authorization code for an Access given to the Application (opaque: the Application reads it back
  * through introspection). In order: the rate limit per address group; the Application, and its secret when it has
  * one; the code, spent at once whatever happens next (single use), refused once expired or for a wrong PKCE
- * verifier. The Access lasts as long as a sign-in Access.
+ * verifier. The Access works only for that Application and never expires (the account deletes it in Account Settings, or the
+ * Application signs out).
  *
  * @example
- * const result = await exchangeAuthorizationCode(server, { applicationKey, code, codeVerifier, clientAddress });
+ * const result = await exchangeAuthorizationCode(server, { applicationIdentifier, code, codeVerifier, clientAddress });
  */
 export async function exchangeAuthorizationCode(
   server: AccountServer,
-  { applicationKey, code, codeVerifier, applicationSecret, clientAddress, now = Date.now() }: AuthorizationCodeExchange,
+  {
+    applicationIdentifier,
+    code,
+    codeVerifier,
+    applicationSecret,
+    clientAddress,
+    now = Date.now(),
+  }: AuthorizationCodeExchange,
 ): Promise<AuthorizationCodeExchangeResult> {
   const limit = await limitApplicationRequest(server, { clientAddress, now });
   if (!limit.allowed) return { exchanged: false, reason: "rate-limit", retryAfterSeconds: limit.retryAfterSeconds };
   const application = await server.database
     .selectFrom("application")
     .select("id")
-    .where("key", "=", applicationKey)
+    .where(identifierIs("identifier", applicationIdentifier))
     .executeTakeFirst();
   if (!application) return { exchanged: false, reason: "application" };
   const secret = await verifyApplicationSecret(server.database, {
@@ -120,13 +129,11 @@ export async function exchangeAuthorizationCode(
         .executeTakeFirst();
       if (!stored || stored.expires_at.getTime() <= now || !verifiesChallenge(codeVerifier, stored.code_challenge))
         return { exchanged: false, reason: "code" };
-      const expiresAt = new Date(now + accountLimits(server).signInAccessSeconds * 1000);
       const access = await createAccess(transaction, {
         accountId: stored.account_id,
         applicationId: application.id,
-        expiresAt,
         now,
       });
-      return { exchanged: true, token: access.token, accessId: access.accessId, expiresAt };
+      return { exchanged: true, token: access.token, accessId: access.accessId };
     });
 }

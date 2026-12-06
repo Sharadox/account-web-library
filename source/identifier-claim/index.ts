@@ -8,7 +8,7 @@ import { inTransaction } from "@sharadox/account-web-library/database-transactio
 /**
  * Takes an Identifier for the asker, written as asked: a new one, one without an account (see `identifierStatus`),
  * or the asker's own (its writing changes). Refuses one linked to another account or held by someone else's
- * Penalty. (Two people creating the same new Identifier at the same instant: the second gets the database's
+ * Punishment. (Two people creating the same new Identifier at the same instant: the second gets the database's
  * unique violation.) Linking it to the account is the caller's part, in the same transaction.
  *
  * @example

@@ -5,7 +5,7 @@ import { inTransaction } from "@sharadox/account-web-library/database-transactio
 
 /**
  * Removes a Contact from an account, with its Contact Authentication Method; refused when it would leave the account
- * without one. The Contact itself is deleted, unless a Penalty holds it (it stays, without an account).
+ * without one. The Contact itself is deleted, unless a Punishment holds it (it stays, without an account).
  *
  * @example
  * const result = await removeContact(database, { accountId, contactId });
@@ -29,7 +29,7 @@ export function removeContact(
       .deleteFrom("contact")
       .where("id", "=", contactId)
       .where(({ not, exists, selectFrom }) =>
-        not(exists(selectFrom("penalty_contact").select("id").where("contact_id", "=", contactId))),
+        not(exists(selectFrom("punishment_contact").select("id").where("contact_id", "=", contactId))),
       )
       .execute();
     return { removed: true };

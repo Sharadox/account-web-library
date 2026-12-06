@@ -3,8 +3,8 @@ import type { Access } from "@sharadox/account-web-library/access-read/type";
 /** The question: may this Access do this Action of this Application now? */
 export interface AuthorizationQuestion {
   access: Access;
-  applicationKey: string;
-  actionKey: string;
+  applicationIdentifier: string;
+  actionIdentifier: string;
   now?: number;
 }
 

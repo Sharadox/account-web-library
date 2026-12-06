@@ -20,15 +20,13 @@ export interface AccountLimits {
   dailyEmails: number;
   /** Leading zero bits of the proof of work asked before sending a code. */
   difficulty: number;
-  /** How long the Access made by signing in lasts, in seconds. */
-  signInAccessSeconds: number;
 }
 
-/** The Application this server is: its key (`luis-pires-decor`) and which branch it runs on. */
+/** The Application this server is: its identifier (`luis-pires-decor`, kebab-case) and which branch it runs on. */
 export interface AccountServerApplication {
-  key: string;
-  /** `index` (production) or `development`: the files' folder. */
-  environment: "index" | "development";
+  identifier: string;
+  /** The git branch it runs on (`index`, `development`, `<feature>.development`; see `fileStorageBranch`). */
+  branch: string;
 }
 
 /** What every account function needs: the database, the channel, the files, and one root secret. */

@@ -33,12 +33,7 @@ export async function handleApplicationTokenRequest(
   const credential = readApplicationCredential(request.headers, form);
   if (!code || !codeVerifier || !credential) return oauthResponse({ error: "invalid_request" }, 400);
   const result = await exchangeAuthorizationCode(server, { ...credential, code, codeVerifier, clientAddress, now });
-  if (result.exchanged)
-    return oauthResponse({
-      access_token: result.token,
-      token_type: "Bearer",
-      expires_in: Math.floor((result.expiresAt.getTime() - now) / 1000),
-    });
+  if (result.exchanged) return oauthResponse({ access_token: result.token, token_type: "Bearer" });
   switch (result.reason) {
     case "rate-limit":
       return oauthResponse({ error: "slow_down" }, 429, { "retry-after": String(result.retryAfterSeconds) });
