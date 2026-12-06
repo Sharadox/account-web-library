@@ -18,6 +18,7 @@ vi.mock("@aws-sdk/client-s3", () => {
     PutObjectCommand: command("put"),
     GetObjectCommand: command("get"),
     DeleteObjectCommand: command("delete"),
+    ListObjectsV2Command: command("list"),
     NoSuchKey,
     S3Client: class {
       constructor(configuration: Record<string, unknown>) {
@@ -33,6 +34,17 @@ vi.mock("@aws-sdk/client-s3", () => {
         const key = String(command.input.Key);
         if (command.name === "put") stored.set(key, command.input.Body as Uint8Array);
         if (command.name === "delete") stored.delete(key);
+        if (command.name === "list") {
+          const keys = [...stored.keys()].filter((key) => key.startsWith(String(command.input.Prefix))).sort();
+          const start = Number(command.input.ContinuationToken ?? 0);
+          const page = keys.slice(start, start + 2);
+          const more = start + 2 < keys.length;
+          return {
+            Contents: page.length === 0 ? undefined : page.map((Key) => ({ Key, LastModified: new Date(1_000) })),
+            IsTruncated: more,
+            NextContinuationToken: more ? String(start + 2) : undefined,
+          };
+        }
         if (command.name === "get") {
           const bytes = stored.get(key);
           if (!bytes) throw new NoSuchKey("missing");
@@ -76,6 +88,24 @@ test("stores, reads and deletes objects in the Application's bucket through the 
   await storage.remove(key);
   expect(sent[2]).toEqual({ name: "delete", input: { Bucket: "luis-pires-decor-web-application", Key: key } });
   expect(await storage.get(key)).toBeUndefined();
+});
+
+test("lists every object under a prefix, page by page", async () => {
+  const storage = createAmazonS3FileStorage({ bucket: "b", roleArn });
+  expect(await storage.list("x.development/")).toEqual([]);
+  for (const name of ["a", "b", "c", "d", "e"])
+    await storage.put(`x.development/${name}.png`, new Uint8Array([1]), "image/png");
+  await storage.put("development/a.png", new Uint8Array([1]), "image/png");
+  sent.length = 0;
+  expect((await storage.list("x.development/")).map(({ key }) => key)).toEqual(
+    ["a", "b", "c", "d", "e"].map((name) => `x.development/${name}.png`),
+  );
+  expect(sent.map(({ input }) => input)).toEqual([
+    { Bucket: "b", Prefix: "x.development/", ContinuationToken: undefined },
+    { Bucket: "b", Prefix: "x.development/", ContinuationToken: "2" },
+    { Bucket: "b", Prefix: "x.development/", ContinuationToken: "4" },
+  ]);
+  expect((await storage.list("development/"))[0]).toEqual({ key: "development/a.png", lastModified: new Date(1_000) });
 });
 
 test("another region when configured; other errors are thrown", async () => {

@@ -10,6 +10,9 @@ import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type { AvatarCardProperties } from "@sharadox/account-web-library/avatar-card/type";
 
+/** The image types an Avatar may be (what `checkUpload` accepts). */
+const ACCEPTED_TYPES = "image/png,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml";
+
 /** How big the Avatar shows on its card. */
 const SIZE = 96;
 
@@ -63,7 +66,7 @@ function AvatarView({
           <input
             ref={input}
             type="file"
-            accept="image/*"
+            accept={ACCEPTED_TYPES}
             hidden
             aria-label={say(words.chooseAvatar, locale)}
             onChange={(event) => void change(event)}

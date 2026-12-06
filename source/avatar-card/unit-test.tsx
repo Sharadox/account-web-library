@@ -36,12 +36,16 @@ test("while the Avatar is on its way: a round skeleton and disabled buttons", ()
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
   expect((screen.getByRole("button", { name: "Upload Avatar" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole("button", { name: "Remove Avatar" })).toBeNull();
+  expect(screen.getByLabelText("Upload Avatar", { selector: "input" }).getAttribute("accept")).toBe(
+    "image/png,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml",
+  );
 });
 
 test("initials without an Avatar; a chosen image shows at once with a loader, then stays", async () => {
   let finish: (answer: ScreenAnswer) => void = () => {};
   const changeAvatar = vi.fn((form: FormData) => {
     expect((form.get("avatar") as File).name).toBe("me.svg");
+    expect((form.get("avatar") as File).type).toBe("image/svg+xml");
     return new Promise<ScreenAnswer>((resolve) => (finish = resolve));
   });
   await act(async () => render(card({ changeAvatar })));

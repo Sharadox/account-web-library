@@ -10,4 +10,6 @@ export interface AccountMaintenanceReport extends InactiveAccountHandling {
   identifiers: number;
   rateLimitBuckets: number;
   usedChallenges: number;
+  /** Objects under the server's branch without a file row, older than a day (`sweepOrphanFiles`). */
+  orphanObjects: number;
 }

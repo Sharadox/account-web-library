@@ -1,14 +1,22 @@
 import { isBranchName } from "@sharadox/account-web-library/branch-check";
-import { DeleteObjectCommand, GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  NoSuchKey,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
 import type { AmazonS3FileStorageOptions } from "@sharadox/account-web-library/amazon-s3-file-storage/type";
-import type { FileStorage } from "@sharadox/account-web-library/file-storage/type";
+import type { FileStorage, ListedObject } from "@sharadox/account-web-library/file-storage/type";
 
 /**
  * Files in a private S3 bucket, reached with the deployment's own short-lived identity: the Vercel OIDC token is
  * exchanged for the role's credentials (no stored key). Keys are whole object keys (`fileKey`), so each branch's
- * files sit under its own folder (`<branch>/…`). Objects
- * are immutable: a new file gets a new key, so they are cached for a year.
+ * files sit under its own folder (`<branch>/…`). The role needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on
+ * the branch's objects and `s3:ListBucket` on its prefix (listing also makes a missing object read as missing, not
+ * forbidden). Objects are immutable: a new file gets a new key, so they are cached for a year.
  *
  * @example
  * const storage = createAmazonS3FileStorage({ bucket: "luis-pires-decor-web-application", roleArn });
@@ -42,6 +50,18 @@ export function createAmazonS3FileStorage({
     },
     remove: async (key) => {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+    list: async (prefix) => {
+      const listed: ListedObject[] = [];
+      let token: string | undefined;
+      do {
+        const page = await client.send(
+          new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+        );
+        for (const object of page.Contents ?? []) listed.push({ key: object.Key!, lastModified: object.LastModified! });
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
+      return listed;
     },
   };
 }

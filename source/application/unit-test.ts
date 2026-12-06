@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication, deleteApplication, listOwnedApplications } from "@sharadox/account-web-library/application";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestFile } from "@sharadox/account-web-library/test-file";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -99,4 +100,19 @@ test("an application without files is deleted too", async () => {
   ).toEqual({
     deleted: true,
   });
+});
+
+test("stops when an object is still there after deleting it, keeping the Application and its rows", async () => {
+  const { database, fileStorage } = context.server;
+  const ana = await createTestAccount(database, "ana");
+  const created = await createApplication(database, { ownerAccountId: ana.accountId, identifier: "shop" });
+  if (!created.created) throw new Error(created.reason);
+  await createTestFile(context.server, { applicationId: created.applicationId, accountId: ana.accountId });
+  fileStorage.remove = async () => undefined;
+  expect(
+    await deleteApplication(context.server, { actorAccountId: ana.accountId, applicationId: created.applicationId }),
+  ).toEqual({ deleted: false, reason: "file-storage" });
+  expect(await database.selectFrom("application").select("id").execute()).toHaveLength(1);
+  expect(await database.selectFrom("file").select("id").execute()).toHaveLength(1);
+  expect(await database.selectFrom("account_avatar").select("id").execute()).toHaveLength(1);
 });

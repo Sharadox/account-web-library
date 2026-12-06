@@ -25,6 +25,7 @@ test("explains refusals, waits and anything unknown", () => {
   );
   expect(explainRefusal({ reason: "rate-limit" }, "en")).toBe("Too many tries. Wait 1 minute.");
   expect(explainRefusal({ reason: "who-knows" }, "en")).toBe("Something went wrong. Please try again.");
+  expect(explainRefusal({ reason: "application-owner" }, "en")).toBe("Something went wrong. Please try again.");
 });
 
 test("every Action of the account system has its words", async () => {
@@ -93,4 +94,21 @@ test("the page of an email's link that turns a Communication off", () => {
   expect(say(words.turnOff, "pt")).toBe("Desligar");
   expect(say(words.turnedOff, "en")).toBe("Turned off. You can turn it back on in Account Settings.");
   expect(say(words.expired, "en")).toBe("This link no longer works. Sign in to manage your Communications.");
+});
+
+test("explains every refusal of an upload and of deleting files", () => {
+  expect(
+    ["extension", "polyglot", "corrupt", "dimensions", "file-storage"].map((reason) =>
+      explainRefusal({ reason }, "en"),
+    ),
+  ).toEqual([
+    "That file's name doesn't match its type.",
+    "That file hides another kind of file, so it was refused.",
+    "That image is damaged or incomplete.",
+    "That image is over 4096 pixels wide or high.",
+    "The files couldn't be deleted just now. Please try again.",
+  ]);
+  expect(explainRefusal({ reason: "polyglot" }, "pt")).toBe(
+    "Esse ficheiro esconde outro tipo de ficheiro, por isso foi recusado.",
+  );
 });

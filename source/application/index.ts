@@ -9,7 +9,7 @@ import type {
 } from "@sharadox/account-web-library/application/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
-import { fileKey } from "@sharadox/account-web-library/file-key";
+import { removeFiles } from "@sharadox/account-web-library/file-removal";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 
 /**
@@ -66,9 +66,9 @@ export async function listOwnedApplications(
 }
 
 /**
- * Deletes an Application, only for its owner: first every stored object of its files (no object is ever left
- * behind), then the Avatars and files that point to them, then the Application, which takes its Actions,
- * Authorization Groups, Rules, Punishments, addresses, secret and Accesses with it.
+ * Deletes an Application, only for its owner: first its files through `removeFiles` (every object, confirmed gone,
+ * then the Avatars and file rows pointing to them; an object still there stops it all, `file-storage`), then the
+ * Application, which takes its Actions, Authorization Groups, Rules, Punishments, addresses, secret and Accesses with it.
  *
  * @example
  * await deleteApplication(server, { actorAccountId: accountId, applicationId });
@@ -81,26 +81,11 @@ export async function deleteApplication(
   if (!application) return { deleted: false, reason: "owner" };
   const files = await server.database
     .selectFrom("file")
-    .select(["id", "branch", "area", "thing", "extension"])
+    .select("id")
     .where("application_id", "=", application.id)
     .execute();
-  for (const file of files)
-    await server.fileStorage.remove(
-      fileKey({
-        branch: file.branch,
-        area: file.area,
-        thing: file.thing,
-        fileId: file.id,
-        extension: file.extension,
-      }),
-    );
-  await server.database.transaction().execute(async (transaction) => {
-    const ids = files.map(({ id }) => id);
-    if (ids.length > 0) {
-      await transaction.deleteFrom("account_avatar").where("file_id", "in", ids).execute();
-      await transaction.deleteFrom("file").where("id", "in", ids).execute();
-    }
-    await transaction.deleteFrom("application").where("id", "=", application.id).execute();
-  });
+  const removal = await removeFiles(server, { fileIds: files.map(({ id }) => id) });
+  if (!removal.removed) return { deleted: false, reason: removal.reason };
+  await server.database.deleteFrom("application").where("id", "=", application.id).execute();
   return { deleted: true };
 }

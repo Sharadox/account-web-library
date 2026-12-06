@@ -49,6 +49,13 @@ test.each([
   ["an expression in a style attribute", svg('<rect style="width: expression(alert(1))"/>'), "style"],
   ["an external url in a style element", svg("<style>.a { fill: url('https://x/y') }</style>"), "style"],
   ["an escape in a style", svg("<style>@\\69mport 'x';</style>"), "style"],
+  [
+    "an image set loading by a bare address",
+    svg(`<style>svg { background: image-set("https://x/a.png" 1x) }</style>`),
+    "style",
+  ],
+  ["a prefixed image set", svg(`<rect style="background: -webkit-image-set('a.png' 1x)"/>`), "style"],
+  ["a src() address", svg(`<style>svg { background: src("https://x/a.png") }</style>`), "style"],
   ["an unknown entity", svg("<text>&nbsp;</text>"), "entity"],
   ["an unknown entity in an attribute", svg('<rect fill="&x;"/>'), "entity"],
   ["a bare ampersand", svg("<text>a & b</text>"), "entity"],

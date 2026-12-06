@@ -14,7 +14,9 @@ export type SvgRefusal =
   | "external-reference"
   /** A `javascript:`, `vbscript:` or `data:` address. */
   | "url"
-  /** A style with `@import`, `expression(`, an escape, a dangerous address or an external `url()`. */
+  /**
+   * A style with `@import`, `expression(`, `image-set(`, `src(`, an escape, a dangerous address or an external `url()`.
+   */
   | "style"
   /** An entity other than XML's five and character references. */
   | "entity"

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { setAvatar } from "@sharadox/account-web-library/avatar-change";
+import { createTestImage } from "@sharadox/account-web-library/test-image";
 import { readAvatar, readAvatarObject } from "@sharadox/account-web-library/avatar-read";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -9,7 +10,7 @@ let test_: TestServer;
 beforeEach(async () => (test_ = await createTestServer()));
 afterEach(() => test_.close());
 
-const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const png = await createTestImage("png");
 
 test("reads an account's Avatar and serves its object by file id", async () => {
   const { accountId } = await createTestAccount(test_.server.database, "ana");
