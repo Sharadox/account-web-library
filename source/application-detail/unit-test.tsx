@@ -1,0 +1,54 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { ApplicationDetailPanel } from "@sharadox/account-web-library/application-detail";
+
+afterEach(cleanup);
+
+const action = vi.fn(async () => null);
+
+test("everything an Application defines, one part under another", () => {
+  render(
+    <ToastProvider label="Notifications" dismissLabel="Dismiss">
+      <ApplicationDetailPanel
+        locale="en"
+        words={{}}
+        application={{
+          id: "app",
+          key: "shop",
+          createdAt: "2026-12-06T10:00:00.000Z",
+          actions: [{ id: "1", key: "order-read", requiresAuthentication: false }],
+          authorizationGroups: [{ id: "g", key: "index", actionKeys: [], members: [] }],
+          rules: [{ id: "r", key: "spam", ban: null }],
+          returnAddresses: ["https://shop.example.com/back"],
+          hasSecret: true,
+        }}
+        defineAction={action}
+        deleteAction={action}
+        createAuthorizationGroup={action}
+        deleteAuthorizationGroup={action}
+        grantAction={action}
+        revokeAction={action}
+        addMember={action}
+        removeMember={action}
+        defineRule={action}
+        deleteRule={action}
+        addReturnAddress={action}
+        removeReturnAddress={action}
+        createSecret={vi.fn(async () => ({ status: "created" as const, secret: "s" }))}
+        removeSecret={action}
+      />
+    </ToastProvider>,
+  );
+  expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+    "Actions",
+    "Authorization Groups",
+    "Rules",
+    "Return Addresses",
+    "Secret",
+  ]);
+  expect(screen.getByText("spam · No Ban")).toBeTruthy();
+  expect(screen.getByText("https://shop.example.com/back")).toBeTruthy();
+  expect(screen.getByText("A Secret is set.")).toBeTruthy();
+});

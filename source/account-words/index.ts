@@ -112,6 +112,8 @@ export const ACCOUNT_WORDS = {
       en: "We sent a 6-digit code to",
       pt: "Enviámos um código de 6 algarismos para",
     },
+    checkEmail: { en: "Check Your Email", pt: "Veja o Seu Email" },
+    loading: { en: "Loading the Authentication…", pt: "A carregar a Autenticação…" },
   },
   createAccount: {
     title: { en: "Create Account", pt: "Criar Conta" },
@@ -182,6 +184,7 @@ export const ACCOUNT_WORDS = {
       pt: "Só seu. Quando o muda, o antigo fica de imediato livre para outros.",
     },
     copyIdentifier: { en: "Copy Identifier", pt: "Copiar Identificador" },
+    available: { en: "Available.", pt: "Disponível." },
     groupsText: {
       en: "The Authorization Groups your Account is in, and what they let it do.",
       pt: "Os Grupos de Autorização em que a sua Conta está, e o que lhe permitem fazer.",
@@ -308,6 +311,20 @@ export const ACCOUNT_WORDS = {
     lift: { en: "Lift", pt: "Levantar" },
     upheld: { en: "Upheld", pt: "Mantida" },
     statement: { en: "Statement", pt: "Declaração" },
+    noActions: { en: "No Actions yet.", pt: "Ainda nenhuma Ação." },
+    noAuthorizationGroups: { en: "No Authorization Groups yet.", pt: "Ainda nenhum Grupo de Autorização." },
+    noMembers: { en: "No members yet.", pt: "Ainda nenhum membro." },
+    noRules: { en: "No Rules yet.", pt: "Ainda nenhuma Regra." },
+    noReturnAddresses: { en: "No Return Addresses yet.", pt: "Ainda nenhum Endereço de Retorno." },
+    grantedActions: { en: "Actions It Grants", pt: "Ações Que Concede" },
+    created: { en: "Created", pt: "Criada a" },
+    upheldNotice: { en: "Penalty upheld.", pt: "Penalização mantida." },
+    liftedNotice: { en: "Penalty lifted.", pt: "Penalização levantada." },
+    secretCreated: { en: "Secret created.", pt: "Segredo criado." },
+    returnAddressTip: {
+      en: "Where Sign In with… sends people back: a full https address (http only on localhost), matched exactly.",
+      pt: "Para onde o Entrar com… devolve as pessoas: um endereço https completo (http só em localhost), comparado exatamente.",
+    },
   },
   data: {
     downloadText: {
@@ -330,12 +347,12 @@ export const ACCOUNT_WORDS = {
     ruleBroken: { en: "Rule Broken", pt: "Regra Violada" },
     askReview: { en: "Ask for a Penalty Review", pt: "Pedir Revisão de Penalização" },
     statement: { en: "Why Should This Penalty Be Reviewed?", pt: "Porque Deve Esta Penalização Ser Revista?" },
-    reviewsLeft: { en: "Penalty Reviews left:", pt: "Revisões de Penalização restantes:" },
+    reviewsLeft: { en: "Penalty Reviews Left:", pt: "Revisões de Penalização Restantes:" },
     asked: {
       en: "Your Penalty Review was asked for.",
       pt: "O seu pedido de Revisão de Penalização foi enviado.",
     },
-    days: { en: "d", pt: "d" },
+    send: { en: "Send", pt: "Enviar" },
   },
   rules: {
     title: { en: "Rules", pt: "Regras" },

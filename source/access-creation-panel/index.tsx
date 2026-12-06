@@ -1,0 +1,162 @@
+"use client";
+import { Suspense, use, useState, type FormEvent } from "react";
+import { Button } from "@sharadox/interface-web-library/button";
+import { Card } from "@sharadox/interface-web-library/card";
+import { Checkbox } from "@sharadox/interface-web-library/checkbox";
+import { CopyButton } from "@sharadox/interface-web-library/copy-button";
+import { Select } from "@sharadox/interface-web-library/select";
+import { TextField } from "@sharadox/interface-web-library/text-field";
+import { useToast } from "@sharadox/interface-web-library/toast";
+import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
+import { keyWord } from "@sharadox/account-web-library/key-words";
+import styles from "./index.module.scss";
+import type {
+  AccessCreationPanelProperties,
+  ActionReference,
+} from "@sharadox/account-web-library/access-creation-panel/type";
+
+type Shown = Omit<AccessCreationPanelProperties, "actions"> & { actions?: ActionReference[] };
+
+/** The Actions grouped by their Application, in the order given. */
+const byApplication = (actions: ActionReference[]) => {
+  const groups = new Map<string, ActionReference[]>();
+  for (const action of actions)
+    groups.set(action.applicationKey, [...(groups.get(action.applicationKey) ?? []), action]);
+  return [...groups];
+};
+
+/** The card: Create Access (disabled while the Actions are on their way), its form, then the token once. */
+function CreationView({ locale, actions, words, createAccess }: Shown) {
+  const [stage, setStage] = useState<"closed" | "form" | "token">("closed");
+  const [dated, setDated] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [token, setToken] = useState("");
+  const { notify } = useToast();
+  const text = ACCOUNT_WORDS.access;
+  const common = ACCOUNT_WORDS.common;
+
+  const open = () => {
+    setStage("form");
+    setDated(false);
+    setError(null);
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const chosen = form.getAll("action").map((value) => JSON.parse(String(value)) as ActionReference);
+    let expiresAt: string | null = null;
+    if (dated) {
+      const moment = new Date(String(form.get("expiresAt")));
+      if (Number.isNaN(moment.getTime()) || moment.getTime() <= Date.now())
+        return setError(explainRefusal({ reason: "expiration" }, locale));
+      expiresAt = moment.toISOString();
+    }
+    setPending(true);
+    setError(null);
+    const answer = await createAccess({ actions: chosen, expiresAt });
+    setPending(false);
+    if ("token" in answer) {
+      setToken(answer.token);
+      setStage("token");
+      notify(say(common.created, locale), "success");
+    } else setError(explainRefusal(answer, locale));
+  };
+
+  return (
+    <Card
+      description={say(text.createText, locale)}
+      action={
+        stage === "closed" && (
+          <Button icon="plus" disabled={!actions} onClick={open}>
+            {say(ACCOUNT_WORDS.section.createAccess, locale)}
+          </Button>
+        )
+      }
+    >
+      {stage === "form" && (
+        <form className={styles.form} onSubmit={(event) => void submit(event)}>
+          {actions!.length > 0 && (
+            <div className={styles.actions}>
+              <p className={styles.label}>{say(text.specificActions, locale)}</p>
+              {byApplication(actions!).map(([applicationKey, list]) => (
+                <fieldset key={applicationKey} className={styles.group}>
+                  <legend>{keyWord(words, applicationKey)}</legend>
+                  {list.map((action) => (
+                    <Checkbox
+                      key={action.actionKey}
+                      name="action"
+                      value={JSON.stringify(action)}
+                      label={keyWord(words, action.actionKey, applicationKey)}
+                    />
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+          )}
+          <Select
+            label={say(text.expiration, locale)}
+            value={dated ? "date" : "never"}
+            onChange={(value) => setDated(value === "date")}
+            options={[
+              { value: "never", label: say(text.noExpiration, locale) },
+              { value: "date", label: say(text.chosenDate, locale) },
+            ]}
+          />
+          {dated && <TextField label={say(text.date, locale)} name="expiresAt" type="datetime-local" />}
+          {error && (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          )}
+          <div className={styles.buttons}>
+            <Button type="submit" pending={pending} pendingLabel={say(common.creating, locale)}>
+              {say(common.create, locale)}
+            </Button>
+            <Button look="secondary" disabled={pending} onClick={() => setStage("closed")}>
+              {say(common.cancel, locale)}
+            </Button>
+          </div>
+        </form>
+      )}
+      {stage === "token" && (
+        <div className={styles.token}>
+          <p className={styles.label}>{say(text.token, locale)}</p>
+          <div className={styles.value}>
+            <code>{token}</code>
+            <CopyButton value={token} label={say(common.copy, locale)} copiedLabel={say(common.copied, locale)} />
+          </div>
+          <p className={styles.once}>{say(text.tokenOnce, locale)}</p>
+          <div className={styles.buttons}>
+            <Button look="secondary" onClick={() => setStage("closed")}>
+              {say(common.close, locale)}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** The card once the Actions are there. */
+function LoadedCreation({ actions, ...properties }: AccessCreationPanelProperties) {
+  return <CreationView {...properties} actions={use(actions)} />;
+}
+
+/**
+ * Creating an Access for a program or an agent: Create Access opens the form, with its specific Actions to choose
+ * (grouped by Application; none chosen: whatever the account may) and its expiration (No Expiration, or a date and
+ * time, which must be in the future). The token is shown once, with a copy button, until closed. The card shows at
+ * once; the Actions stream in.
+ *
+ * @example
+ * <AccessCreationPanel locale="en" actions={readActions()} words={words} createAccess={createAccess} />
+ */
+export function AccessCreationPanel(properties: AccessCreationPanelProperties) {
+  return (
+    <Suspense fallback={<CreationView {...properties} actions={undefined} />}>
+      <LoadedCreation {...properties} />
+    </Suspense>
+  );
+}

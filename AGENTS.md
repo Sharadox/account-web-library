@@ -50,6 +50,7 @@ Read the [workspace guide](https://github.com/Sharadox/sharadox-tool/blob/index/
 - Every export has JSDoc with an example, and is in the README and `llms.txt`; every version has its `CHANGELOG.md` entry.
 - Server functions take the `AccountServer` (or a Kysely database) and `now`, so tests control time; nothing reads the environment except `amazonS3FileStorageFromEnvironment` and `fileStorageEnvironment`.
 - Words follow the specification exactly, in Title Case (Access, Authorization Group, Penalty Review); every word shown is in `ACCOUNT_WORDS`, in English and European Portuguese.
+- Screens: data props are unawaited Promises read with `use()` inside their own `Suspense`, whose fallback is the same card disabled with value skeletons; server actions come as props answering `ScreenAnswer`; changes are optimistic with rollback and a notification (`useScreenAction`); keys are worded by the site's `KeyWords`. Tests render Suspense content inside `await act(async () => render(…))`.
 - Never reveal whether an account exists: unknown Identifiers take the same path as known ones (see the README's Authentication).
 - Component defaults sit in `:where()` so a passed `className` wins; never import global CSS.
 - Each `<feature>.development` push publishes a prerelease (`<version>-<feature>.<run>`, npm tag `<feature>`); sites see it on their own preview through `sharadox chain`. Releases happen only when the owner asks.

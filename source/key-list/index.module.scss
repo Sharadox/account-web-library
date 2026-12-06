@@ -1,0 +1,108 @@
+@use "style/account" as *;
+
+:where(.list) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+:where(.top) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+:where(.heading) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  text-align: start;
+}
+:where(.title) {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+:where(.description) {
+  width: 100%;
+  color: $soft;
+  font-size: 14px;
+}
+:where(.form) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid $line;
+  border-radius: $small-radius;
+  animation: open 0.3s $ease;
+}
+:where(.buttons) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+:where(.items) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.item) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid $line;
+  border-radius: $small-radius;
+  background: $raised;
+  transition: opacity 0.3s $ease;
+  &[data-pending] {
+    opacity: 0.7;
+  }
+}
+:where(.row) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+:where(.text) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+:where(.name) {
+  font-weight: 600;
+}
+:where(.detail),
+:where(.empty) {
+  margin: 0;
+  color: $soft;
+  font-size: 14px;
+  text-align: start;
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.form) {
+    animation: none;
+  }
+}

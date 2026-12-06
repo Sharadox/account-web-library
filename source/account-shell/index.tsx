@@ -28,7 +28,7 @@ const topOf = (element: HTMLElement) =>
  * around it (the account menu, the bell) stays open.
  *
  * @example
- * <AccountShell locale="en" areas={accountAreas({ locale, administrator })}>{children}</AccountShell>
+ * <AccountShell locale="en" areas={accountAreas({ locale })}>{children}</AccountShell>
  */
 export function AccountShell({ locale, areas, children }: AccountShellProperties) {
   const key = accountAreaOfPath(usePathname());

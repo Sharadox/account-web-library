@@ -1,0 +1,75 @@
+@use "style/account" as *;
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.item {
+  min-width: 0;
+  transition: opacity 0.3s $ease;
+  &[aria-busy="true"] {
+    opacity: 0.6;
+  }
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: $accent;
+  color: $accent-text;
+  font-size: 12px;
+  font-weight: 600;
+}
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  dt {
+    min-width: 96px;
+    color: $soft;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  dd {
+    margin: 0;
+    color: $text;
+    font-size: 14px;
+  }
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.empty {
+  margin: 0;
+  color: $soft;
+  font-size: 14px;
+}
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}

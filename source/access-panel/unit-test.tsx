@@ -1,0 +1,95 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { AccessPanel } from "@sharadox/account-web-library/access-panel";
+import type { AccessPanelProperties, ListedAccessView } from "@sharadox/account-web-library/access-panel/type";
+import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
+
+afterEach(cleanup);
+
+const browser: ListedAccessView = {
+  id: "a",
+  createdAt: "2026-12-01T10:00:00.000Z",
+  expiresAt: "2027-03-01T10:00:00.000Z",
+  current: true,
+  applicationKey: null,
+  actions: [],
+};
+const key: ListedAccessView = {
+  id: "b",
+  createdAt: "2026-12-02T10:00:00.000Z",
+  expiresAt: null,
+  current: false,
+  applicationKey: "shop",
+  actions: [{ applicationKey: "shop", actionKey: "order-refund" }],
+};
+
+const list = (properties: Partial<AccessPanelProperties> = {}) => (
+  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <AccessPanel
+      locale="en"
+      accesses={Promise.resolve([browser, key])}
+      words={{ shop: "Shop", "shop.order-refund": "Refund an Order" }}
+      deleteAccess={vi.fn(async () => null)}
+      deleteAllAccesses={vi.fn(async () => null)}
+      {...properties}
+    />
+  </ToastProvider>
+);
+
+test("while the Accesses are on their way: a card with its labels, skeletons for the values, buttons disabled", () => {
+  render(list({ accesses: new Promise(() => {}) }));
+  expect(screen.getByText("Created")).toBeTruthy();
+  expect(screen.getByText("Expires")).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Sign Out of All" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("one card per Access: dates, the current one marked, its Application and specific Actions", async () => {
+  await act(async () => render(list()));
+  const cards = screen.getAllByRole("article");
+  expect(cards).toHaveLength(2);
+  expect(within(cards[0]!).getByText("Current")).toBeTruthy();
+  expect(within(cards[0]!).getByText("1 Dec 2026, 10:00")).toBeTruthy();
+  expect(within(cards[0]!).getByText("1 Mar 2027, 10:00")).toBeTruthy();
+  expect(within(cards[0]!).getByText("Everything your Authorization Groups allow")).toBeTruthy();
+  expect(within(cards[1]!).queryByText("Current")).toBeNull();
+  expect(within(cards[1]!).getByText("No Expiration")).toBeTruthy();
+  expect(within(cards[1]!).getByText("Shop")).toBeTruthy();
+  expect(within(cards[1]!).getByText("Refund an Order")).toBeTruthy();
+});
+
+test("deleting one: a loader on it at once, gone once done; a refusal brings it back and says why", async () => {
+  let finish: (answer: ScreenAnswer) => void = () => {};
+  const deleteAccess = vi.fn(() => new Promise<ScreenAnswer>((resolve) => (finish = resolve)));
+  await act(async () => render(list({ deleteAccess })));
+  const second = () => screen.getAllByRole("article")[1]!;
+  fireEvent.click(within(second()).getByRole("button", { name: "Delete" }));
+  expect(deleteAccess).toHaveBeenCalledWith("b");
+  expect(within(second()).getByRole("status").textContent).toBe("Deleting…");
+  expect(second().getAttribute("aria-busy")).toBe("true");
+  await act(async () => finish({ reason: "authorization" }));
+  expect(screen.getByText("Your Access isn't allowed to do that.")).toBeTruthy();
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+  expect(second().getAttribute("aria-busy")).toBeNull();
+  fireEvent.click(within(second()).getByRole("button", { name: "Delete" }));
+  await act(async () => finish(null));
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByText("Deleted.")).toBeTruthy();
+});
+
+test("Sign Out of All, with a loader while it runs; no Accesses shows none", async () => {
+  let finish: (answer: ScreenAnswer) => void = () => {};
+  const deleteAllAccesses = vi.fn(() => new Promise<ScreenAnswer>((resolve) => (finish = resolve)));
+  await act(async () => render(list({ deleteAllAccesses })));
+  fireEvent.click(screen.getByRole("button", { name: "Sign Out of All" }));
+  expect(screen.getByRole("button", { name: "Sign Out of All" }).getAttribute("aria-busy")).toBe("true");
+  await act(async () => finish(null));
+  expect(deleteAllAccesses).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Sign Out of All" }).getAttribute("aria-busy")).toBeNull();
+  cleanup();
+  await act(async () => render(list({ accesses: Promise.resolve([]) })));
+  expect(screen.getByText("None yet.")).toBeTruthy();
+});

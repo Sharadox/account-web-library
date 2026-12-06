@@ -21,7 +21,7 @@ const fileName = (response: Response) =>
 export function DownloadPanel({ locale, href }: DownloadPanelProperties) {
   const [pending, setPending] = useState(false);
   const { notify } = useToast();
-  const words = ACCOUNT_WORDS.privacy;
+  const words = ACCOUNT_WORDS.data;
 
   const download = async (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();

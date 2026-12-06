@@ -6,17 +6,7 @@ import type {
   ApplicationAddressRemoval,
 } from "@sharadox/account-web-library/application-address/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
-
-/** Hosts an Application in development may return to over plain http. */
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/** Whether an address may be a return address: absolute https (http on this computer), no fragment or credentials. */
-function isReturnAddress(address: string): boolean {
-  if (address.length > 2000 || !URL.canParse(address)) return false;
-  const url = new URL(address);
-  if (url.hash || url.username || url.password) return false;
-  return url.protocol === "https:" || (url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname));
-}
+import { isReturnAddress } from "@sharadox/account-web-library/return-address-check";
 
 /**
  * Registers a return address for Sign In with… (only the owner): an absolute https address (http only on

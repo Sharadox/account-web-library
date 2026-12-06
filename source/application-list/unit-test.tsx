@@ -1,0 +1,94 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { ApplicationList } from "@sharadox/account-web-library/application-list";
+import type { ApplicationDetail, ApplicationListProperties } from "@sharadox/account-web-library/application-list/type";
+
+afterEach(cleanup);
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
+});
+
+const action = vi.fn(async () => null);
+const shop: ApplicationDetail = {
+  id: "app",
+  key: "shop",
+  createdAt: "2026-07-01T12:05:00.000Z",
+  actions: [],
+  authorizationGroups: [],
+  rules: [],
+  returnAddresses: [],
+  hasSecret: false,
+};
+
+const list = (properties: Partial<ApplicationListProperties>) => (
+  <ToastProvider label="Notifications" dismissLabel="Dismiss">
+    <ApplicationList
+      locale="en"
+      applications={Promise.resolve([shop])}
+      words={{ shop: "Shop" }}
+      createApplication={action}
+      deleteApplication={action}
+      defineAction={action}
+      deleteAction={action}
+      createAuthorizationGroup={action}
+      deleteAuthorizationGroup={action}
+      grantAction={action}
+      revokeAction={action}
+      addMember={action}
+      removeMember={action}
+      defineRule={action}
+      deleteRule={action}
+      addReturnAddress={action}
+      removeReturnAddress={action}
+      createSecret={vi.fn(async () => ({ status: "created" as const, secret: "s" }))}
+      removeSecret={action}
+      {...properties}
+    />
+  </ToastProvider>
+);
+
+test("while the Applications are on their way: the description and a disabled Create Application, a skeleton", () => {
+  render(list({ applications: new Promise(() => {}) }));
+  expect(screen.getByText(/Applications use this Account system/)).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Create Application" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});
+
+test("each Application in its own card with its key, creation date and everything it defines", async () => {
+  await act(async () => render(list({})));
+  expect(screen.getByText("Shop")).toBeTruthy();
+  expect(screen.getByText("shop · Created 1 Jul 2026, 13:05")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Secret" })).toBeTruthy();
+});
+
+test("a new Application shows at once (what it defines once the page has it); deleting one is confirmed first", async () => {
+  const createApplication = vi.fn(async () => null);
+  const deleteApplication = vi.fn(async () => null);
+  await act(async () => render(list({ createApplication, deleteApplication, applications: Promise.resolve([]) })));
+  expect(screen.getByText("No Applications yet.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Create Application" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Key" }), { target: { value: "Shop" } });
+  expect(screen.getByRole("alert")).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Key" }), { target: { value: "blog" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expect(createApplication).toHaveBeenCalledWith("blog");
+  expect(screen.getByText("Created.")).toBeTruthy();
+  expect(screen.getByText("blog")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Secret" })).toBeNull();
+  cleanup();
+  await act(async () => render(list({ deleteApplication })));
+  fireEvent.click(screen.getByRole("button", { name: "Delete Shop" }));
+  expect(
+    screen.getByText("Deletes the Application with its Actions, Authorization Groups, Rules and Penalties."),
+  ).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Application" })));
+  expect(deleteApplication).toHaveBeenCalledWith("app");
+  expect(screen.queryByText("Shop")).toBeNull();
+});

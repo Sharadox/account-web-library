@@ -135,7 +135,7 @@ accountId })`, `deleteApplication(server, { actorAccountId, applicationId })`. `
 - `/account-application`: `ACCOUNT_ACTIONS` (every Action of the account system, with `requiresAuthentication`),
   `BANNED_ACCOUNT_ACTIONS`, `setUpAccountApplication(server, { ownerAccountId })` (the account system's own
   Application, its Actions and Index Authorization Group).
-- `/key-check` `isKey(text)` (lowercase words joined by `-`); `/uuid-check` `isUuid(text)`.
+- `/key-check` `isKey(text)` (lowercase words joined by `-`); `/uuid-check` `isUuid(text)`; `/return-address-check` `isReturnAddress(address)` (browser-safe).
 
 ## Sign In with an Application
 
@@ -214,24 +214,100 @@ For tests: `/test-database` `createTestAccountDatabase()`, `/test-server` `creat
 notices, close }`, `/test-account` `createTestAccount(database, identifier)`, `/test-solution`
 `createTestSolution(server)`, `/test-authentication` `signInByEmail({ server, codes }, address)`.
 
-## Screens (React, for every company's account site)
+## Screens (React, for every company's site)
 
-The account site's generic interface: a company brings only its look (`AccountTheme`), its name and its server
-actions. Pages open at once with skeletons where data loads, every action shows a loader and then a notification,
-one-time codes go in a pop-up of 6 boxes with a countdown, titles are in Title Case. English and European Portuguese
-(`ACCOUNT_WORDS`, `say`, `explainRefusal`; `ACCOUNT_WORDS.action` names every Action, `ACCOUNT_WORDS.account` the
-account system's words).
+The account's interface, rendered by the site's thin routes: a company brings only its look (`AccountTheme`), its
+words for its own keys and its server actions (passed as props; each answers `ScreenAnswer` from
+`/screen-action/type`, `null` once done or `{ reason, retryAfterSeconds? }`). The rules every screen follows:
 
-- **Look:** `AccountTheme({ theme })` sets `--account-*` custom properties.
-- **Layout:** `accountAreas({ locale, administrator })`, `accountSectionPath(locale, area, section?)`,
-  `accountAreaOfPath(path)`, `isAccountSection(area, section)`, `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })`
-  and `AccountSection({ id, title, description?, hideTitle? })`.
-- **Bar:** `AccountMenu`, `NotificationBell`, `AccountAvatar`.
-- **Panels and pieces:** `OverviewPanel`, `TimeGreeting`, `DownloadPanel`, `AuthorizationScreen`, `ScopeList`,
-  `SignOutScreen`, `CodeDialog` (`lifetimeSeconds`), `EditablePanel`, `PendingRows`, `formatAccountTime`.
+- **Speed:** nothing awaits all the data. Data props are unawaited Promises (`Promise<T>`), each read inside its own
+  `Suspense`; the fallback is the real card without the data (labels and buttons at once, a value skeleton the size
+  of each value, everything disabled). Dates are ISO strings.
+- **Instant changes:** a change shows at once with a loader on the thing, and goes back if the server refuses;
+  every result is a notification (`useScreenAction`), so the site wraps the screens in the interface's
+  `ToastProvider`.
+- **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`), Title Case for labels,
+  buttons and headings. Rules, Actions, Authorization Groups, Notifications and Communications are keys: their
+  words come from the Application as a `KeyWords` dictionary (`/key-words/type`: `"<application key>.<key>"` or
+  `"<key>"` → words; `keyWord(words, key, applicationKey?)`; `accountKeyWords(locale, applicationKey?)` gives the
+  account system's own).
 
-The screens for the new account model (sign-in, Authentication Methods, Accesses, Applications, Penalties) come in the
-next version.
+### Authentication: `/<locale>/account/authentication`
+
+- `AuthenticationScreen({ locale, returnAddress, view?, rulesHref?, challenge, start, requestCode, prove, complete,
+identifierAvailability, createAccount })`: the one place for every Authentication. Signed out: "Identifier" or
+  "Email" to pick, then the field. Then the Authentication Methods of the view (`rule` "all": every one, each its own
+  card; "any": a selector, then the chosen one): an Email card sends its code only on Send Code, then the code goes
+  in a dialog of 6 boxes with its expiry (10 minutes) and the wait before a new code (60 seconds) counted down; an
+  Authenticator Application takes a code without sending. Step "create-account": Name and Identifier (availability
+  checked live), stored only once both are valid. Step "complete": `complete`, then back to `returnAddress`. With
+  `view` (an Action's Authentication, `startActionAuthentication`): no pick buttons. The actions mirror the server
+  functions with ISO dates (`AuthenticationScreenActions` at `/authentication-screen/type`); the token never
+  reaches the browser (the site sets the cookie in `complete`/`createAccount`). `authenticationScreenView(view)`
+  (`/authentication-screen-view`, server) converts an `AuthenticationView`. Proof of work is solved in the
+  background (`useSolutions(challenge)`, `/solution-preparation`).
+- `CodeDialog({ locale, open, onClose, title, text, onSubmit, expiresAt?, resendAt?, onResend? })`, `useCountdown(until)`
+  and `formatClock(seconds)` (`/account-countdown`).
+
+### Account Settings: `/<locale>/account`
+
+- Layout: `accountAreas({ locale })` (Profile at `/<locale>/account`; Authentication `/authentication-methods`,
+  Access `/access`, Notifications `/notifications`, Applications `/applications`, Data `/data` under it),
+  `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
+  `accountAuthenticationPath(locale, returnAddress?)`, `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })` (in a
+  layout: the areas across the top, a sticky side menu that glides to each section and marks the one being read) and
+  `AccountSection({ id, title, description?, hideTitle? })`.
+- **Profile:** `AvatarCard({ locale, account: Promise<{ name, avatarUrl }>, changeAvatar(form /* "avatar" file */),
+removeAvatar() })` (any image, shown as uploaded, SVG included); `NameCard({ locale, name: Promise<string>,
+changeName(name) })`; `IdentifierCard({ locale, identifier: Promise<string>, identifierAvailability(value),
+changeIdentifier(value) })` (copy button, live availability); `AuthorizationGroupList({ locale, groups:
+Promise<{ applicationKey, groupKey }[]>, words })` (never the Index one).
+- **Authentication:** `EmailList({ locale, emails: Promise<ListedEmail[]>, challenge, requestEmail({ address, solution
+}) → { status: "sent", contactId, expiresAt, resendAt } | refusal, confirmEmail({ contactId, code, required }),
+removeEmail(contactId), setRequired({ authenticationMethodId, required }) })`;
+  `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<{ authenticationMethodId, required,
+createdAt }[]>, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
+confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticatorApplication(id), setRequired })`
+  (QR code from `QrCode({ value, label })`, `/qr-code`, the key with a copy button). Each method one card with a
+  Required switch and Remove.
+- **Access:** `AccessPanel({ locale, accesses: Promise<ListedAccessView[]>, words, deleteAccess(accessId),
+deleteAllAccesses() })` (creation date, expiration, "Current", Sign Out of All); `AccessCreationPanel({ locale,
+actions: Promise<{ applicationKey, actionKey }[]>, words, createAccess({ actions, expiresAt: string | null }) → {
+status: "created", token } | refusal })` (specific Actions or none, no expiration or a date and time; the token
+  shown once with a copy button).
+- **Notifications:** `NotificationInbox({ locale, notifications: Promise<{ id, key, createdAt, readAt }[]>, words,
+markRead(ids), deleteNotification(id) })`; `CommunicationList({ locale, communications: Promise<{ key, enabled
+}[]>, words, setCommunication({ key, enabled }) })` (Authentication Codes locked on).
+- **Applications:** `ApplicationList({ locale, applications: Promise<ApplicationDetail[]>, words, createApplication(key),
+deleteApplication(applicationId), …ApplicationActions })` (`/application-list/type`: Actions, Authorization Groups
+  with their Actions and members, Rules with their Penalty, return addresses, the secret shown once), built from
+  `ApplicationDetailPanel`, `ApplicationActionList`, `ApplicationAuthorizationGroupList`,
+  `AuthorizationGroupActionList`, `AuthorizationGroupMemberList`, `ApplicationRuleList`, `ApplicationAddressList`,
+  `ApplicationSecretCard`, `KeyList` (`/key-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`);
+  `PenaltyReviewList({ locale, penaltyReviews: Promise<PenaltyReviewView[]>, words, decidePenaltyReview({
+penaltyReviewId, outcome: "upheld" | "lifted" }) })`.
+- **Data:** `DownloadPanel({ locale, href })`; `AccountDeletionCard({ locale, identifier: Promise<string>,
+deleteAccount() })` (the Identifier typed to confirm).
+- Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size? })`, `formatAccountTime(iso,
+locale)`, `AccountTheme({ theme })`.
+
+### Ban, navigation, Rules, Sign In with an Application
+
+- `BanScreen({ locale, ban: Promise<{ endsAt, penalties: { penaltyId, applicationKey, ruleKey, endsAt, reviewCount
+}[] }>, words, requestPenaltyReview({ penaltyId, statement }), deleteAccount(), signOut(form), addAccountHref })`:
+  the only screen of a banned account (the countdown or "Permanent Ban", Penalty Reviews left of two).
+- `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
+  only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
+addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
+  Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts
+  and the account's Authorization Groups (never the Index one); forms post `account` (empty: every account).
+  `NotificationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteNotification(id),
+inboxHref })`.
+- `RuleList({ locale, applicationKey, rules: Promise<{ id, key, ban }[]>, words })`: the public Rules of an
+  Application with their Penalty (`describePenalty(ban, locale)`, `/penalty-description`).
+- `AuthorizationScreen({ locale, request: Promise<{ applicationKey, returnHost, account: { name, identifier,
+avatarUrl } }>, words, proceed(), cancel(), addAccountHref })`: Sign In with an Application, which account and what
+  Application, Continue or Cancel (`{ status: "leave", address }` sends the page there).
 
 ## License
 
