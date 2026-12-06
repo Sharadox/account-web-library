@@ -557,6 +557,7 @@ export const ACCOUNT_WORDS = {
     "inactivity-warning": { en: "Inactivity Warnings", pt: "Avisos de Inatividade" },
     "punishment-issued": { en: "Punishments", pt: "Punições" },
     "punishment-review-decided": { en: "Punishment Review Decisions", pt: "Decisões de Revisões de Punição" },
+    "punishment-lifted": { en: "Punishments Lifted", pt: "Punições Levantadas" },
   },
   punishmentType: {
     ban: { en: "Ban", pt: "Banimento" },

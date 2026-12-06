@@ -212,4 +212,16 @@ test("tells of a Punishment and of a Punishment Review decided, each with its li
     content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: "2027-01-31" },
   });
   expect(sent[7]!.text).toContain("um Banimento por quebrar a sua Regra spam, até 31 de janeiro de 2027.");
+  for (const [language, subject, line] of [
+    ["en", "Account · Punishment Lifted", "shop lifted your Punishment."],
+    ["pt", "Conta · Punição Levantada", "shop levantou a sua Punição."],
+  ] as const) {
+    await channel.communicate({
+      address: "ana@example.com",
+      language,
+      content: { kind: "punishment-lifted", application: "shop" },
+    });
+    expect(sent.at(-1)!.subject).toBe(subject);
+    expect(sent.at(-1)!.text).toContain(line);
+  }
 });

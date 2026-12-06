@@ -17,7 +17,8 @@ export type CommunicationContent =
   /** An Application (by identifier) gave the account a Ban for breaking one of its Rules, until `endsOn` (`yyyy-mm-dd`, UTC; null: permanent). */
   | { kind: "punishment-issued"; application: string; rule: string; endsOn: string | null }
   /** An Application decided the account's Punishment Review: the Punishment upheld or lifted. */
-  | { kind: "punishment-review-decided"; application: string; outcome: "upheld" | "lifted" };
+  | { kind: "punishment-review-decided"; application: string; outcome: "upheld" | "lifted" }
+  | { kind: "punishment-lifted"; application: string };
 
 /** A Communication to deliver to one Contact. */
 export interface CommunicationDelivery {
