@@ -7,9 +7,10 @@ import { CopyButton } from "@sharadox/interface-web-library/copy-button";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
-import { Switch } from "@sharadox/interface-web-library/switch";
+import { WaySwitch } from "@sharadox/account-web-library/way-switch";
 import { useToast } from "@sharadox/interface-web-library/toast";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { QrCode } from "@sharadox/account-web-library/qr-code";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -40,15 +41,22 @@ function MethodCard({
     <Card
       action={
         <div className={styles.buttons}>
-          <Switch
+          <WaySwitch
+            way={{ action: "authentication-method-requirement", way: "write" }}
             label={say(ACCOUNT_WORDS.methods.required, locale)}
             checked={method?.required ?? false}
             disabled={!ready}
             onChange={(required) => onRequired!(required)}
           />
-          <Button look="secondary" icon="trash" disabled={!ready} onClick={onRemove}>
+          <WayButton
+            way={{ action: "authenticator-application", way: "delete" }}
+            look="secondary"
+            icon="trash"
+            disabled={!ready}
+            onClick={onRemove}
+          >
             {say(ACCOUNT_WORDS.common.remove, locale)}
-          </Button>
+          </WayButton>
         </div>
       }
     >
@@ -115,9 +123,15 @@ function MethodAdd({
 
   return (
     <div className={styles.add}>
-      <Button icon="plus" pending={starting} pendingLabel={say(words.preparing, locale)} onClick={() => void start()}>
+      <WayButton
+        way={{ action: "authenticator-application", way: "create" }}
+        icon="plus"
+        pending={starting}
+        pendingLabel={say(words.preparing, locale)}
+        onClick={() => void start()}
+      >
         {say(words.addAuthenticator, locale)}
-      </Button>
+      </WayButton>
       <Dialog
         open={setup !== null}
         onClose={() => setSetup(null)}

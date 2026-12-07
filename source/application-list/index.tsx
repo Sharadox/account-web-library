@@ -28,6 +28,8 @@ function ApplicationListView({
   return (
     <IdentifierList
       locale={locale}
+      addWay={{ action: "application", way: "create" }}
+      deleteWay={{ action: "application", way: "delete" }}
       description={say(text.applicationsText, locale)}
       addLabel={say(text.createApplication, locale)}
       fieldLabel={say(text.identifier, locale)}

@@ -13,7 +13,7 @@ import { isUuid } from "@sharadox/account-web-library/uuid-check";
  * Punishment each, attached to the account's Identifier and to every one of its Contacts (not to the account), so
  * deleting the account and signing up again with the same Email or Identifier doesn't escape it. Each lasts as long
  * as the Rule's link says (an `issued_punishment_end` row), or permanently, and gives its Punishment's Roles while in
- * force. Accesses stay: a banned account still signs in, to its one screen. `deliver` tells the account
+ * force. Accesses stay: a banned account still signs in, to the pages its Roles leave it. `deliver` tells the account
  * (`punishment-issued`).
  *
  * @example

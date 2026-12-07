@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { EmailList } from "@sharadox/account-web-library/email-list";
 import type { EmailListProperties, ListedEmail } from "@sharadox/account-web-library/email-list/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -172,4 +173,20 @@ test("a refused new code says why in the dialog; Cancel closes the form; closing
   fireEvent.click(screen.getByRole("button", { name: "Add Email" }));
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Email" }), { key: "Escape" });
   expect(screen.queryByRole("textbox", { name: "Email" })).toBeNull();
+});
+
+test("what a Role prohibits (adding, removing, requiring) is disabled up front, with why", async () => {
+  await act(async () =>
+    render(
+      withProhibitions(
+        list({}),
+        ["contact", "create"],
+        ["contact", "delete"],
+        ["authentication-method-requirement", "write"],
+      ),
+    ),
+  );
+  expect(isProhibited(screen.getByRole("button", { name: "Add Email" }))).toBe(true);
+  for (const button of screen.getAllByRole("button", { name: "Remove" })) expect(isProhibited(button)).toBe(true);
+  for (const control of screen.getAllByRole("switch")) expect(isProhibited(control)).toBe(true);
 });

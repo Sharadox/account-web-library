@@ -4,10 +4,11 @@ import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
-import { Switch } from "@sharadox/interface-web-library/switch";
+import { WaySwitch } from "@sharadox/account-web-library/way-switch";
 import { TextField } from "@sharadox/interface-web-library/text-field";
 import { useToast } from "@sharadox/interface-web-library/toast";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { CodeDialog } from "@sharadox/account-web-library/code-dialog";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -66,9 +67,9 @@ function EmailAdd({
   if (!open)
     return (
       <div className={styles.add}>
-        <Button icon="plus" onClick={() => setOpen(true)}>
+        <WayButton way={{ action: "contact", way: "create" }} icon="plus" onClick={() => setOpen(true)}>
           {say(words.addEmail, locale)}
-        </Button>
+        </WayButton>
       </div>
     );
   return (
@@ -138,15 +139,22 @@ function EmailCard({
     <Card
       action={
         <div className={styles.buttons}>
-          <Switch
+          <WaySwitch
+            way={{ action: "authentication-method-requirement", way: "write" }}
             label={say(ACCOUNT_WORDS.methods.required, locale)}
             checked={email?.required ?? false}
             disabled={!ready}
             onChange={(required) => onRequired!(required)}
           />
-          <Button look="secondary" icon="trash" disabled={!ready} onClick={onRemove}>
+          <WayButton
+            way={{ action: "contact", way: "delete" }}
+            look="secondary"
+            icon="trash"
+            disabled={!ready}
+            onClick={onRemove}
+          >
             {say(ACCOUNT_WORDS.common.remove, locale)}
-          </Button>
+          </WayButton>
         </div>
       }
     >

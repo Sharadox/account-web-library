@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { Select } from "@sharadox/interface-web-library/select";
+import { useWayRefusal } from "@sharadox/account-web-library/way-refusal";
+import { WayTip } from "@sharadox/account-web-library/way-tip";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import type { Effect } from "@sharadox/account-web-library/role/type";
@@ -56,6 +58,8 @@ export function RoleActionList({
     });
   };
 
+  // Linking a way (as a Permission or a Prohibition) or taking a link away: role-action:write decides.
+  const refused = useWayRefusal({ action: "role-action", way: "write" });
   return (
     <fieldset className={styles.actions}>
       <legend className={styles.legend}>{say(text.grantedActions, locale)}</legend>
@@ -72,13 +76,15 @@ export function RoleActionList({
               )?.effect;
               return (
                 <span key={key} className={styles.choice}>
-                  <Select
-                    label={`${identifierWord(words, action.identifier, application.identifier)} · ${say(ACCOUNT_WORDS.way[way], locale)}`}
-                    options={options}
-                    value={change?.choice ?? linked ?? "none"}
-                    disabled={change?.pending}
-                    onChange={(value) => void choose(action.identifier, way, value as Choice)}
-                  />
+                  <WayTip refusal={refused.refusal}>
+                    <Select
+                      label={`${identifierWord(words, action.identifier, application.identifier)} · ${say(ACCOUNT_WORDS.way[way], locale)}`}
+                      options={options}
+                      value={change?.choice ?? linked ?? "none"}
+                      disabled={change?.pending || refused.disabled}
+                      onChange={(value) => void choose(action.identifier, way, value as Choice)}
+                    />
+                  </WayTip>
                   {change?.pending && <PendingMark label={say(ACCOUNT_WORDS.common.saving, locale)} />}
                 </span>
               );

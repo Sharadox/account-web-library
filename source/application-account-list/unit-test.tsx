@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { ApplicationAccountList } from "@sharadox/account-web-library/application-account-list";
 import type { ApplicationAccountListProperties } from "@sharadox/account-web-library/application-account-list/type";
 
@@ -83,4 +84,9 @@ test("Cancel closes the question and keeps it", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(deleteApplicationAccount).not.toHaveBeenCalled();
   expect(screen.getByText("shop")).toBeTruthy();
+});
+
+test("when a Role prohibits deleting Application Accounts, Delete is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(list(), ["application-account", "delete"])));
+  expect(isProhibited(cardDelete())).toBe(true);
 });

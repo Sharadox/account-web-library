@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { AccessPanel } from "@sharadox/account-web-library/access-panel";
 import type { AccessPanelProperties, ListedAccessView } from "@sharadox/account-web-library/access-panel/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -92,4 +93,13 @@ test("Sign Out of All, with a loader while it runs; no Accesses shows none", asy
   cleanup();
   await act(async () => render(list({ accesses: Promise.resolve([]) })));
   expect(screen.getByText("None yet.")).toBeTruthy();
+});
+
+test("when a Role prohibits deleting Accesses, every Sign Out is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(list(), ["access", "delete"])));
+  const buttons = screen
+    .getAllByRole("button")
+    .filter((button) => !button.closest('[role="tooltip"]') && button.getAttribute("aria-label") === null);
+  expect(buttons.length).toBeGreaterThan(1);
+  for (const button of buttons) expect(isProhibited(button)).toBe(true);
 });

@@ -28,6 +28,7 @@ function LanguageCardView({ locale, language, changeLanguage }: Shown) {
   return (
     <Card description={say(ACCOUNT_WORDS.profile.languageText, locale)}>
       <EditablePanel
+        way={{ action: "account-language", way: "write" }}
         locale={locale}
         label={label}
         view={

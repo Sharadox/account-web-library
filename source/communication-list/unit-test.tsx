@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { CommunicationList } from "@sharadox/account-web-library/communication-list";
 import type { CommunicationListProperties } from "@sharadox/account-web-library/communication-list/type";
 
@@ -77,4 +78,11 @@ test("flipping one shows at once and saves for its type or Email; a refusal flip
   });
   expect(inApplication.getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText("This Communication can't be turned off.")).toBeTruthy();
+});
+
+test("when a Role prohibits changing Communication settings, every switch is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(list(), ["communication-setting", "write"])));
+  const switches = screen.getAllByRole("switch");
+  expect(switches.length).toBeGreaterThan(0);
+  for (const control of switches) expect(isProhibited(control)).toBe(true);
 });

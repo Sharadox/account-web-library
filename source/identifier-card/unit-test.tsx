@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { IdentifierCard } from "@sharadox/account-web-library/identifier-card";
 import type { IdentifierCardProperties } from "@sharadox/account-web-library/identifier-card/type";
 
@@ -74,8 +75,13 @@ test("the Identifier with a copy button; typing checks it live, Save shows the n
 });
 
 test("a refusal brings the form back with its reason", async () => {
-  await act(async () => render(card({ setAccountIdentifier: vi.fn(async () => ({ reason: "ban" })) })));
+  await act(async () => render(card({ setAccountIdentifier: vi.fn(async () => ({ reason: "prohibition" })) })));
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  expect(screen.getByRole("alert").textContent).toBe("The Identifier can't change while a Ban lasts.");
+  expect(screen.getByRole("alert").textContent).toBe("One of your Roles prohibits that.");
+});
+
+test("when a Role prohibits changing the Identifier, Edit is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(card({}), ["identifier", "write"])));
+  expect(isProhibited(screen.getByRole("button", { name: "Edit" }))).toBe(true);
 });

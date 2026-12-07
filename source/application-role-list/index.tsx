@@ -40,6 +40,8 @@ export function ApplicationRoleList({
   return (
     <IdentifierList
       locale={locale}
+      addWay={{ action: "role", way: "create" }}
+      deleteWay={{ action: "role", way: "delete" }}
       title={say(text.roles, locale)}
       addLabel={say(text.addRole, locale)}
       fieldLabel={say(text.identifier, locale)}

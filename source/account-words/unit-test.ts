@@ -16,9 +16,6 @@ test("every phrase is in both languages, never empty", () => {
 
 test("explains refusals, waits and anything unknown", () => {
   expect(explainRefusal({ reason: "identifier-taken" }, "en")).toBe("That identifier is taken. Try another.");
-  expect(explainRefusal({ reason: "banned" }, "en")).toBe(
-    "While your Account is under a Ban, you can only see the Ban, ask for a Punishment Review, delete the Account, sign out or add another Account.",
-  );
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 30 }, "en")).toBe("Too many tries. Wait 1 minute.");
   expect(explainRefusal({ reason: "rate-limit", retryAfterSeconds: 150 }, "pt")).toBe(
     "Demasiadas tentativas. Aguarde 3 minutos.",
@@ -123,7 +120,7 @@ test("a Ban is a Banimento in Portuguese, never a Suspensão, and the Sign In bo
   const portuguese = JSON.stringify(ACCOUNT_WORDS, (key, value: unknown) => (key === "en" ? undefined : value));
   expect(portuguese).not.toMatch(/suspens/i);
   expect(ACCOUNT_WORDS.account.ban.pt).toBe("Banimento");
-  expect(ACCOUNT_WORDS.ban.title.pt).toBe("A Sua Conta Está Banida");
+  expect(ACCOUNT_WORDS.punishments.permanent.pt).toBe("Permanente");
   expect(ACCOUNT_WORDS.rules.permanent.pt).toBe("{punishment} Permanente");
   expect(ACCOUNT_WORDS.authentication.deleteAfterThirtyDays.pt).toBe("Eliminar este Acesso após 30 dias");
 });

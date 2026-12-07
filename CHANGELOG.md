@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.17.0
+
+No Ban screen: BanScreen and ban-state are gone, and nothing treats the ban Role apart. A banned account (or any with a Prohibition) uses the normal pages: WayRefusalProvider gives every control what the account may not do (listWayAnswers, computed on the server), WayButton, WaySwitch and WayTip disable it up front with a tip saying why, and WayGate (AccountSection's read) puts a notice where content it may not read would be. A Punishments area with AccountPunishmentList (each Punishment in force, Ask for a Punishment Review). A new Action, authorization (read), lets a program ask what it may do, and is among BAN_EXCEPTIONS. BAN_ROLE and BAN_PUNISHMENT move to /account-application.
+
 ## 0.16.0
 
 Migrations are a deploy step: migrateAccountSystem(database) applies the protection and account migrations (run it from the build, before the new code serves anyone), checkAccountSystemMigrations(database) says what is pending without changing anything, and prepareAccountSystem no longer migrates.

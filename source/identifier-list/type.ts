@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
+import type { ActionWay } from "@sharadox/account-web-library/way-refusal/type";
 
 /** One item of a list: a thing with a name, its Delete button and anything about it. */
 export interface IdentifierListItem {
@@ -41,4 +42,8 @@ export interface IdentifierListProperties {
   onDelete: (id: string) => void;
   /** For what can't be undone: Delete asks first, in a dialog with this title and text. */
   confirmDelete?: { title: string; text: string };
+  /** The way Add does: disabled up front, with why, when the account may not (`WayButton`). */
+  addWay?: ActionWay;
+  /** The way each Delete does, likewise. */
+  deleteWay?: ActionWay;
 }

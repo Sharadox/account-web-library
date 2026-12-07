@@ -1,10 +1,10 @@
 "use client";
 import { Suspense, use, useState, type ReactNode } from "react";
-import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
@@ -66,12 +66,23 @@ function DecideButtons({
   const text = ACCOUNT_WORDS.applications;
   return (
     <div className={styles.buttons}>
-      <Button look="secondary" icon="check" disabled={disabled} onClick={() => onDecide!("upheld")}>
+      <WayButton
+        way={{ action: "punishment-review-decision", way: "create" }}
+        look="secondary"
+        icon="check"
+        disabled={disabled}
+        onClick={() => onDecide!("upheld")}
+      >
         {say(text.uphold, locale)}
-      </Button>
-      <Button look="danger" disabled={disabled} onClick={() => onDecide!("lifted")}>
+      </WayButton>
+      <WayButton
+        way={{ action: "punishment-review-decision", way: "create" }}
+        look="danger"
+        disabled={disabled}
+        onClick={() => onDecide!("lifted")}
+      >
         {say(text.lift, locale)}
-      </Button>
+      </WayButton>
     </div>
   );
 }

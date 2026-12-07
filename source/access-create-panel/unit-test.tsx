@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { AccessCreatePanel } from "@sharadox/account-web-library/access-create-panel";
 import type { ActionReference } from "@sharadox/account-web-library/access-create-panel/type";
 import type { AccessCreatePanelProperties } from "@sharadox/account-web-library/access-create-panel/type";
@@ -103,4 +104,10 @@ test("specific Actions and a date: sent as ISO; a past date is refused here; a r
   expect(screen.getByRole("alert").textContent).toBe("Your Access isn't allowed to do that.");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("when a Role prohibits creating Accesses, Create Access is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(panel(), ["access", "create"])));
+  const [create] = screen.getAllByRole("button").filter((button) => button.getAttribute("aria-label") === null);
+  expect(isProhibited(create!)).toBe(true);
 });

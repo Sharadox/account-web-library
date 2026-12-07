@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { CommunicationInbox } from "@sharadox/account-web-library/communication-inbox";
 import type { CommunicationInboxProperties } from "@sharadox/account-web-library/communication-inbox/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -73,4 +74,10 @@ test("Delete: a loader at once, gone once done, back on refusal; the last one go
   await act(async () => finish(null));
   expect(screen.queryByRole("article")).toBeNull();
   expect(screen.getByText("No Communications.")).toBeTruthy();
+});
+
+test("what a Role prohibits (marking as read, deleting) is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(inbox(), ["communication", "write"], ["communication", "delete"])));
+  for (const button of screen.getAllByRole("button", { name: /Mark as Read|Delete/ }))
+    expect(isProhibited(button)).toBe(true);
 });

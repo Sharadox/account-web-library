@@ -50,6 +50,7 @@ export const ACCOUNT_WORDS = {
     communications: { en: "Communications", pt: "Comunicações" },
     applications: { en: "Applications", pt: "Aplicações" },
     data: { en: "Data", pt: "Dados" },
+    punishments: { en: "Punishments", pt: "Punições" },
   },
   section: {
     avatar: { en: "Avatar", pt: "Avatar" },
@@ -68,6 +69,7 @@ export const ACCOUNT_WORDS = {
     punishmentReviews: { en: "Punishment Reviews", pt: "Revisões de Punição" },
     download: { en: "Download Your Data", pt: "Transferir os Seus Dados" },
     delete: { en: "Delete Account", pt: "Eliminar Conta" },
+    punishments: { en: "Punishments in Force", pt: "Punições em Vigor" },
   },
   authentication: {
     title: { en: "Sign In or Create Account", pt: "Entrar ou Criar Conta" },
@@ -418,10 +420,11 @@ export const ACCOUNT_WORDS = {
     deleteAccount: { en: "Delete Account", pt: "Eliminar Conta" },
     confirmDelete: { en: "Type Your Identifier to Confirm", pt: "Escreva o Seu Identificador para Confirmar" },
   },
-  ban: {
-    title: { en: "Your Account Is Under a Ban", pt: "A Sua Conta Está Banida" },
-    endsIn: { en: "The Ban Ends In", pt: "O Banimento Termina Dentro de" },
-    permanent: { en: "Permanent Ban", pt: "Banimento Permanente" },
+  punishments: {
+    punishment: { en: "Punishment", pt: "Punição" },
+    endsIn: { en: "Ends In", pt: "Termina Dentro de" },
+    permanent: { en: "Permanent", pt: "Permanente" },
+    empty: { en: "No Punishments.", pt: "Nenhuma Punição." },
     ruleBroken: { en: "Rule Broken", pt: "Regra Violada" },
     askReview: { en: "Ask for a Punishment Review", pt: "Pedir Revisão de Punição" },
     statement: { en: "Why Should This Punishment Be Reviewed?", pt: "Porque Deve Esta Punição Ser Revista?" },
@@ -507,6 +510,7 @@ export const ACCOUNT_WORDS = {
       pt: "Métodos de Autenticação Obrigatórios",
     },
     "authenticator-application": { en: "Authenticator Applications", pt: "Aplicações de Autenticação" },
+    authorization: { en: "What the Account May Do", pt: "O Que a Conta Pode Fazer" },
     avatar: { en: "The Avatar", pt: "O Avatar" },
     communication: { en: "Communications", pt: "Comunicações" },
     "communication-setting": { en: "Communication Settings", pt: "Definições de Comunicações" },
@@ -552,10 +556,6 @@ export const ACCOUNT_WORDS = {
   },
   error: {
     generic: { en: "Something went wrong. Please try again.", pt: "Algo correu mal. Tente novamente." },
-    banned: {
-      en: "While your Account is under a Ban, you can only see the Ban, ask for a Punishment Review, delete the Account, sign out or add another Account.",
-      pt: "Enquanto a sua Conta estiver banida, só pode ver o Banimento, pedir uma Revisão de Punição, eliminar a Conta, terminar a sessão ou adicionar outra Conta.",
-    },
     wait: { en: "Too many tries. Wait", pt: "Demasiadas tentativas. Aguarde" },
     minute: { en: "minute", pt: "minuto" },
     minutes: { en: "minutes", pt: "minutos" },
@@ -597,10 +597,6 @@ export const ACCOUNT_WORDS = {
     identifierPunishment: {
       en: "That Identifier is held by a Punishment. Try another.",
       pt: "Esse Identificador está retido por uma Punição. Tente outro.",
-    },
-    ban: {
-      en: "The Identifier can't change while a Ban lasts.",
-      pt: "O Identificador não pode mudar enquanto durar um Banimento.",
     },
     reviewLimit: {
       en: "A Punishment can be reviewed at most twice.",
@@ -684,8 +680,6 @@ export function say(words: Words, locale: AccountLocale): string {
 
 /** The words for each reason the account system gives when it refuses something. */
 const REASONS: Record<string, Words> = {
-  ban: ACCOUNT_WORDS.error.ban,
-  banned: ACCOUNT_WORDS.error.banned,
   incorrect: ACCOUNT_WORDS.error.wrong,
   none: ACCOUNT_WORDS.error.none,
   "too-soon": ACCOUNT_WORDS.error.tooSoon,

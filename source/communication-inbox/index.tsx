@@ -1,11 +1,11 @@
 "use client";
 import { Suspense, use, useState } from "react";
 import { classNames } from "@sharadox/web-library/class-name";
-import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -57,13 +57,24 @@ function InboxView({ locale, communications, words, markRead, deleteCommunicatio
           action={
             <div className={styles.buttons}>
               {communication && !isRead && (
-                <Button look="secondary" icon="check" onClick={() => void markOne(id!)}>
+                <WayButton
+                  way={{ action: "communication", way: "write" }}
+                  look="secondary"
+                  icon="check"
+                  onClick={() => void markOne(id!)}
+                >
                   {say(text.markRead, locale)}
-                </Button>
+                </WayButton>
               )}
-              <Button look="secondary" icon="trash" disabled={!communication || busy} onClick={() => void remove(id!)}>
+              <WayButton
+                way={{ action: "communication", way: "delete" }}
+                look="secondary"
+                icon="trash"
+                disabled={!communication || busy}
+                onClick={() => void remove(id!)}
+              >
                 {say(common.delete, locale)}
-              </Button>
+              </WayButton>
             </div>
           }
         >

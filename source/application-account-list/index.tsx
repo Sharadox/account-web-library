@@ -5,6 +5,7 @@ import { Card } from "@sharadox/interface-web-library/card";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
@@ -30,9 +31,14 @@ function ApplicationAccountCard({
     <Card
       action={
         applicationAccount && !applicationAccount.hosting ? (
-          <Button look="secondary" icon="trash" onClick={onDelete}>
+          <WayButton
+            way={{ action: "application-account", way: "delete" }}
+            look="secondary"
+            icon="trash"
+            onClick={onDelete}
+          >
             {say(ACCOUNT_WORDS.common.delete, locale)}
-          </Button>
+          </WayButton>
         ) : undefined
       }
     >

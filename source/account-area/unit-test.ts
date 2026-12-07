@@ -7,7 +7,7 @@ import {
   isAccountSection,
 } from "@sharadox/account-web-library/account-area";
 
-test("Account Settings: six areas under /<locale>/account, each one page with its sections to jump to", () => {
+test("Account Settings: seven areas under /<locale>/account, each one page with its sections to jump to", () => {
   const areas = accountAreas({ locale: "en" });
   expect(areas.map(({ label }) => label)).toEqual([
     "Profile",
@@ -15,6 +15,7 @@ test("Account Settings: six areas under /<locale>/account, each one page with it
     "Access",
     "Communications",
     "Applications",
+    "Punishments",
     "Data",
   ]);
   expect(areas[0]).toEqual({
@@ -34,7 +35,10 @@ test("Account Settings: six areas under /<locale>/account, each one page with it
   expect(areas[2]!.sections.map(({ key }) => key)).toEqual(["accesses", "create-access"]);
   expect(areas[3]!.sections.map(({ key }) => key)).toEqual(["inbox", "communications"]);
   expect(areas[4]!.sections.map(({ key }) => key)).toEqual(["applications", "punishment-reviews"]);
-  expect(areas[5]!.sections.map(({ key }) => key)).toEqual(["download", "delete"]);
+  // Everyone has the Punishments area (whatever their Roles prohibit, it is where a Punishment Review is asked for).
+  expect(areas[5]!.href).toBe("/en/account/punishments");
+  expect(areas[5]!.sections.map(({ key }) => key)).toEqual(["punishments"]);
+  expect(areas[6]!.sections.map(({ key }) => key)).toEqual(["download", "delete"]);
   expect(accountAreas({ locale: "pt" })[0]!.label).toBe("Perfil");
 });
 

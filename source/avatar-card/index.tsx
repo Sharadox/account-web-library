@@ -1,10 +1,10 @@
 "use client";
 import { Suspense, use, useRef, useState, type ChangeEvent } from "react";
-import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
@@ -71,18 +71,25 @@ function AvatarView({
             aria-label={say(words.chooseAvatar, locale)}
             onChange={(event) => void change(event)}
           />
-          <Button
+          <WayButton
+            way={{ action: "avatar", way: "write" }}
             look="secondary"
             icon="plus"
             disabled={!account || pending !== null}
             onClick={() => input.current!.click()}
           >
             {say(words.chooseAvatar, locale)}
-          </Button>
+          </WayButton>
           {url && (
-            <Button look="secondary" icon="trash" disabled={pending !== null} onClick={() => void remove()}>
+            <WayButton
+              way={{ action: "avatar", way: "delete" }}
+              look="secondary"
+              icon="trash"
+              disabled={pending !== null}
+              onClick={() => void remove()}
+            >
               {say(words.removeAvatar, locale)}
-            </Button>
+            </WayButton>
           )}
         </div>
       }

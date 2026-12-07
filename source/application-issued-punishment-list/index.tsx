@@ -39,6 +39,8 @@ export function ApplicationIssuedPunishmentList({
   return (
     <IdentifierList
       locale={locale}
+      addWay={{ action: "issued-punishment", way: "create" }}
+      deleteWay={{ action: "issued-punishment", way: "delete" }}
       title={say(text.issuedPunishments, locale)}
       description={say(text.issuedPunishmentsText, locale)}
       addLabel={say(text.issuePunishment, locale)}

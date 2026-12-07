@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { PunishmentReviewList } from "@sharadox/account-web-library/punishment-review-list";
 import type {
   PunishmentReviewListProperties,
@@ -71,4 +72,18 @@ test("each review: the Rule, the Application, who, when and why; Uphold and Lift
 test("nothing to decide", async () => {
   await act(async () => render(list({ punishmentReviews: Promise.resolve([]) })));
   expect(screen.getByText("No Punishment Reviews to decide.")).toBeTruthy();
+});
+
+test("when a Role prohibits deciding Punishment Reviews, both decisions are disabled up front, with why", async () => {
+  await act(async () =>
+    render(
+      withProhibitions(list({ punishmentReviews: Promise.resolve([review("r1")]) }), [
+        "punishment-review-decision",
+        "create",
+      ]),
+    ),
+  );
+  const decisions = screen.getAllByRole("button").filter((button) => button.getAttribute("aria-label") === null);
+  expect(decisions).toHaveLength(2);
+  for (const button of decisions) expect(isProhibited(button)).toBe(true);
 });
