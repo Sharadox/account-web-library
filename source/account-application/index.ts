@@ -42,13 +42,15 @@ export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
   { identifier: "identifier", ways: { write: authenticated } },
   { identifier: "identifier-availability", ways: { read: free } },
   { identifier: "issued-punishment", ways: { create: authenticated, read: free, delete: authenticated } },
-  { identifier: "punishment", ways: { write: authenticated, delete: authenticated } },
+  { identifier: "punishment", ways: { create: authenticated, delete: authenticated } },
   { identifier: "punishment-review", ways: { create: free, read: free } },
   { identifier: "punishment-review-decision", ways: { create: authenticated } },
+  { identifier: "punishment-role", ways: { create: authenticated, delete: authenticated } },
   { identifier: "role", ways: { create: authenticated, delete: authenticated } },
   { identifier: "role-action", ways: { write: authenticated, delete: authenticated } },
   { identifier: "role-assignment", ways: { create: authenticated, delete: authenticated } },
   { identifier: "rule", ways: { read: free, write: authenticated, delete: authenticated } },
+  { identifier: "rule-punishment", ways: { write: authenticated, delete: authenticated } },
   { identifier: "sign-in", ways: { delete: free } },
 ];
 

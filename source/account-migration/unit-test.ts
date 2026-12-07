@@ -85,6 +85,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0006-punishment-lifted",
     "0007-role-and-way",
     "0008-audit-everywhere",
+    "0009-granular-punishment-actions",
   ]);
   const tables = await sql<{
     name: string;
@@ -1456,6 +1457,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0006-punishment-lifted",
       "0007-role-and-way",
       "0008-audit-everywhere",
+      "0009-granular-punishment-actions",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1630,7 +1632,11 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
     await run(sql`insert into punishment_review_decision (punishment_review_id, punishment_review_outcome_id, decided_at)
       select ${review.id}, id, '2026-03-01T00:30:00Z' from punishment_review_outcome`);
 
-    expect(await migrateAccount(old.database)).toEqual(["0007-role-and-way", "0008-audit-everywhere"]);
+    expect(await migrateAccount(old.database)).toEqual([
+      "0007-role-and-way",
+      "0008-audit-everywhere",
+      "0009-granular-punishment-actions",
+    ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
     const ways = await rows<{ application: string; identifier: string; way: string; required: boolean }>(sql`
@@ -1859,7 +1865,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       .insertInto("rate_limit_bucket")
       .values({ key: "k", tokens: 1, updated_at: new Date(5_000) })
       .execute();
-    expect(await migrateAccount(old.database)).toEqual(["0008-audit-everywhere"]);
+    expect(await migrateAccount(old.database)).toEqual(["0008-audit-everywhere", "0009-granular-punishment-actions"]);
     for (const table of [
       "account_migration",
       "protection_migration",
@@ -1949,4 +1955,118 @@ test("a time that must come after a row's creation does: an issued Punishment's 
     .insertInto("access_expiry")
     .values({ access_id: accessId, expires_at: new Date(10_001) })
     .execute();
+});
+
+test("0009 gives the account system's Punishment work its own Actions and ways, the Index Role permitting and the Ban Role prohibiting each", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 8), { table: ACCOUNT_MIGRATION_TABLE });
+    const id = async (database: Kysely<AccountServerDatabase>, query: ReturnType<typeof sql<{ id: string }>>) =>
+      (await query.execute(database)).rows[0]!.id;
+    const owner = await old.database.transaction().execute(async (transaction) => {
+      const created = await id(transaction, sql`insert into account (name) values ('Ana') returning id`);
+      await sql`with identifier_row as (insert into identifier (value) values ('ana') returning id)
+        insert into account_identifier (account_id, identifier_id) select ${created}, id from identifier_row`.execute(
+        transaction,
+      );
+      await sql`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, 'ana@example.com' from contact_row),
+        link as (insert into account_contact (account_id, contact_id) select ${created}, id from contact_row returning id),
+        method as (insert into authentication_method (account_id) values (${created}) returning id)
+        insert into contact_authentication_method (authentication_method_id, account_contact_id)
+        select method.id, link.id from method, link`.execute(transaction);
+      return created;
+    });
+    // The account system's Application (it has issued-punishment) as 0.13 set it up, with punishment:write; and
+    // another Application with its owner's own punishment:write.
+    const [site, shop] = await old.database.transaction().execute(async (transaction) => {
+      const made: string[] = [];
+      for (const identifier of ["site", "shop"]) {
+        const application = await id(
+          transaction,
+          sql`insert into application (identifier, owner_account_id) values (${identifier}, ${owner}) returning id`,
+        );
+        made.push(application);
+        const punishment = await id(
+          transaction,
+          sql`insert into action (application_id, identifier) values (${application}, 'punishment') returning id`,
+        );
+        const write = await id(
+          transaction,
+          sql`insert into action_write (action_id) values (${punishment}) returning id`,
+        );
+        await sql`insert into authentication_required_action_write (action_write_id) values (${write})`.execute(
+          transaction,
+        );
+        for (const [role, effect] of [
+          ["index", "permission"],
+          ["ban", "prohibition"],
+        ] as const) {
+          const roleId = await id(
+            transaction,
+            sql`insert into role (application_id, identifier) values (${application}, ${role}) returning id`,
+          );
+          const link = await id(
+            transaction,
+            sql`insert into role_action_write (role_id, action_write_id) values (${roleId}, ${write}) returning id`,
+          );
+          await sql`insert into ${sql.table(`role_action_write_${effect}`)} (role_action_write_id) values (${link})`.execute(
+            transaction,
+          );
+        }
+        if (identifier === "site") {
+          const issued = await id(
+            transaction,
+            sql`insert into action (application_id, identifier) values (${application}, 'issued-punishment') returning id`,
+          );
+          await sql`insert into action_read (action_id) values (${issued})`.execute(transaction);
+        }
+      }
+      return made;
+    });
+    expect(await migrateAccount(old.database)).toEqual(["0009-granular-punishment-actions"]);
+    const ways = async (application: string) =>
+      (
+        await sql<{ way: string }>`select a.identifier || ':' || w.way || ':' || w.authenticated as way from action a
+          join (select action_id, 'create' as way, exists (select 1 from authentication_required_action_create r where r.action_create_id = x.id) as authenticated from action_create x
+            union all select action_id, 'read', exists (select 1 from authentication_required_action_read r where r.action_read_id = x.id) from action_read x
+            union all select action_id, 'write', exists (select 1 from authentication_required_action_write r where r.action_write_id = x.id) from action_write x
+            union all select action_id, 'delete', exists (select 1 from authentication_required_action_delete r where r.action_delete_id = x.id) from action_delete x) w
+            on w.action_id = a.id
+          where a.application_id = ${application} and a.identifier <> 'issued-punishment' order by 1`.execute(
+          old.database,
+        )
+      ).rows.map(({ way }) => way);
+    expect(await ways(site!)).toEqual([
+      "punishment-role:create:true",
+      "punishment-role:delete:true",
+      "punishment:create:true",
+      "rule-punishment:delete:true",
+      "rule-punishment:write:true",
+    ]);
+    // Another Application's own Actions are its owner's: untouched.
+    expect(await ways(shop!)).toEqual(["punishment:write:true"]);
+    const links = async (role: string, effect: "permission" | "prohibition") => {
+      let count = 0;
+      for (const way of ["create", "read", "write", "delete"]) {
+        const { rows } = await sql<{
+          count: number;
+        }>`select count(*)::int as count from ${sql.table(`role_action_${way}`)} l
+          join ${sql.table(`role_action_${way}_${effect}`)} t on ${sql.ref(`t.role_action_${way}_id`)} = l.id
+          join role r on r.id = l.role_id where r.application_id = ${site!} and r.identifier = ${role}`.execute(
+          old.database,
+        );
+        count += rows[0]!.count;
+      }
+      return count;
+    };
+    expect(await links("index", "permission")).toBe(5);
+    expect(await links("ban", "prohibition")).toBe(5);
+    expect(await links("index", "prohibition")).toBe(0);
+    expect(await links("ban", "permission")).toBe(0);
+    expect(await migrateAccount(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
 });

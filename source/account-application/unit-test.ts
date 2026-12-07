@@ -31,6 +31,11 @@ test("the account system's own Actions are nouns with ways; the Ban exceptions a
   });
   expect(ways("sign-in")).toEqual({ delete: { requiresAuthentication: false } });
   expect(ways("identifier").write?.requiresAuthentication).toBe(true);
+  // As granular as possible: a way named create is never done through write.
+  const authenticated = { requiresAuthentication: true };
+  expect(ways("punishment")).toEqual({ create: authenticated, delete: authenticated });
+  expect(ways("punishment-role")).toEqual({ create: authenticated, delete: authenticated });
+  expect(ways("rule-punishment")).toEqual({ write: authenticated, delete: authenticated });
   expect(OBSOLETE_ACCOUNT_ACTIONS).toEqual(["account-addition"]);
   for (const obsolete of OBSOLETE_ACCOUNT_ACTIONS) expect(keys).not.toContain(obsolete);
 });
