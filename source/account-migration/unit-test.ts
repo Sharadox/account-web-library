@@ -88,7 +88,6 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0009-granular-punishment-actions",
     "0010-audit-column-rename",
     "0011-ban-exception-add",
-    "0012-deploy-migration-check",
   ]);
   const tables = await sql<{
     name: string;
@@ -1463,7 +1462,6 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
-      "0012-deploy-migration-check",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1644,7 +1642,6 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
-      "0012-deploy-migration-check",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1890,7 +1887,6 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
-      "0012-deploy-migration-check",
     ]);
     for (const table of [
       "account_migration",
@@ -2055,7 +2051,6 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
-      "0012-deploy-migration-check",
     ]);
     const ways = async (application: string) =>
       (
@@ -2153,11 +2148,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       old.database,
     );
 
-    expect(await migrateAccount(old.database)).toEqual([
-      "0010-audit-column-rename",
-      "0011-ban-exception-add",
-      "0012-deploy-migration-check",
-    ]);
+    expect(await migrateAccount(old.database)).toEqual(["0010-audit-column-rename", "0011-ban-exception-add"]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
       await rows(sql`select identifier, created_at, created_by, last_updated_at, last_updated_by from rule order by 1`),
@@ -2331,7 +2322,7 @@ test("0011 lets a banned account download its data and read and change its Commu
       }
       return made;
     });
-    expect(await migrateAccount(old.database)).toEqual(["0011-ban-exception-add", "0012-deploy-migration-check"]);
+    expect(await migrateAccount(old.database)).toEqual(["0011-ban-exception-add"]);
     const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
       (
         await sql<{ link: string }>`select a.identifier || ':' || l.way as link from role r
@@ -2353,23 +2344,6 @@ test("0011 lets a banned account download its data and read and change its Commu
     // Another Application's Roles are its owner's: untouched.
     expect(await links(shop!, "ban", "prohibition")).toEqual(all.filter((link) => link !== "issued-punishment:read"));
     expect(await migrateAccount(old.database)).toEqual([]);
-  } finally {
-    await old.close();
-  }
-});
-
-test("0012 changes nothing: it shows the deploy step applying a migration (the build log names it; no request runs one)", async () => {
-  const old = await createMemoryDatabase<AccountServerDatabase>();
-  try {
-    await migrate(old.database, accountMigrations.slice(0, 11), { table: ACCOUNT_MIGRATION_TABLE });
-    const schema = async () =>
-      (
-        await sql<{ shape: string }>`select table_name || '.' || column_name || ':' || data_type as shape
-          from information_schema.columns where table_schema = 'index' order by 1`.execute(old.database)
-      ).rows;
-    const before = await schema();
-    expect(await migrateAccount(old.database)).toEqual(["0012-deploy-migration-check"]);
-    expect(await schema()).toEqual(before);
   } finally {
     await old.close();
   }

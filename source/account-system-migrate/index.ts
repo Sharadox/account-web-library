@@ -9,7 +9,7 @@ import { migrateAccount } from "@sharadox/account-web-library/account-migration"
  * applied, each as `<library>/<migration>` (`account/0011-ban-exception-add`).
  *
  * @example
- * const applied = await migrateAccountSystem(database); // ["account/0012-…"], or [] when up to date
+ * const applied = await migrateAccountSystem(database); // ["account/0011-…"], or [] when up to date
  */
 export async function migrateAccountSystem<Schema>(database: Kysely<Schema>): Promise<string[]> {
   const protection = await migrateProtection(database);
