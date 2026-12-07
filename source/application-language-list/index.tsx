@@ -29,6 +29,8 @@ export function ApplicationLanguageList({
   return (
     <IdentifierList
       locale={locale}
+      addWay={{ action: "application-language", way: "write" }}
+      deleteWay={{ action: "application-language", way: "write" }}
       title={say(text.languages, locale)}
       description={say(text.languagesText, locale)}
       addLabel={say(text.addLanguage, locale)}

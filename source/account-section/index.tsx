@@ -1,14 +1,16 @@
+import { WayGate } from "@sharadox/account-web-library/way-gate";
 import styles from "./index.module.scss";
 import type { AccountSectionProperties } from "@sharadox/account-web-library/account-section/type";
 
 /**
  * One section of an area's page, the place its side menu jumps to: a heading, an optional line under it, and its
- * content. It stops below the site's fixed bar when jumped to.
+ * content. It stops below the site's fixed bar when jumped to. With `read`, an account that may not read its content
+ * sees a short notice in its place.
  *
  * @example
  * <AccountSection id="devices" title="Devices"><DevicePanel … /></AccountSection>
  */
-export function AccountSection({ id, title, description, hideTitle, children }: AccountSectionProperties) {
+export function AccountSection({ id, title, description, hideTitle, read, children }: AccountSectionProperties) {
   const titleId = `${id}-title`;
   return (
     <section
@@ -24,7 +26,7 @@ export function AccountSection({ id, title, description, hideTitle, children }: 
           {description && <div className={styles.description}>{description}</div>}
         </header>
       )}
-      {children}
+      <WayGate way={read}>{children}</WayGate>
     </section>
   );
 }

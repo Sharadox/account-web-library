@@ -43,6 +43,8 @@ export function ApplicationRuleList({
     <IdentifierList
       locale={locale}
       more={more}
+      addWay={{ action: "rule", way: "write" }}
+      deleteWay={{ action: "rule", way: "delete" }}
       title={say(text.rules, locale)}
       addLabel={say(text.addRule, locale)}
       fieldLabel={say(text.identifier, locale)}

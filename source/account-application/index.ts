@@ -4,11 +4,19 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import type { AccountAction, AccountActionWay } from "@sharadox/account-web-library/account-application/type";
 import { setActionWays } from "@sharadox/account-web-library/action";
 import { setApplicationLanguages } from "@sharadox/account-web-library/application-language";
-import { BAN_PUNISHMENT, BAN_ROLE } from "@sharadox/account-web-library/ban-state";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { INDEX_ROLE, setRoleWay } from "@sharadox/account-web-library/role";
 import { WAYS } from "@sharadox/account-web-library/way";
+
+/**
+ * The identifier of the Ban Role the server's Application is set up with: a Role like any other, prohibiting every way
+ * but `BAN_EXCEPTIONS`. Nothing else in the account system treats it apart: Roles, Permissions and Prohibitions decide.
+ */
+export const BAN_ROLE = "ban";
+
+/** The identifier of the Ban Punishment the server's Application is set up with (it gives the Ban Role while issued). */
+export const BAN_PUNISHMENT = "ban";
 
 const free = { requiresAuthentication: false } as const;
 const authenticated = { requiresAuthentication: true } as const;
@@ -35,6 +43,7 @@ export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
   { identifier: "authentication-method", ways: { read: free } },
   { identifier: "authentication-method-requirement", ways: { write: authenticated } },
   { identifier: "authenticator-application", ways: { create: authenticated, delete: authenticated } },
+  { identifier: "authorization", ways: { read: free } },
   { identifier: "avatar", ways: { read: free, write: free, delete: free } },
   { identifier: "communication", ways: { read: free, write: free, delete: free } },
   { identifier: "communication-setting", ways: { read: free, write: free } },
@@ -55,8 +64,9 @@ export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
 ];
 
 /**
- * The ways the Ban Role doesn't prohibit: an account under a Ban still sees its Ban, asks for a Punishment Review,
- * downloads its data, reads and changes its Communication settings, signs out and deletes its account.
+ * The ways the Ban Role doesn't prohibit: an account under a Ban still sees its Punishments, asks for a Punishment
+ * Review, downloads its data, reads and changes its Communication settings, signs out, deletes its account, and reads
+ * what it may do (its Authorizations: every way's answer, so a program disables what it may not, as the screens do).
  */
 export const BAN_EXCEPTIONS: readonly AccountActionWay[] = [
   { actionIdentifier: "account-punishment", way: "read" },
@@ -66,6 +76,7 @@ export const BAN_EXCEPTIONS: readonly AccountActionWay[] = [
   { actionIdentifier: "account-export", way: "read" },
   { actionIdentifier: "communication-setting", way: "read" },
   { actionIdentifier: "communication-setting", way: "write" },
+  { actionIdentifier: "authorization", way: "read" },
 ];
 
 /** Actions of earlier versions of the server's Application that setting it up deletes when it finds them. */

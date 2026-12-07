@@ -377,10 +377,13 @@ punishments: { issuedPunishmentId, punishmentIdentifier, endsAt }[], deliver }` 
 - `/punishment-lift`: `liftPunishment(server, { actorAccountId, issuedPunishmentId })` (deleted, with its reviews).
 - `/punishment-list`: `activeIssuedPunishments(database, { accountId, applicationId?, now? })` → `{ issuedPunishmentId,
 applicationIdentifier, punishmentIdentifier, ruleIdentifier, roleIdentifiers, createdAt, endsAt, reviewCount }[]`;
-  `listIssuedPunishments(database, { actorAccountId, applicationId })` (owner only). `/ban-state`: `BAN_ROLE`,
-  `BAN_PUNISHMENT` (both `ban`), `banState(database, { accountId, applicationId, now? })` → `{ banned: false }` or `{
-banned: true, endsAt, issuedPunishmentIds }` (its issued Punishments in force there giving the Ban Role), for the Ban
-  screen; what a banned account may do is decided by `may` (the Ban Role's Prohibitions).
+  `listIssuedPunishments(database, { actorAccountId, applicationId })` (owner only). `BAN_ROLE` and `BAN_PUNISHMENT`
+  (both `ban`, `/account-application`) are only what the server's Application is set up with: nothing treats them
+  apart; what an account under a Ban may do is decided by `may`, like any Role's Prohibitions.
+- `/way-answer-list`: `listWayAnswers(database, { access, applicationIdentifier, now? })` → `{ actionIdentifier, way,
+allowed, reason? }[]`: what `may` answers for every way of every Action of the Application, in a few queries (the
+  same checks, in `listActions` order). For screens that disable what the account may not do, and the API operation that
+  tells programs (the `authorization` Action's `read` way, among `BAN_EXCEPTIONS`).
 - `/punishment-review`: `requestPunishmentReview(database, { accountId, issuedPunishmentId, statement })`
   (`PUNISHMENT_REVIEW_LIMIT` 2, `PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH`), `listPunishmentReviews(database, {
 actorAccountId })`. `/punishment-review-decide`: `decidePunishmentReview(database, { actorAccountId,
@@ -483,11 +486,13 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
 ### Account Settings: `/<locale>/account`
 
 - Layout: `accountAreas({ locale })` (Profile at `/<locale>/account`; Authentication `/authentication-methods`,
-  Access `/access`, Communications `/communications`, Applications `/applications`, Data `/data` under it),
+  Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
+  under it),
   `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
   `accountAuthenticationPath(locale, returnAddress?)`, `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })` (in a
   layout: the areas across the top, a sticky side menu that glides to each section and marks the one being read) and
-  `AccountSection({ id, title, description?, hideTitle? })`.
+  `AccountSection({ id, title, description?, hideTitle?, read? })` (`read`: the way that reads its content; a notice
+  takes its place when the account may not).
 - **Profile:** `AvatarCard({ locale, account: Promise<{ name, avatarUrl }>, changeAvatar(form /* "avatar" file */),
 removeAvatar() })` (PNG, JPEG, GIF, WebP, AVIF or SVG, shown as uploaded; the site's `changeAvatar` passes the file's
   `name` as `fileName` and its `type` as `contentType` to `setAvatar`); `NameCard({ locale, name: Promise<string>,
@@ -530,16 +535,25 @@ deleteApplication(applicationId), …ApplicationActions })` (`/application-list/
 punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
 - **Data:** `DownloadPanel({ locale, href })`; `AccountDeleteCard({ locale, identifier: Promise<string>,
 deleteAccount() })` (the Identifier typed to confirm; the Applications it owns go too).
+- **Punishments:** `AccountPunishmentList({ locale, punishments: Promise<AccountPunishmentView[]>, words,
+requestPunishmentReview({ issuedPunishmentId, statement }) })`: the account's Punishments in force, each with its Rule,
+  the Punishment, a countdown to its end (or Permanent) and "Ask for a Punishment Review" (two at most).
+- **What the account may do:** `WayRefusalProvider({ locale, answers: Promise<WayAnswer[] | null>, children })` (the
+  page computes `listWayAnswers` on the server) gives every control below it what the account may not do:
+  `WayButton` (`Button` with `way: { action, way }`), `WaySwitch`, `WayTip` (any control and its refusal) and
+  `useWayRefusal(way)` → `{ disabled, refusal? }` disable themselves up front with a tip saying why (a Prohibition,
+  or no Permission; a way that asks for a recent Authentication stays enabled); `WayGate({ way, children })` and
+  `AccountSection`'s `read` put a short notice where content the account may not read would be. Every list and card
+  passes its ways (`IdentifierList`'s `addWay`, `deleteWay`; `EditablePanel`'s `way`). The server still refuses
+  every operation with `may`; this is a courtesy.
 - Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size? })`, `formatAccountTime(iso,
 locale)`, `AccountTheme({ theme })`.
 
-### Ban, navigation, Rules, Sign In with an Application
+### Navigation, Rules, Sign In with an Application
 
-- `BanScreen({ locale, ban: Promise<{ endsAt, punishments: { issuedPunishmentId, applicationIdentifier,
-punishmentIdentifier, ruleIdentifier, endsAt, reviewCount }[] }>, words, requestPunishmentReview({ issuedPunishmentId,
-statement }), deleteAccount(), signOut(form), addAccountHref, children? })`:
-  the only screen of a banned account (the countdown or "Permanent Ban", Punishment Reviews left of two), with
-  `children` below for what else it can still do (Download Data, its Communication settings).
+- An account under a Ban (or any Prohibition) uses the same pages and navigation as any other: a section it may not
+  read shows a notice, a control it may not use is disabled with a tip. The Punishments area (`/account/punishments`)
+  is where every account sees its Punishments and asks for Punishment Reviews.
 - `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
   only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening

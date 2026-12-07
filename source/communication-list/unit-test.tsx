@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { CommunicationList } from "@sharadox/account-web-library/communication-list";
 import type { CommunicationListProperties } from "@sharadox/account-web-library/communication-list/type";
 
@@ -104,4 +105,11 @@ test("the next page comes as the list's end scrolls near, with a skeleton while 
   await act(async () => finish({ items: [communications[2]!], nextCursor: null }));
   expect(screen.getByText("order-shipped")).toBeTruthy();
   expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+});
+
+test("when a Role prohibits changing Communication settings, every switch is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(list(), ["communication-setting", "write"])));
+  const switches = screen.getAllByRole("switch");
+  expect(switches.length).toBeGreaterThan(0);
+  for (const control of switches) expect(isProhibited(control)).toBe(true);
 });

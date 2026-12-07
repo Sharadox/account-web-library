@@ -16,6 +16,7 @@ function NameView({ locale, name, changeName }: Shown) {
   return (
     <Card description={say(ACCOUNT_WORDS.profile.nameText, locale)}>
       <EditablePanel
+        way={{ action: "account-name", way: "write" }}
         locale={locale}
         label={label}
         view={name ?? <SkeletonValue width="12ch" label={say(ACCOUNT_WORDS.common.loading, locale)} />}

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { NameCard } from "@sharadox/account-web-library/name-card";
 import type { NameCardProperties } from "@sharadox/account-web-library/name-card/type";
 
@@ -34,4 +35,9 @@ test("the Name read-only; Edit, Save shows the new one at once; a refusal brings
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(screen.getByRole("alert").textContent).toBe("A name has 1 to 50 characters.");
+});
+
+test("when a Role prohibits changing the Name, Edit is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(card({}), ["account-name", "write"])));
+  expect(isProhibited(screen.getByRole("button", { name: "Edit" }))).toBe(true);
 });

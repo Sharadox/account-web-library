@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { PunishmentReviewList } from "@sharadox/account-web-library/punishment-review-list";
 import type {
   PunishmentReviewListProperties,
@@ -95,4 +96,18 @@ test("the next page comes as the list's end scrolls near, with a skeleton while 
   await act(async () => finish({ items: [review("9")], nextCursor: null }));
   expect(screen.getByText("Statement 9")).toBeTruthy();
   expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+});
+
+test("when a Role prohibits deciding Punishment Reviews, both decisions are disabled up front, with why", async () => {
+  await act(async () =>
+    render(
+      withProhibitions(list({ punishmentReviews: Promise.resolve({ items: [review("r1")], nextCursor: null }) }), [
+        "punishment-review-decision",
+        "create",
+      ]),
+    ),
+  );
+  const decisions = screen.getAllByRole("button").filter((button) => button.getAttribute("aria-label") === null);
+  expect(decisions).toHaveLength(2);
+  for (const button of decisions) expect(isProhibited(button)).toBe(true);
 });

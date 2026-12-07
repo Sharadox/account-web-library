@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
-import { banState } from "@sharadox/account-web-library/ban-state";
+import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
 import { requestPunishmentReview } from "@sharadox/account-web-library/punishment-review";
 import { decidePunishmentReview } from "@sharadox/account-web-library/punishment-review-decide";
@@ -73,7 +73,7 @@ test("upheld keeps the Punishment and records the decision, once", async () => {
       .select(["punishment_review_outcome.identifier as outcome", "punishment_review_decision.created_at"])
       .execute(),
   ).toEqual([{ outcome: "upheld", created_at: new Date(5_000) }]);
-  expect((await banState(database, { accountId: ana, applicationId: shopId })).banned).toBe(true);
+  expect((await activeIssuedPunishments(database, { accountId: ana, applicationId: shopId })).length > 0).toBe(true);
   expect(
     await decidePunishmentReview(context.server, {
       actorAccountId: owner,
@@ -105,7 +105,7 @@ test("lifted deletes the Punishment, its reviews with it; the account is told ei
   expect(await database.selectFrom("application_communication").select("account_id").execute()).toEqual([
     { account_id: ana },
   ]);
-  expect(await banState(database, { accountId: ana, applicationId: shopId })).toEqual({ banned: false });
+  expect(await activeIssuedPunishments(database, { accountId: ana, applicationId: shopId })).toEqual([]);
   expect(await database.selectFrom("punishment_review").select("id").execute()).toEqual([]);
 });
 

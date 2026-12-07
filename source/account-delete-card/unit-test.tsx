@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { AccountDeleteCard } from "@sharadox/account-web-library/account-delete-card";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
@@ -49,4 +50,9 @@ test("Delete Account asks for the Identifier, typed in any case; a refusal says 
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "ANA" } });
   await act(async () => fireEvent.submit(screen.getByRole("textbox").closest("form")!));
   expect(screen.getByText("Deleted.")).toBeTruthy();
+});
+
+test("when a Role prohibits deleting the Account, its button is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(card(Promise.resolve("ana")), ["account", "delete"])));
+  expect(isProhibited(screen.getByRole("button", { name: "Delete Account" }))).toBe(true);
 });

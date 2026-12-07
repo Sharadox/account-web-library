@@ -30,6 +30,8 @@ export function ApplicationAddressList({
     <IdentifierList
       locale={locale}
       more={more}
+      addWay={{ action: "application-address", way: "create" }}
+      deleteWay={{ action: "application-address", way: "delete" }}
       title={say(text.returnAddresses, locale)}
       addLabel={say(text.addReturnAddress, locale)}
       fieldLabel={say(text.returnAddress, locale)}

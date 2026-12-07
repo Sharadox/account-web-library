@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { createApplication } from "@sharadox/account-web-library/application";
-import { banState } from "@sharadox/account-web-library/ban-state";
+import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import { listApplicationCommunications } from "@sharadox/account-web-library/communication";
 import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
@@ -66,7 +66,7 @@ test("the owner of the Punishment's Application lifts it: it is deleted with its
   });
   expect(await database.selectFrom("issued_punishment").select("id").execute()).toEqual([]);
   expect(await database.selectFrom("punishment_review").select("id").execute()).toEqual([]);
-  expect((await banState(database, { accountId: ana, applicationId: shopId })).banned).toBe(false);
+  expect((await activeIssuedPunishments(database, { accountId: ana, applicationId: shopId })).length > 0).toBe(false);
 });
 
 test("lifting tells the account (punishment-lifted), in its bell and by Email, each where it has it on", async () => {

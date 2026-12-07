@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { AuthenticatorApplicationList } from "@sharadox/account-web-library/authenticator-application-list";
 import type {
   AuthenticatorApplicationListProperties,
@@ -146,4 +147,21 @@ test("the next page comes as the list's end scrolls near, with a skeleton while 
   );
   expect(screen.getByText("Aug 1, 2026, 1:05 PM", { exact: false })).toBeTruthy();
   expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+});
+
+test("what a Role prohibits (adding, removing, requiring) is disabled up front, with why", async () => {
+  await act(async () =>
+    render(
+      withProhibitions(
+        list({}),
+        ["authenticator-application", "create"],
+        ["authenticator-application", "delete"],
+        ["authentication-method-requirement", "write"],
+      ),
+    ),
+  );
+  const [add] = screen.getAllByRole("button", { name: /Add/ });
+  expect(isProhibited(add!)).toBe(true);
+  for (const button of screen.getAllByRole("button", { name: "Remove" })) expect(isProhibited(button)).toBe(true);
+  for (const control of screen.getAllByRole("switch")) expect(isProhibited(control)).toBe(true);
 });

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { ApplicationAccountList } from "@sharadox/account-web-library/application-account-list";
 import type { ApplicationAccountListProperties } from "@sharadox/account-web-library/application-account-list/type";
 
@@ -115,4 +116,9 @@ test("the next page comes as the list's end scrolls near, with a skeleton while 
   );
   expect(screen.getByText("blog")).toBeTruthy();
   expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+});
+
+test("when a Role prohibits deleting Application Accounts, Delete is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(list(), ["application-account", "delete"])));
+  expect(isProhibited(cardDelete())).toBe(true);
 });

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { CommunicationInbox } from "@sharadox/account-web-library/communication-inbox";
 import type { CommunicationInboxProperties } from "@sharadox/account-web-library/communication-inbox/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -107,4 +108,10 @@ test("the next page comes as the list's end scrolls near, with a skeleton while 
   await act(async () => finish({ items: [communications[1]!], nextCursor: null }));
   expect(screen.getByText("order-shipped")).toBeTruthy();
   expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+});
+
+test("what a Role prohibits (marking as read, deleting) is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(inbox(), ["communication", "write"], ["communication", "delete"])));
+  for (const button of screen.getAllByRole("button", { name: /Mark as Read|Delete/ }))
+    expect(isProhibited(button)).toBe(true);
 });

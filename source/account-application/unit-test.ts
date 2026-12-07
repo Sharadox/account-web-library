@@ -26,7 +26,7 @@ test("the account system's own Actions are nouns with ways; the Ban exceptions a
   const ways = (identifier: string) => ACCOUNT_ACTIONS.find((action) => action.identifier === identifier)!.ways;
   for (const { actionIdentifier, way } of BAN_EXCEPTIONS) expect(ways(actionIdentifier)[way]).toBeDefined();
   // A banned account can only download its data, appeal, change its Communication settings, delete itself and sign out
-  // (and see its Punishments).
+  // (and see its Punishments, and what it may do).
   expect(BAN_EXCEPTIONS).toEqual([
     { actionIdentifier: "account-punishment", way: "read" },
     { actionIdentifier: "punishment-review", way: "create" },
@@ -35,7 +35,10 @@ test("the account system's own Actions are nouns with ways; the Ban exceptions a
     { actionIdentifier: "account-export", way: "read" },
     { actionIdentifier: "communication-setting", way: "read" },
     { actionIdentifier: "communication-setting", way: "write" },
+    // What the account may do, so a program can disable what it may not, as the site's screens do.
+    { actionIdentifier: "authorization", way: "read" },
   ]);
+  expect(ways("authorization")).toEqual({ read: { requiresAuthentication: false } });
   expect(ways("account")).toEqual({
     read: { requiresAuthentication: false },
     delete: { requiresAuthentication: true },

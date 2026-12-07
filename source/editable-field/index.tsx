@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@sharadox/interface-web-library/button";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { useToast } from "@sharadox/interface-web-library/toast";
@@ -24,6 +25,7 @@ export function EditablePanel({
   fields,
   onSave,
   editLabel,
+  way,
   extra,
   note,
   ready = true,
@@ -81,9 +83,9 @@ export function EditablePanel({
           {!pending && (
             <div className={styles.actions}>
               {extra}
-              <Button look="secondary" icon="pencil" disabled={!ready} onClick={() => setEditing(true)}>
+              <WayButton way={way} look="secondary" icon="pencil" disabled={!ready} onClick={() => setEditing(true)}>
                 {editLabel ?? say(common.edit, locale)}
-              </Button>
+              </WayButton>
             </div>
           )}
         </div>

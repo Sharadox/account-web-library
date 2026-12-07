@@ -4,6 +4,7 @@ import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { TextField } from "@sharadox/interface-web-library/text-field";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
@@ -38,9 +39,15 @@ function DeleteView({
       tone="danger"
       description={say(words.deleteText, locale)}
       action={
-        <Button look="danger" icon="trash" disabled={identifier === undefined} onClick={() => setOpen(true)}>
+        <WayButton
+          way={{ action: "account", way: "delete" }}
+          look="danger"
+          icon="trash"
+          disabled={identifier === undefined}
+          onClick={() => setOpen(true)}
+        >
           {say(words.deleteAccount, locale)}
-        </Button>
+        </WayButton>
       }
     >
       <Dialog

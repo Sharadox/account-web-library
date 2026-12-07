@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Button } from "@sharadox/interface-web-library/button";
 import { CopyButton } from "@sharadox/interface-web-library/copy-button";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
@@ -61,13 +61,24 @@ export function ApplicationSecretCard({
           </p>
         </div>
         <div className={styles.buttons}>
-          <Button look="secondary" icon="key" pending={creating} onClick={() => void create()}>
+          <WayButton
+            way={{ action: "application-secret", way: "create" }}
+            look="secondary"
+            icon="key"
+            pending={creating}
+            onClick={() => void create()}
+          >
             {say(text.createSecret, locale)}
-          </Button>
+          </WayButton>
           {shown && (
-            <Button look="plain" icon="trash" onClick={() => void remove()}>
+            <WayButton
+              way={{ action: "application-secret", way: "delete" }}
+              look="plain"
+              icon="trash"
+              onClick={() => void remove()}
+            >
               {say(text.removeSecret, locale)}
-            </Button>
+            </WayButton>
           )}
         </div>
       </div>

@@ -1,10 +1,10 @@
 "use client";
 import { Suspense, use, useState, type ReactNode } from "react";
-import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -54,9 +54,15 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses, 
       <article key={access?.id ?? index} className={styles.item} aria-busy={busy || undefined}>
         <Card
           action={
-            <Button look="secondary" icon="trash" disabled={!access || busy} onClick={() => void remove(access!.id)}>
+            <WayButton
+              way={{ action: "access", way: "delete" }}
+              look="secondary"
+              icon="trash"
+              disabled={!access || busy}
+              onClick={() => void remove(access!.id)}
+            >
               {say(common.delete, locale)}
-            </Button>
+            </WayButton>
           }
         >
           {(access?.current || busy) && (
@@ -117,9 +123,16 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses, 
       {pages.loading && card(undefined, -1)}
       {pages.sentinel}
       <div className={styles.footer}>
-        <Button look="danger" icon="sign-out" disabled={loading} pending={signingOut} onClick={() => void signOutAll()}>
+        <WayButton
+          way={{ action: "access", way: "delete" }}
+          look="danger"
+          icon="sign-out"
+          disabled={loading}
+          pending={signingOut}
+          onClick={() => void signOutAll()}
+        >
           {say(text.signOutAll, locale)}
-        </Button>
+        </WayButton>
       </div>
     </div>
   );
