@@ -1768,12 +1768,6 @@ export const accountMigrations: Migration[] = [
           and role.application_id in (select application_id from action where identifier = 'issued-punishment'));
     `,
   },
-  {
-    // Changes nothing. The first migration applied by the deploy step (`migrateAccountSystem` in the site's build,
-    // before the new code serves anyone), to show it working: the build log names it, and no request runs it.
-    name: "0012-deploy-migration-check",
-    sql: "select 1",
-  },
 ];
 
 /**
