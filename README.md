@@ -58,7 +58,7 @@ const server: AccountServer = {
 await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when the server starts
 ```
 
-- `/account-preparation`: `prepareAccountSystem(server, { owner: { name, identifier, email } | null, rules: {
+- `/account-prepare`: `prepareAccountSystem(server, { owner: { name, identifier, email } | null, rules: {
 identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applicationId }` or null (no owner yet). It
   runs the migrations (protection, then account), makes the owner's account, the site's Application
   (`setUpAccountApplication`) and its public Rules (one left out is deleted), and the test accounts for previews only
@@ -76,7 +76,7 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
   `s3:prefix = <branch>/*` (without it a missing object answers 403 and deletions can't be confirmed); whatever calls
   `deleteBranchFiles` needs `ListBucket` and `DeleteObject` on the deleted branch's prefix.
 - **Emails:** `createEmailChannel({ sender, from, design, siteAddress, logos? })`. `siteAddress` is the account site;
-  the inactivity warning links to its `COMMUNICATION_DISABLING_PATH` route, and carries the same link as RFC 8058's
+  the inactivity warning links to its `COMMUNICATION_DISABLE_PATH` route, and carries the same link as RFC 8058's
   one-click unsubscribe (`List-Unsubscribe`, `List-Unsubscribe-Post: List-Unsubscribe=One-Click`), so the route's POST
   must accept the ticket from the query.
 
@@ -165,21 +165,21 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
 `AUTHENTICATION_LIFETIME_SECONDS`; `/authentication-choice` `authenticationChoices`, `authenticationView`, `decoyKey`; `/proof-of-work-check`
 `checkProofOfWork`;
 `/authentication-code` `createAuthenticationCode(database, { contactId, secret })`,
-`verifyAuthenticationCode(database, { contactId, code, secret })`; `/authentication-code-sending`
-`sendAuthenticationCode(server, { contactId, address, language?, clientAddress, solution })` (in `contactLanguage`), `checkCodeSending`,
-`limitCodeSending`; `/verification-limit` `limitVerification(server, { clientAddress })`; `/sealed-ticket`
+`verifyAuthenticationCode(database, { contactId, code, secret })`; `/authentication-code-send`
+`sendAuthenticationCode(server, { contactId, address, language?, clientAddress, solution })` (in `contactLanguage`), `checkCodeSend`,
+`limitCodeSend`; `/verification-limit` `limitVerification(server, { clientAddress })`; `/sealed-ticket`
 `sealTicket(data, { secret, purpose, lifetimeSeconds })`, `openTicket(ticket, { secret, purpose })` (AES-256-GCM).
 
 ## Accesses and Authorization
 
 - `/access-token`: `createAccessToken()` → `{ token, hash }`, `hashAccessToken(token)`.
-- `/access-creation`: `createAccess(database, { accountId, applicationId, expiresAt?, actionIds?, authenticatedAt? })`
+- `/access-create`: `createAccess(database, { accountId, applicationId, expiresAt?, actionIds?, authenticatedAt? })`
   → `{ accessId, token }` (valid in that one Application only; null `expiresAt`: never expires; with `actionIds`,
   only those Actions, all of that Application).
 - `/access-read`: `readAccess(database, { token, applicationIdentifier })` → `Access` (`id`, `accountId`, `expiresAt`,
   `authenticatedAt`, `actionIds`, `applicationId`) or undefined, also for another Application's Access (cookies, the
   Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })`.
-  `/access-deletion`: `deleteAccess(database, { accountId, accessId })`, `deleteAllAccesses(database, { accountId })`.
+  `/access-delete`: `deleteAccess(database, { accountId, accessId })`, `deleteAllAccesses(database, { accountId })`.
 - `/access-authentication`: `AUTHENTICATION_FRESHNESS_SECONDS` (600), `markAccessAuthenticated(database, { accessId })`,
   `isRecentlyAuthenticated(access)`.
 - `/authorization-check`: `may(database, { access, applicationIdentifier, actionIdentifier })` → `{ allowed: true }` or `{ allowed:
@@ -228,33 +228,33 @@ accessId }`).
 
 ## The account
 
-- `/account-name`: `checkAccountName(name)` (1–50 characters, `ACCOUNT_NAME_MAXIMUM_LENGTH`). `/account-name-change`:
-  `changeAccountName(database, { accountId, name })`.
+- `/account-name`: `checkAccountName(name)` (1–50 characters, `ACCOUNT_NAME_MAXIMUM_LENGTH`). `/account-name-set`:
+  `setAccountName(database, { accountId, name })`.
 - `/identifier`: `checkIdentifier(value)`, `identifierKey(value)`, `IDENTIFIER_MAXIMUM_LENGTH` (letters, digits, single
   `-`, `_` or `.` between them, 1–50). `/identifier-availability`: `identifierStatus`, `identifierAvailability(database,
 { value, accountId?, contactIds? })` → `{ available: true }` or `{ available: false, reason: "invalid" | "taken" |
-"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-change` `changeIdentifier(database, { accountId,
+"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-set` `setAccountIdentifier(database, { accountId,
 value })` (not during a Ban; the old Identifier goes unless a Punishment holds it).
-- `/account-creation`: `createAccount(database, { name, identifier, contactId, applicationIdentifier? })`.
+- `/account-create`: `createAccount(database, { name, identifier, contactId, applicationIdentifier? })`.
   `/account-read`: `readAccount(database, { accountId })` → Name, Identifier, Emails.
 - `/email-address` `normalizeEmail(address)`; `/email-hint` `hintEmail(address)` (`a•••@g•••.com`);
   `/email-contact` `findEmailContact`, `findOrCreateEmailContact`; `/contact-link` `linkContact(database, { accountId,
 contactId, required? })`.
-- `/contact-addition`: `requestContactAddition(server, { accountId, address, clientAddress, solution })`,
-  `confirmContactAddition(server, { accountId, contactId, code, required?, clientAddress })` (the code and the account's
+- `/contact-add`: `requestContactAdd(server, { accountId, address, clientAddress, solution })`,
+  `confirmContactAdd(server, { accountId, contactId, code, required?, clientAddress })` (the code and the account's
   other Emails' "contact-added" notice, a required Communication, go in the account's language).
 - `/account-language`: `serverLanguages(server)`, `supportedLanguage(server, requested?)` (the requested one when the
   server's Application speaks it, else `"en"`), `readAccountLanguage(server, { accountId })` → `{ chosen, language }`,
   `accountLanguage(server, { accountId })`, `setAccountLanguage(server, { accountId, language })` → `{ changed: true }`
-  or refused `language-unsupported`, `contactLanguage(server, { contactId, requested? })`. `/contact-removal`: `removeContact(database, { accountId, contactId })`
+  or refused `language-unsupported`, `contactLanguage(server, { contactId, requested? })`. `/contact-remove`: `removeContact(database, { accountId, contactId })`
   (never the last Email).
-- `/authentication-method`: `listAuthenticationMethods(database, { accountId })`. `/authentication-method-requirement`:
+- `/authentication-method`: `listAuthenticationMethods(database, { accountId })`. `/authentication-method-require`:
   `setAuthenticationMethodRequired(database, { accountId, authenticationMethodId, required })`.
-- `/authenticator-application-setup`: `startAuthenticatorApplication(server, { accountId, issuer })` → `{ ticket, uri,
+- `/authenticator-application-set-up`: `startAuthenticatorApplication(server, { accountId, issuer })` → `{ ticket, uri,
 secret }` (the secret lives only in the sealed ticket until confirmed), `confirmAuthenticatorApplication(server, {
-accountId, ticket, code, required? })`. `/authenticator-application-verification` `verifyAuthenticatorApplication`;
-  `/authenticator-application-removal` `removeAuthenticatorApplication` (Email methods go with their Email, through `removeContact`).
-- `/avatar-change`: `setAvatar(server, { accountId, bytes, contentType, fileName?, maximumBytes?, maximumWidth?,
+accountId, ticket, code, required? })`. `/authenticator-application-verify` `verifyAuthenticatorApplication`;
+  `/authenticator-application-delete` `removeAuthenticatorApplication` (Email methods go with their Email, through `removeContact`).
+- `/avatar-set`: `setAvatar(server, { accountId, bytes, contentType, fileName?, maximumBytes?, maximumWidth?,
 maximumHeight?, maximumPixels? })` (stored exactly as uploaded, after `checkUpload`; the site passes the file's
   `name` and `type`), `removeAvatar(server, { accountId })` → `{ removed: true } | { removed: false, reason?:
 "file-storage" }`. `/avatar-read`: `readAvatar(server, { accountId })`, `readAvatarObject(server, { fileId })`.
@@ -271,15 +271,15 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
 - `/file-record`: `insertFile(database, { applicationId, branch, area, thing, contentType, extension, byteSize })` →
   `{ fileId, key }` (the kinds become rows), `readFiles(database, { fileIds } | { branch } | { applicationId })` →
   `StoredFile[]` with their keys, `deleteBranchRow(database, branch)`.
-- `/file-removal`: `removeFiles(server, { fileIds })` → objects deleted and confirmed gone first, then the rows that
+- `/file-delete`: `removeFiles(server, { fileIds })` → objects deleted and confirmed gone first, then the rows that
   point to them and the `file` rows (refused `file-storage` when an object stays). `/file-sweep`:
   `sweepOrphanFiles(server, { now? })` deletes objects under the server's branch with no `file` row, older than a day.
-  `/branch-file-deletion`: `deleteBranchFiles(server, { branch })` → for a deleted branch, its file rows through
+  `/branch-file-delete`: `deleteBranchFiles(server, { branch })` → for a deleted branch, its file rows through
   `removeFiles`, then any objects left under its prefix, then the branch's row (refuses `index`, `development` and the server's own branch:
   `branch-invalid`, `branch-protected`, `file-storage`).
 - `/account-export`: `exportAccount(database, { accountId })` → everything the account holds, as JSON (with
   `lastActiveOn` and `language`, null when none was chosen).
-- `/account-deletion`: `deleteAccount(server, { accountId })`: every Application the account owns goes too
+- `/account-delete`: `deleteAccount(server, { accountId })`: every Application the account owns goes too
   (`deleteApplication`, other accounts' Avatars in it included), then its Avatar, then the account; external files
   first and confirmed (refused `account`, `file-storage`). Deleting the owner of the site's own Application deletes
   that Application.
@@ -289,9 +289,9 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   years without activity deletes the account (Application owners too); warnings by email at each
   `inactivity_warning_stage` (6, 3 and 1 months before), each sent once (a long gap sends only the most urgent), in
   the account's language, not sent when the account turned them off.
-- `/communication-disabling-link`: `COMMUNICATION_DISABLING_PATH` (`/communication-disabling`),
-  `sealCommunicationDisabling(server, { accountId, identifier })` (a sealed ticket, 60 days),
-  `communicationDisablingLink(siteAddress, ticket)`, `disableCommunicationFromLink(server, { ticket })` → `{ disabled:
+- `/communication-disable-link`: `COMMUNICATION_DISABLE_PATH` (`/communication-disabling`),
+  `sealCommunicationDisable(server, { accountId, identifier })` (a sealed ticket, 60 days),
+  `communicationDisableLink(siteAddress, ticket)`, `disableCommunicationFromLink(server, { ticket })` → `{ disabled:
 true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-identifier-invalid" }`, with no Sign
   In; each Email's link turns the Communication off for that Email only. The site's route shows a confirm button on GET (mail scanners open links) and calls it on POST (ticket from
   the query or the form, so a one-click POST works too).
@@ -309,10 +309,10 @@ boolean | null, contacts: { contactId, address, enabled }[] | null }[]`, `isComm
 hosting, owned }[]`, `deleteApplicationAccount(server, { accountId, applicationId })` (its files first, then its
   memberships, Accesses, codes, bell and switches in that Application; never its Punishments; the hosting
   Application's goes only with Delete Account).
-- `/application-language`: `readApplicationLanguages` and `changeApplicationLanguages` (owner only), besides
+- `/application-language`: `readApplicationLanguages` and `setOwnedApplicationLanguages` (owner only), besides
   `listApplicationLanguages` and `setApplicationLanguages`. `/punishment-list`: `listIssuedPunishments(database, {
-actorAccountId, applicationId })` (owner only). `/punishment-lifting`: `liftPunishment(server, { actorAccountId,
-punishmentId })` (deleted, as a lifted review). `/punishment-issue`, `/punishment-lifting` and `/punishment-review-decision` take the
+actorAccountId, applicationId })` (owner only). `/punishment-lift`: `liftPunishment(server, { actorAccountId,
+punishmentId })` (deleted, as a lifted review). `/punishment-issue`, `/punishment-lift` and `/punishment-review-decide` take the
   server and answer `deliver`, which tells the account.
 - `/account-maintenance`: `runAccountMaintenance(server, { now? })` daily, idempotent: inactive accounts (each
   warned in its language), expired codes, Accesses, authorization codes, ended Punishments,
@@ -334,14 +334,14 @@ punishments: { punishmentId, type, endsAt }[] }` (every Punishment the Rule carr
 - `/punishment-list` `activePunishments(database, { accountId })` (each with its `type`); `/ban-state` `banState(database, { accountId })`.
 - `/punishment-review`: `requestPunishmentReview(database, { accountId, punishmentId, statement })` (`PUNISHMENT_REVIEW_LIMIT` 2,
   `PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH`), `listPunishmentReviews(database, { actorAccountId })`.
-  `/punishment-review-decision`: `decidePunishmentReview(database, { actorAccountId, punishmentReviewId, outcome: "upheld" |
+  `/punishment-review-decide`: `decidePunishmentReview(database, { actorAccountId, punishmentReviewId, outcome: "upheld" |
 "lifted" })` (lifted: the Punishment is deleted).
 
 ## Building blocks
 
 `/one-time-code` (`createOneTimeCode`, `hashOneTimeCode`, `matchesOneTimeCode`), `/totp` (`createTotpSecret`,
-`totpCode`, `verifyTotp`, `totpUri`), `/base-32`, `/secret-derivation` (`deriveSecret`, HKDF-SHA-256),
-`/secret-encryption` (`encryptSecret`, `decryptSecret`), `/database-transaction` (`inTransaction`), `/file-key`,
+`totpCode`, `verifyTotp`, `totpUri`), `/base-32`, `/secret-derive` (`deriveSecret`, HKDF-SHA-256),
+`/secret-encrypt` (`encryptSecret`, `decryptSecret`), `/database-transaction` (`inTransaction`), `/file-key`,
 `/file-storage/type` (`put`, `get`, `delete`, `list(prefix)` → `{ key, lastModified }[]`), `/memory-file-storage`
 (`createMemoryFileStorage({ now? })`), `/amazon-s3-file-storage` (`createAmazonS3FileStorage({ bucket, region?,
 roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/email-channel` (`createEmailChannel({
@@ -392,7 +392,7 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   reaches the browser (the site sets the cookie in `complete`/`createAccount`; a null `expiresAt` takes the longest
   cookie lifetime browsers keep, 400 days). Every action takes its own `solution`.
   `authenticationScreenView(view)` (`/authentication-screen-view`, server) converts an `AuthenticationView`. Proof of
-  work is solved in the background from page load (`useSolutions(challenge, { ready? })`, `/solution-preparation`:
+  work is solved in the background from page load (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
   `SOLUTIONS_READY` 3 kept ready, each renewed after `CHALLENGE_RENEWAL_SECONDS`), so the `challenge` action must
   return a new `issueChallenge(server)` on every call.
 - `CodeDialog({ locale, open, onClose, title, text, onSubmit, expiresAt?, resendAt?, onResend? })`, `useCountdown(until)`
@@ -410,7 +410,7 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
 removeAvatar() })` (PNG, JPEG, GIF, WebP, AVIF or SVG, shown as uploaded; the site's `changeAvatar` passes the file's
   `name` as `fileName` and its `type` as `contentType` to `setAvatar`); `NameCard({ locale, name: Promise<string>,
 changeName(name) })`; `IdentifierCard({ locale, identifier: Promise<string>, identifierAvailability(value),
-changeIdentifier(value) })` (copy button, live availability); `LanguageCard({ locale, language: Promise<{ language,
+setAccountIdentifier(value) })` (copy button, live availability); `LanguageCard({ locale, language: Promise<{ language,
 languages }>, changeLanguage(language) })` (the account's one language for everything sent to it, chosen among
   the current Application's; `languageName(identifier, locale)`); `AuthorizationGroupList({ locale, groups:
 Promise<{ applicationIdentifier, groupIdentifier }[]>, words })` (never the Index one).
@@ -423,7 +423,7 @@ confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticator
   (QR code from `QrCode({ value, label })`, `/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
 - **Access:** `AccessPanel({ locale, accesses: Promise<ListedAccessView[]>, words, deleteAccess(accessId),
-deleteAllAccesses() })` (creation date, expiration, "Current", Sign Out of All); `AccessCreationPanel({ locale,
+deleteAllAccesses() })` (creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
 actions: Promise<{ applicationIdentifier, actionIdentifier }[]>, words, createAccess({ applicationIdentifier,
 actionIdentifiers, expiresAt: string | null }) → { status: "created", token } | refusal })` (the Access's one
   Application first, then its specific Actions or none, no expiration or a date and time; the token shown once with
@@ -444,7 +444,7 @@ deleteApplication(applicationId), …ApplicationActions })` (`/application-list/
   `ApplicationSecretCard`, `IdentifierList` (`/identifier-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`);
   `PunishmentReviewList({ locale, punishmentReviews: Promise<PunishmentReviewView[]>, words, decidePunishmentReview({
 punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
-- **Data:** `DownloadPanel({ locale, href })`; `AccountDeletionCard({ locale, identifier: Promise<string>,
+- **Data:** `DownloadPanel({ locale, href })`; `AccountDeleteCard({ locale, identifier: Promise<string>,
 deleteAccount() })` (the Identifier typed to confirm; the Applications it owns go too).
 - Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size? })`, `formatAccountTime(iso,
 locale)`, `AccountTheme({ theme })`.

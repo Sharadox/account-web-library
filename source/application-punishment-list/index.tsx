@@ -92,7 +92,7 @@ export function ApplicationPunishmentList({
       onDelete={(punishmentId) =>
         void list.remove(punishmentId, () => run(() => liftPunishment({ applicationId, punishmentId }), common.deleted))
       }
-      confirmDeletion={{ title: say(text.liftTitle, locale), text: say(text.liftText, locale) }}
+      confirmDelete={{ title: say(text.liftTitle, locale), text: say(text.liftText, locale) }}
     />
   );
 }

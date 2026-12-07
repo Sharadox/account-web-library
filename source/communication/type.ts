@@ -4,7 +4,7 @@ import type { CommunicationContent } from "@sharadox/account-web-library/contact
  * What putting a Communication in an account's bell came to (`disabled`: turned off there, or never sent there;
  * `application-account`: the account has no Application Account in that Application).
  */
-export type ApplicationCommunicationCreation =
+export type ApplicationCommunicationCreate =
   | { created: true; applicationCommunicationId: string }
   | { created: false; reason: "disabled" | "system-identifier-invalid" | "application-account" };
 
@@ -20,10 +20,10 @@ export interface ApplicationCommunication {
 export type ApplicationCommunicationReading = { read: true } | { read: false; reason: "none" };
 
 /** What deleting a Communication of the bell came to. */
-export type ApplicationCommunicationDeletion = { deleted: true } | { deleted: false; reason: "none" };
+export type ApplicationCommunicationDelete = { deleted: true } | { deleted: false; reason: "none" };
 
 /** What sending a Communication to an account takes. */
-export interface CommunicationSending {
+export interface CommunicationSend {
   accountId: string;
   content: CommunicationContent;
   /** Contacts not to send it to (the Email just added, told by its own code). */

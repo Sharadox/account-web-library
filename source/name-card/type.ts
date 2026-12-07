@@ -5,6 +5,6 @@ export interface NameCardProperties {
   locale: AccountLocale;
   /** The account's Name, on its way (not awaited: the card shows at once, the value streams in). */
   name: Promise<string>;
-  /** The server action around `changeAccountName`. */
+  /** The server action around `setAccountName`. */
   changeName: (name: string) => Promise<ScreenAnswer>;
 }

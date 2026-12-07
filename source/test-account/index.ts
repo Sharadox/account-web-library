@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { createAccount } from "@sharadox/account-web-library/account-creation";
+import { createAccount } from "@sharadox/account-web-library/account-create";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import type { TestAccount } from "@sharadox/account-web-library/test-account/type";
 

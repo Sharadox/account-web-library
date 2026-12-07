@@ -1,7 +1,4 @@
-import type {
-  AccountLanguageChange,
-  AccountLanguageReading,
-} from "@sharadox/account-web-library/account-language/type";
+import type { AccountLanguageSet, AccountLanguageReading } from "@sharadox/account-web-library/account-language/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { listApplicationLanguages } from "@sharadox/account-web-library/application-language";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
@@ -78,7 +75,7 @@ export async function accountLanguage(server: AccountServer, { accountId }: { ac
 export async function setAccountLanguage(
   server: AccountServer,
   { accountId, language }: { accountId: string; language: string },
-): Promise<AccountLanguageChange> {
+): Promise<AccountLanguageSet> {
   const languages = await serverLanguages(server);
   const spoken = languageFallbacks(language)
     .filter((candidate) => candidate !== DEFAULT_LANGUAGE || language.toLowerCase().split("-")[0] === DEFAULT_LANGUAGE)

@@ -8,7 +8,7 @@ import {
   INACTIVITY_WARNING_COMMUNICATION,
 } from "@sharadox/account-web-library/account-inactivity";
 import { disableCommunication, isCommunicationEnabled } from "@sharadox/account-web-library/communication-disabled";
-import { disableCommunicationFromLink } from "@sharadox/account-web-library/communication-disabling-link";
+import { disableCommunicationFromLink } from "@sharadox/account-web-library/communication-disable-link";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";

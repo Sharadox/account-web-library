@@ -9,7 +9,7 @@ import {
   markApplicationCommunicationRead,
 } from "@sharadox/account-web-library/communication";
 import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
-import { disableCommunicationFromLink } from "@sharadox/account-web-library/communication-disabling-link";
+import { disableCommunicationFromLink } from "@sharadox/account-web-library/communication-disable-link";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";

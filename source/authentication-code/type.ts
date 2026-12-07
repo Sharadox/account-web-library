@@ -5,4 +5,4 @@ export interface CreatedAuthenticationCode {
 }
 
 /** Whether a typed Authentication Code was right: `none` when there is no code in force (expired, used, or tried 5 times). */
-export type AuthenticationCodeVerification = { valid: true } | { valid: false; reason: "none" | "incorrect" };
+export type AuthenticationCodeVerify = { valid: true } | { valid: false; reason: "none" | "incorrect" };

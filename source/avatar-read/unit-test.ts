@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { setAvatar } from "@sharadox/account-web-library/avatar-change";
+import { setAvatar } from "@sharadox/account-web-library/avatar-set";
 import { createTestImage } from "@sharadox/account-web-library/test-image";
 import { readAvatar, readAvatarObject } from "@sharadox/account-web-library/avatar-read";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";

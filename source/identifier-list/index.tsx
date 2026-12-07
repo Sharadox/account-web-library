@@ -13,7 +13,7 @@ import type { IdentifierListItem, IdentifierListProperties } from "@sharadox/acc
  * A list of things known by a identifier (an Application's Actions, Authorization Groups, Rules, return addresses): each in
  * its own card with its Delete button (none when locked) and a loader while its change is on its way, and an Add
  * button before any form; the form checks the value as it's typed and closes once it's sent. With
- * `confirmDeletion`, Delete asks first in a dialog (an Application, deleted with all it holds).
+ * `confirmDelete`, Delete asks first in a dialog (an Application, deleted with all it holds).
  *
  * @example
  * <IdentifierList locale="en" title="Actions" addLabel="Add Action" fieldLabel="Identifier" emptyLabel="None yet." items={items} onAdd={add} onDelete={remove} />
@@ -32,7 +32,7 @@ export function IdentifierList({
   emptyLabel,
   onAdd,
   onDelete,
-  confirmDeletion,
+  confirmDelete,
 }: IdentifierListProperties) {
   const [confirming, setConfirming] = useState<IdentifierListItem | null>(null);
   const [adding, setAdding] = useState(false);
@@ -118,7 +118,7 @@ export function IdentifierList({
                     icon="trash"
                     disabled={item.pending}
                     aria-label={`${say(common.delete, locale)} ${item.name}`}
-                    onClick={() => (confirmDeletion ? setConfirming(item) : onDelete(item.id))}
+                    onClick={() => (confirmDelete ? setConfirming(item) : onDelete(item.id))}
                   >
                     {say(common.delete, locale)}
                   </Button>
@@ -129,14 +129,14 @@ export function IdentifierList({
           ))}
         </ul>
       )}
-      {confirmDeletion && (
+      {confirmDelete && (
         <Dialog
           open={confirming !== null}
           onClose={() => setConfirming(null)}
-          title={confirmDeletion.title}
+          title={confirmDelete.title}
           closeLabel={say(common.close, locale)}
         >
-          <p className={styles.detail}>{confirmDeletion.text}</p>
+          <p className={styles.detail}>{confirmDelete.text}</p>
           <div className={styles.buttons}>
             <Button
               look="danger"
@@ -146,7 +146,7 @@ export function IdentifierList({
                 setConfirming(null);
               }}
             >
-              {confirmDeletion.title}
+              {confirmDelete.title}
             </Button>
             <Button look="secondary" onClick={() => setConfirming(null)}>
               {say(common.cancel, locale)}

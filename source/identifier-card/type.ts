@@ -7,6 +7,6 @@ export interface IdentifierCardProperties {
   identifier: Promise<string>;
   /** The server action around `identifierAvailability` (with the account's id): checked while typing. */
   identifierAvailability: (value: string) => Promise<{ available: true } | { available: false; reason: string }>;
-  /** The server action around `changeIdentifier`. */
-  changeIdentifier: (value: string) => Promise<ScreenAnswer>;
+  /** The server action around `setAccountIdentifier`. */
+  setAccountIdentifier: (value: string) => Promise<ScreenAnswer>;
 }

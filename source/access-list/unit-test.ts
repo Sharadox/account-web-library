@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
-import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import { listAccesses } from "@sharadox/account-web-library/access-list";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";

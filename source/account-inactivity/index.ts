@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { activityDay } from "@sharadox/account-web-library/account-activity";
-import { deleteAccount } from "@sharadox/account-web-library/account-deletion";
+import { deleteAccount } from "@sharadox/account-web-library/account-delete";
 import type { InactiveAccountHandling } from "@sharadox/account-web-library/account-inactivity/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { communicate } from "@sharadox/account-web-library/communication";

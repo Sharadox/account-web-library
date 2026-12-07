@@ -8,13 +8,13 @@ import {
   isCommunicationRequired,
 } from "@sharadox/account-web-library/communication-disabled";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
-import { sealCommunicationDisabling } from "@sharadox/account-web-library/communication-disabling-link";
+import { sealCommunicationDisable } from "@sharadox/account-web-library/communication-disable-link";
 import type {
   ApplicationCommunication,
-  ApplicationCommunicationCreation,
-  ApplicationCommunicationDeletion,
+  ApplicationCommunicationCreate,
+  ApplicationCommunicationDelete,
   ApplicationCommunicationReading,
-  CommunicationSending,
+  CommunicationSend,
   CommunicationSent,
 } from "@sharadox/account-web-library/communication/type";
 import { kindId } from "@sharadox/account-web-library/kind";
@@ -37,7 +37,7 @@ export async function createApplicationCommunication(
     identifier,
     now = Date.now(),
   }: { accountId: string; applicationId: string; identifier: string; now?: number },
-): Promise<ApplicationCommunicationCreation> {
+): Promise<ApplicationCommunicationCreate> {
   if (!isSystemIdentifier(identifier)) return { created: false, reason: "system-identifier-invalid" };
   if (!(await hasApplicationAccount(database, accountId, applicationId)))
     return { created: false, reason: "application-account" };
@@ -70,7 +70,7 @@ export async function createApplicationCommunication(
  */
 export async function communicate(
   server: AccountServer,
-  { accountId, content, exceptContactIds = [], now = Date.now() }: CommunicationSending,
+  { accountId, content, exceptContactIds = [], now = Date.now() }: CommunicationSend,
 ): Promise<CommunicationSent> {
   const { database } = server;
   const identifier = content.kind;
@@ -99,7 +99,7 @@ export async function communicate(
       if (!(await isCommunicationEnabled(database, { accountId, identifier, type: "contact", contactId }))) continue;
       const ticket = required
         ? {}
-        : { disablingTicket: sealCommunicationDisabling(server, { accountId, identifier, contactId, now }) };
+        : { disablingTicket: sealCommunicationDisable(server, { accountId, identifier, contactId, now }) };
       await server.emailChannel.communicate({ address, language, content, ...ticket });
       sent += 1;
     }
@@ -193,7 +193,7 @@ export async function markApplicationCommunicationRead(
 export async function deleteApplicationCommunication(
   database: Kysely<AccountDatabase>,
   { accountId, applicationCommunicationId }: { accountId: string; applicationCommunicationId: string },
-): Promise<ApplicationCommunicationDeletion> {
+): Promise<ApplicationCommunicationDelete> {
   if (!(await owned(database, accountId, applicationCommunicationId))) return { deleted: false, reason: "none" };
   await database.deleteFrom("application_communication").where("id", "=", applicationCommunicationId).execute();
   return { deleted: true };

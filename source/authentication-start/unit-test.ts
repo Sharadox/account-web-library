@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { startActionAuthentication, startAuthentication } from "@sharadox/account-web-library/authentication-start";
-import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import { readAccess } from "@sharadox/account-web-library/access-read";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";

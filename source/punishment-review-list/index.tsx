@@ -53,7 +53,7 @@ function ReviewCard({ locale, rule, application, identifier, createdAt, statemen
 }
 
 /** Uphold and Lift, side by side. */
-function DecisionButtons({
+function DecideButtons({
   locale,
   disabled,
   onDecide,
@@ -120,7 +120,7 @@ function LoadedReviews({ locale, punishmentReviews, words, decidePunishmentRevie
                   {upheld ? (
                     <span className={styles.upheld}>{say(text.upheld, locale)}</span>
                   ) : (
-                    <DecisionButtons
+                    <DecideButtons
                       locale={locale}
                       disabled={pending}
                       onDecide={(outcome) => (outcome === "upheld" ? void uphold(item.id) : lift(item.id))}
@@ -164,7 +164,7 @@ export function PunishmentReviewList(properties: PunishmentReviewListProperties)
                 identifier={<SkeletonValue width="10ch" />}
                 createdAt={<SkeletonValue width="16ch" />}
                 statement={<SkeletonValue width="30ch" />}
-                action={<DecisionButtons locale={locale} disabled />}
+                action={<DecideButtons locale={locale} disabled />}
               />
             </li>
           </ul>

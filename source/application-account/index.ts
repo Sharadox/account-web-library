@@ -1,9 +1,9 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type {
-  ApplicationAccountDeletion,
+  ApplicationAccountDelete,
   ApplicationAccountView,
 } from "@sharadox/account-web-library/application-account/type";
-import { removeFiles } from "@sharadox/account-web-library/file-removal";
+import { removeFiles } from "@sharadox/account-web-library/file-delete";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
 const isHosting = (server: AccountServer, identifier: string) =>
@@ -54,7 +54,7 @@ export async function listApplicationAccounts(
 export async function deleteApplicationAccount(
   server: AccountServer,
   { accountId, applicationId }: { accountId: string; applicationId: string },
-): Promise<ApplicationAccountDeletion> {
+): Promise<ApplicationAccountDelete> {
   if (!isUuid(applicationId)) return { deleted: false, reason: "application-account" };
   const { database } = server;
   const found = await database

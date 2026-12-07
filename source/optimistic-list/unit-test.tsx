@@ -20,7 +20,7 @@ const deferred = () => {
   return { promise, resolve };
 };
 
-test("an addition shows at once with a loader, stays once done, and goes back when refused", async () => {
+test("an added item shows at once with a loader, stays once done, and goes back when refused", async () => {
   const { rerender } = render(<Shown base={[{ key: "a" }]} />);
   const first = deferred();
   act(() => void list.add({ key: "b" }, () => first.promise));
@@ -39,7 +39,7 @@ test("an addition shows at once with a loader, stays once done, and goes back wh
   expect(screen.getByText("a,b")).toBeTruthy();
 });
 
-test("a removal marks the item with a loader, then it goes; refused, it comes back", async () => {
+test("removing marks the item with a loader, then it goes; refused, it comes back", async () => {
   const { rerender } = render(<Shown base={[{ key: "a" }, { key: "b" }]} />);
   const first = deferred();
   act(() => void list.remove("a", () => first.promise));

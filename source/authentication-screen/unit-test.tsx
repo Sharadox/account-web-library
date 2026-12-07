@@ -315,7 +315,7 @@ test("an Action's Authentication completes: authenticated, and back to where it 
   expect(router.replace).toHaveBeenCalledWith("/en/shop");
 });
 
-test("a completion refused is said; a failure apologized for", async () => {
+test("completing, refused, is said; a failure apologized for", async () => {
   const properties = actions();
   const complete = vi
     .fn()

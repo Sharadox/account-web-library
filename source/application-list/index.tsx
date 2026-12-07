@@ -36,7 +36,7 @@ function ApplicationListView({
         isDefinedIdentifier(value) ? null : explainRefusal({ reason: "defined-identifier-invalid" }, locale)
       }
       emptyLabel={say(text.noApplications, locale)}
-      confirmDeletion={{ title: say(text.deleteApplication, locale), text: say(text.deleteText, locale) }}
+      confirmDelete={{ title: say(text.deleteApplication, locale), text: say(text.deleteText, locale) }}
       items={
         applications &&
         list.items.map(({ item, pending }) => {

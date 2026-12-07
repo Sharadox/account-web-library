@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import { handleAccessIntrospection } from "@sharadox/account-web-library/access-introspection";
 import { defineAction } from "@sharadox/account-web-library/action";
 import { createApplication } from "@sharadox/account-web-library/application";

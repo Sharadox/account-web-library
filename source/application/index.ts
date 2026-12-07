@@ -3,13 +3,13 @@ import { identifierConflict } from "@sharadox/account-web-library/identifier-mat
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type {
-  ApplicationCreation,
-  ApplicationDeletion,
+  ApplicationCreate,
+  ApplicationDelete,
   OwnedApplication,
 } from "@sharadox/account-web-library/application/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
-import { removeFiles } from "@sharadox/account-web-library/file-removal";
+import { removeFiles } from "@sharadox/account-web-library/file-delete";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 
 /**
@@ -22,10 +22,10 @@ import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-ident
 export function createApplication(
   database: Kysely<AccountDatabase>,
   { ownerAccountId, identifier, now = Date.now() }: { ownerAccountId: string; identifier: string; now?: number },
-): Promise<ApplicationCreation> {
+): Promise<ApplicationCreate> {
   if (!isDefinedIdentifier(identifier))
     return Promise.resolve({ created: false, reason: "defined-identifier-invalid" });
-  return inTransaction(database, async (transaction): Promise<ApplicationCreation> => {
+  return inTransaction(database, async (transaction): Promise<ApplicationCreate> => {
     const application = await transaction
       .insertInto("application")
       .values({ identifier, owner_account_id: ownerAccountId, created_at: new Date(now) })
@@ -76,7 +76,7 @@ export async function listOwnedApplications(
 export async function deleteApplication(
   server: AccountServer,
   { actorAccountId, applicationId }: { actorAccountId: string; applicationId: string },
-): Promise<ApplicationDeletion> {
+): Promise<ApplicationDelete> {
   const application = await ownedApplication(server.database, { accountId: actorAccountId, applicationId });
   if (!application) return { deleted: false, reason: "owner" };
   const files = await server.database

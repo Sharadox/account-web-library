@@ -1,5 +1,5 @@
-import { decryptSecret, encryptSecret } from "@sharadox/account-web-library/secret-encryption";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { decryptSecret, encryptSecret } from "@sharadox/account-web-library/secret-encrypt";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 import type { SealedTicketOptions, SealedTicketReading } from "@sharadox/account-web-library/sealed-ticket/type";
 
 const key = (secret: string, purpose: string) => deriveSecret(secret, `sealed-ticket:${purpose}`);

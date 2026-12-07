@@ -1,6 +1,6 @@
 import { formattingLocale } from "@sharadox/account-web-library/language";
 import { emailLayout } from "@sharadox/email-web-library/email-layout";
-import { communicationDisablingLink } from "@sharadox/account-web-library/communication-disabling-link";
+import { communicationDisableLink } from "@sharadox/account-web-library/communication-disable-link";
 import type {
   CodeDelivery,
   CommunicationContent,
@@ -157,7 +157,7 @@ const PORTUGUESE: Words = {
  * Authentication Code"; every subject starts with "Account · " ("Conta · ") and the sender's name says whose. The
  * code is in the body only, one box per digit, never the subject (lock screens show subjects), with no link to click:
  * nothing to imitate in a phishing email. A Communication sent with a ticket carries one link, to `siteAddress`'s
- * `COMMUNICATION_DISABLING_PATH`, that turns it off for that Contact without a Sign In, and the same link as RFC 8058's
+ * `COMMUNICATION_DISABLE_PATH`, that turns it off for that Contact without a Sign In, and the same link as RFC 8058's
  * one-click unsubscribe (`List-Unsubscribe` and `List-Unsubscribe-Post`) for mail apps' own button.
  *
  * @example
@@ -210,7 +210,7 @@ export function createEmailChannel({
       const words = wordsFor(language);
       const message = words.communication[content.kind] as CommunicationWords<CommunicationContent["kind"]>;
       const paragraphs = message.body(content as never);
-      const href = disablingTicket === undefined ? "" : communicationDisablingLink(siteAddress, disablingTicket);
+      const href = disablingTicket === undefined ? "" : communicationDisableLink(siteAddress, disablingTicket);
       const link = href ? [{ label: message.link, value: message.link, href }] : [];
       const html = emailLayout(
         {

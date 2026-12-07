@@ -72,7 +72,7 @@ function MethodCard({
 }
 
 /** "Add Authenticator Application", then the dialog: the QR code, the key to copy, and the code it shows. */
-function MethodAddition({
+function MethodAdd({
   locale,
   startAuthenticatorApplication,
   confirmAuthenticatorApplication,
@@ -208,7 +208,7 @@ function LoadedMethods({ authenticatorApplications, ...actions }: AuthenticatorA
           )}
         </ul>
       )}
-      <MethodAddition {...actions} onAdded={() => setAdded(listed)} />
+      <MethodAdd {...actions} onAdded={() => setAdded(listed)} />
     </>
   );
 }

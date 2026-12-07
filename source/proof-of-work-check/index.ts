@@ -1,7 +1,7 @@
 import { redeemSolution } from "@sharadox/protection-web-library/solution-redemption";
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 /**
  * Checks and spends the page's proof of work, the first thing every Authentication step does: true for a solved,

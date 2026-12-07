@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
-import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
 import { findKindId, kindId } from "@sharadox/account-web-library/kind";
-import { setAvatar } from "@sharadox/account-web-library/avatar-change";
+import { setAvatar } from "@sharadox/account-web-library/avatar-set";
 import { createTestImage } from "@sharadox/account-web-library/test-image";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestRule } from "@sharadox/account-web-library/test-rule";

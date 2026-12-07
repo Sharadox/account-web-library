@@ -1,9 +1,9 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type {
-  ApplicationAddressAddition,
-  ApplicationAddressChange,
-  ApplicationAddressRemoval,
+  ApplicationAddressAdd,
+  ApplicationAddressInput,
+  ApplicationAddressDelete,
 } from "@sharadox/account-web-library/application-address/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { isReturnAddress } from "@sharadox/account-web-library/return-address-check";
@@ -17,8 +17,8 @@ import { isReturnAddress } from "@sharadox/account-web-library/return-address-ch
  */
 export async function addApplicationAddress(
   database: Kysely<AccountDatabase>,
-  { actorAccountId, applicationId, address }: ApplicationAddressChange,
-): Promise<ApplicationAddressAddition> {
+  { actorAccountId, applicationId, address }: ApplicationAddressInput,
+): Promise<ApplicationAddressAdd> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { added: false, reason: "owner" };
   if (!isReturnAddress(address)) return { added: false, reason: "address-invalid" };
@@ -38,8 +38,8 @@ export async function addApplicationAddress(
  */
 export async function removeApplicationAddress(
   database: Kysely<AccountDatabase>,
-  { actorAccountId, applicationId, address }: ApplicationAddressChange,
-): Promise<ApplicationAddressRemoval> {
+  { actorAccountId, applicationId, address }: ApplicationAddressInput,
+): Promise<ApplicationAddressDelete> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { removed: false, reason: "owner" };
   await database

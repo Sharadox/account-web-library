@@ -12,7 +12,7 @@ export interface EmailChannelOptions {
   design: EmailDesign;
   /**
    * The account site's address (`https://account.luispiresdecor.com`): links in emails go to its routes (an
-   * inactivity warning's link to `COMMUNICATION_DISABLING_PATH`).
+   * inactivity warning's link to `COMMUNICATION_DISABLE_PATH`).
    */
   siteAddress: string;
   /** The inline images "logo" and "logo-dark", when the design shows a logo. */

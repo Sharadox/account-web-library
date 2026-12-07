@@ -4,8 +4,8 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import type {
   ApplicationSecretCheck,
-  ApplicationSecretCreation,
-  ApplicationSecretRemoval,
+  ApplicationSecretCreate,
+  ApplicationSecretDelete,
 } from "@sharadox/account-web-library/application-secret/type";
 
 const hash = (secret: string) => createHash("sha256").update(secret).digest("base64url");
@@ -22,7 +22,7 @@ const hash = (secret: string) => createHash("sha256").update(secret).digest("bas
 export async function createApplicationSecret(
   database: Kysely<AccountDatabase>,
   { actorAccountId, applicationId }: { actorAccountId: string; applicationId: string },
-): Promise<ApplicationSecretCreation> {
+): Promise<ApplicationSecretCreate> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { created: false, reason: "owner" };
   const secret = randomBytes(32).toString("base64url");
@@ -43,7 +43,7 @@ export async function createApplicationSecret(
 export async function removeApplicationSecret(
   database: Kysely<AccountDatabase>,
   { actorAccountId, applicationId }: { actorAccountId: string; applicationId: string },
-): Promise<ApplicationSecretRemoval> {
+): Promise<ApplicationSecretDelete> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { removed: false, reason: "owner" };
   await database.deleteFrom("application_secret").where("application_id", "=", applicationId).execute();

@@ -1,8 +1,8 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type {
-  CommunicationDisabling,
-  CommunicationEnabling,
+  CommunicationDisable,
+  CommunicationEnable,
   CommunicationSetting,
 } from "@sharadox/account-web-library/communication-disabled/type";
 import type { CommunicationView } from "@sharadox/account-web-library/communication-list/type";
@@ -81,7 +81,7 @@ export const hasApplicationAccount = async (
 export async function disableCommunication(
   database: Kysely<AccountDatabase>,
   setting: CommunicationSetting,
-): Promise<CommunicationDisabling> {
+): Promise<CommunicationDisable> {
   const identifier = setting.identifier.toLowerCase();
   if (!isSystemIdentifier(identifier)) return { disabled: false, reason: "system-identifier-invalid" };
   if (await isCommunicationRequired(database, identifier)) return { disabled: false, reason: "required" };
@@ -124,7 +124,7 @@ const communicationIds = (database: Kysely<AccountDatabase>, identifier: string)
 export async function enableCommunication(
   database: Kysely<AccountDatabase>,
   setting: CommunicationSetting,
-): Promise<CommunicationEnabling> {
+): Promise<CommunicationEnable> {
   if (setting.type === "application") {
     if (!(await hasApplicationAccount(database, setting.accountId, setting.applicationId)))
       return { enabled: false, reason: "application-account" };

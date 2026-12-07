@@ -40,5 +40,5 @@ export interface IdentifierListProperties {
   onAdd: (value: string, form: FormData) => void;
   onDelete: (id: string) => void;
   /** For what can't be undone: Delete asks first, in a dialog with this title and text. */
-  confirmDeletion?: { title: string; text: string };
+  confirmDelete?: { title: string; text: string };
 }

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import { readAccess } from "@sharadox/account-web-library/access-read";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { deleteApplicationAccount, listApplicationAccounts } from "@sharadox/account-web-library/application-account";
-import { setAvatar } from "@sharadox/account-web-library/avatar-change";
+import { setAvatar } from "@sharadox/account-web-library/avatar-set";
 import { createApplicationCommunication } from "@sharadox/account-web-library/communication";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";

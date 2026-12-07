@@ -27,7 +27,7 @@ const list = (properties: Partial<AuthorizationGroupActionListProperties>) =>
     </ToastProvider>,
   );
 
-test("each Action as a checkbox, checked when the group grants it; a change shows at once, and goes back if refused", async () => {
+test("each Action as a checkbox, checked when the group grants it; checking one shows at once, and goes back if refused", async () => {
   let finish: (value: null | { reason: string }) => void = () => {};
   const grantAction = vi.fn(() => new Promise<null | { reason: string }>((resolve) => (finish = resolve)));
   const revokeAction = vi.fn(async () => null);

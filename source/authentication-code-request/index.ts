@@ -3,7 +3,7 @@ import {
   AUTHENTICATION_CODE_LIFETIME_SECONDS,
   AUTHENTICATION_CODE_RESEND_SECONDS,
 } from "@sharadox/account-web-library/authentication-code-timing";
-import { checkCodeSending, sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-sending";
+import { checkCodeSend, sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-send";
 import { authenticationChoices, authenticationView } from "@sharadox/account-web-library/authentication-choice";
 import type {
   AuthenticationCodeRequest,
@@ -34,7 +34,7 @@ export async function requestAuthenticationCode(
     return { status: "refused", reason: "method" };
   let sent;
   if (subject.kind === "decoy") {
-    const refusal = await checkCodeSending(server, {
+    const refusal = await checkCodeSend(server, {
       subjectKey: `decoy:${subject.key}`,
       clientAddress,
       solution,

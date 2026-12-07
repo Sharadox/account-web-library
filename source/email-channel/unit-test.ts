@@ -114,7 +114,7 @@ test("warns that an inactive account will be deleted, with a link that turns the
     content: { kind: "inactivity-warning", monthsLeft: 6, deletionOn: "2027-06-06" },
     disablingTicket: "t+1",
   });
-  const link = "https://account.luispiresdecor.com/communication-disabling?ticket=t%2B1";
+  const link = "https://account.luispiresdecor.com/communication/disable?ticket=t%2B1";
   expect(sent[0]).toMatchObject({ to: "ana@example.com", subject: "Account · Inactivity Warning" });
   expect(sent[0]!.text!.split("\n")[0]).toBe("Your Account Will Be Deleted");
   expect(sent[0]!.text).toContain("in 6 months, on June 6, 2027");
@@ -163,7 +163,7 @@ test("tells of a Punishment and of a Punishment Review decided, each with its li
   expect(sent[0]!.subject).toBe("Account · Punishment");
   expect(sent[0]!.text).toContain("shop gave your account a Ban for breaking its Rule spam, until January 31, 2027.");
   expect(sent[0]!.text).toContain(
-    "Turn Off These Emails: https://account.luispiresdecor.com/communication-disabling?ticket=p",
+    "Turn Off These Emails: https://account.luispiresdecor.com/communication/disable?ticket=p",
   );
   await channel.communicate({
     address: "ana@example.com",

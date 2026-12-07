@@ -10,7 +10,7 @@ export interface VerifyTotpOptions extends TotpOptions {
 }
 
 /** A valid code (store `step` as the new last used step), or not. */
-export type TotpVerification = { valid: true; step: number } | { valid: false };
+export type TotpVerify = { valid: true; step: number } | { valid: false };
 
 /** What the otpauth address shows in the authenticator app. */
 export interface TotpUriOptions {

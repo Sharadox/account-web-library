@@ -8,7 +8,7 @@ import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type {
-  CommunicationChange,
+  CommunicationSwitch,
   CommunicationListProperties,
   CommunicationView,
 } from "@sharadox/account-web-library/communication-list/type";
@@ -16,8 +16,8 @@ import type {
 type Shown = Omit<CommunicationListProperties, "communications"> & { communications?: CommunicationView[] };
 
 /** The card, with a group of switches per Communication or (still on their way) one disabled switch and a skeleton. */
-type CommunicationTarget = CommunicationChange extends infer Change
-  ? Change extends CommunicationChange
+type CommunicationTarget = CommunicationSwitch extends infer Change
+  ? Change extends CommunicationSwitch
     ? Omit<Change, "enabled">
     : never
   : never;
@@ -25,7 +25,7 @@ type CommunicationTarget = CommunicationChange extends infer Change
 function CommunicationsView({ locale, communications, words, setCommunication }: Shown) {
   const run = useScreenAction(locale);
   const change = (target: CommunicationTarget) => (on: boolean) =>
-    run(() => setCommunication({ ...target, enabled: on } as CommunicationChange), ACCOUNT_WORDS.common.saved);
+    run(() => setCommunication({ ...target, enabled: on } as CommunicationSwitch), ACCOUNT_WORDS.common.saved);
   const text = ACCOUNT_WORDS.communications;
   return (
     <Card>

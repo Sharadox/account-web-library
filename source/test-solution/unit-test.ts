@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { verifySolution } from "@sharadox/protection-web-library/proof-of-work";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 import { createTestSolution } from "@sharadox/account-web-library/test-solution";
 import { TEST_SECRET } from "@sharadox/account-web-library/test-server";
 
