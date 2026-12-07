@@ -125,14 +125,17 @@ test("a Ban is a Banimento in Portuguese, never a Suspensão, and the Sign In bo
   expect(ACCOUNT_WORDS.authentication.deleteAfterThirtyDays.pt).toBe("Eliminar este Acesso após 30 dias");
 });
 
-test("every kind of Access has its words, and Create Access its refusal without one", async () => {
-  const { ACCESS_KINDS } = await import("@sharadox/account-web-library/access-kind");
-  expect(Object.keys(ACCOUNT_WORDS.accessKind)).toEqual([...ACCESS_KINDS]);
-  expect(ACCOUNT_WORDS.accessKind).toEqual({
+test("every type of Access has its words, the Type field its label, and Create Access its refusal without one", async () => {
+  const { ACCESS_TYPES } = await import("@sharadox/account-web-library/access-type");
+  expect(Object.keys(ACCOUNT_WORDS.accessType)).toEqual([...ACCESS_TYPES]);
+  expect(ACCOUNT_WORDS.accessType).toEqual({
     human: { en: "Human", pt: "Humano" },
     "artificial-intelligence": { en: "Artificial Intelligence", pt: "Inteligência Artificial" },
     application: { en: "Application", pt: "Aplicação" },
   });
-  expect(explainRefusal({ reason: "kind" }, "en")).toBe("Choose the Access's kind.");
-  expect(explainRefusal({ reason: "kind" }, "pt")).toBe("Escolha o tipo do Acesso.");
+  expect(ACCOUNT_WORDS.access.type).toEqual({ en: "Type", pt: "Tipo" });
+  expect(ACCOUNT_WORDS.access.typePick).toEqual({ en: "Choose a Type", pt: "Escolher um Tipo" });
+  expect(ACCOUNT_WORDS.action["access-type"]).toEqual({ en: "Access Types", pt: "Tipos de Acesso" });
+  expect(explainRefusal({ reason: "access-type" }, "en")).toBe("Choose the Access's type.");
+  expect(explainRefusal({ reason: "access-type" }, "pt")).toBe("Escolha o tipo do Acesso.");
 });

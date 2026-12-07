@@ -35,11 +35,11 @@ test("an account's Application Accounts, the hosting one and those it owns marke
   expect((await listApplicationAccounts(server, { accountId: ana.accountId })).items).toEqual([
     { applicationId: hostingId, identifier: "example", createdAt: expect.any(Date), hosting: true, owned: false },
   ]);
-  await createAccess(server.database, { kind: "application", accountId: ana.accountId, applicationId: shopId });
+  await createAccess(server.database, { type: "application", accountId: ana.accountId, applicationId: shopId });
   expect(
     (await listApplicationAccounts(server, { accountId: ana.accountId })).items.map(({ identifier }) => identifier),
   ).toEqual(["example", "shop"]);
-  await createAccess(server.database, { kind: "application", accountId: owner.accountId, applicationId: shopId });
+  await createAccess(server.database, { type: "application", accountId: owner.accountId, applicationId: shopId });
   expect((await listApplicationAccounts(server, { accountId: owner.accountId })).items).toEqual([
     { applicationId: hostingId, identifier: "example", createdAt: expect.any(Date), hosting: true, owned: true },
     { applicationId: shopId, identifier: "shop", createdAt: expect.any(Date), hosting: false, owned: true },
@@ -53,7 +53,7 @@ test("deleting one takes everything the account has in that Application, never a
   const { server } = test_;
   const { database } = server;
   const { ana, shopId } = await applications();
-  const access = await createAccess(database, { kind: "application", accountId: ana.accountId, applicationId: shopId });
+  const access = await createAccess(database, { type: "application", accountId: ana.accountId, applicationId: shopId });
   const role = await database
     .insertInto("role")
     .values({ application_id: shopId, identifier: "buyers" })
@@ -99,7 +99,7 @@ test("deleting one takes everything the account has in that Application, never a
     (await listApplicationAccounts(server, { accountId: ana.accountId })).items.map(({ identifier }) => identifier),
   ).toEqual(["example"]);
   // Signing in to the shop again makes a fresh one.
-  await createAccess(database, { kind: "application", accountId: ana.accountId, applicationId: shopId });
+  await createAccess(database, { type: "application", accountId: ana.accountId, applicationId: shopId });
   const [after] = await database
     .selectFrom("application_account")
     .select("id")
@@ -120,7 +120,7 @@ test("the hosting Application's goes only with the account; an owner leaves thei
       deleted: false,
       reason: "application-account",
     });
-  await createAccess(server.database, { kind: "application", accountId: owner.accountId, applicationId: shopId });
+  await createAccess(server.database, { type: "application", accountId: owner.accountId, applicationId: shopId });
   expect(await deleteApplicationAccount(server, { accountId: owner.accountId, applicationId: shopId })).toEqual({
     deleted: true,
   });

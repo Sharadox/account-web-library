@@ -1,4 +1,4 @@
-import { findKindId } from "@sharadox/account-web-library/kind";
+import { INACTIVITY_WARNING_STAGES } from "@sharadox/account-web-library/inactivity-warning-stage";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { sql } from "kysely";
 import { activityDay, readLastActiveDay, recordActivity } from "@sharadox/account-web-library/account-activity";
@@ -26,37 +26,26 @@ test("records the day once, moves it forward only, and starts a new idle period 
   await sql`update account set created_at = '2024-01-02T10:00:00Z' where id = ${accountId}`.execute(database);
   await sql`alter table account enable trigger audit`.execute(database);
   expect(await readLastActiveDay(database, { accountId })).toBe("2024-01-02");
-  await database
-    .insertInto("inactivity_warning")
-    .values([
-      {
-        account_id: accountId,
-        inactivity_warning_stage_id: (await findKindId(database, "inactivity_warning_stage", "six-months"))!,
-      },
-      {
-        account_id: accountId,
-        inactivity_warning_stage_id: (await findKindId(database, "inactivity_warning_stage", "three-months"))!,
-      },
-    ])
-    .execute();
+  const warnings = async () => {
+    const found = [];
+    for (const { table } of INACTIVITY_WARNING_STAGES)
+      found.push(...(await database.selectFrom(table).select("account_id").execute()));
+    return found;
+  };
+  for (const { table } of INACTIVITY_WARNING_STAGES)
+    await database.insertInto(table).values({ account_id: accountId }).execute();
   await recordActivity(database, { accountId, now: DECEMBER_SIXTH });
   expect(await readLastActiveDay(database, { accountId })).toBe("2026-12-06");
-  expect(await database.selectFrom("inactivity_warning").select("id").execute()).toEqual([]);
-  await database
-    .insertInto("inactivity_warning")
-    .values({
-      account_id: accountId,
-      inactivity_warning_stage_id: (await findKindId(database, "inactivity_warning_stage", "six-months"))!,
-    })
-    .execute();
+  expect(await warnings()).toEqual([]);
+  await database.insertInto("inactivity_warning_six_months").values({ account_id: accountId }).execute();
   // The same day and an earlier one change nothing, warnings included.
   await recordActivity(database, { accountId, now: DECEMBER_SIXTH - 60_000 });
   await recordActivity(database, { accountId, now: DECEMBER_SIXTH - 2 * DAY });
   expect(await readLastActiveDay(database, { accountId })).toBe("2026-12-06");
-  expect(await database.selectFrom("inactivity_warning").select("id").execute()).toHaveLength(1);
+  expect(await warnings()).toHaveLength(1);
   await recordActivity(database, { accountId, now: DECEMBER_SIXTH + DAY });
   expect(await readLastActiveDay(database, { accountId })).toBe("2026-12-07");
-  expect(await database.selectFrom("inactivity_warning").select("id").execute()).toEqual([]);
+  expect(await warnings()).toEqual([]);
   expect(await database.selectFrom("account_activity").select("account_id").execute()).toEqual([
     { account_id: accountId },
   ]);

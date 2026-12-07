@@ -153,6 +153,255 @@ const wayTables = (way: string) => `
         join action_${way} on action_${way}.action_id = action_conversion.survivor_id;
 `;
 
+/** 0013's table of one type value: its own id and the row it gives the type to, gone with it. */
+const typeTable = (table: string, column: string, references: string) => `
+      create table ${table} (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        ${column} uuid not null unique references ${references} (id) on delete cascade
+      );
+      select audit_columns('${table}');`;
+
+/**
+ * 0013's check of how many type rows a thing has, at commit (so a type can be switched inside one transaction):
+ * `exactly-one`, `at-least-one` or `at-most-one`, run when the thing is made (except for at-most-one) and whenever one
+ * of its type rows comes, changes or goes.
+ */
+const typeCheck = (rule: string, thing: string, column: string, tables: readonly string[], name = `${thing}_type`) => {
+  const argumentsList = [rule, thing, column, ...tables].map((value) => `'${value}'`).join(", ");
+  const onThing =
+    rule === "at-most-one"
+      ? ""
+      : `
+      create constraint trigger ${name} after insert on ${thing}
+        deferrable initially deferred for each row execute function type_count_check(${argumentsList});`;
+  return (
+    onThing +
+    tables
+      .map(
+        (table) => `
+      create constraint trigger ${table}_type after insert or update or delete on ${table}
+        deferrable initially deferred for each row execute function type_count_check(${argumentsList});`,
+      )
+      .join("")
+  );
+};
+
+/** The values of each type 0013 makes a table for (frozen with the migration). */
+const TYPE_TABLE_ACCESS = ["human", "artificial-intelligence", "application"] as const;
+const TYPE_TABLE_FILE = ["png", "jpeg", "gif", "webp", "avif", "svg"] as const;
+const TYPE_TABLE_STAGE = [
+  ["six-months", "six_months"],
+  ["three-months", "three_months"],
+  ["one-month", "one_month"],
+] as const;
+const TYPE_TABLE_LANGUAGE = [
+  ["en", "english"],
+  ["pt", "portuguese"],
+] as const;
+const snake = (value: string) => value.replaceAll("-", "_");
+
+const typeTableMigration = `
+      -- A table can't change with checks pending: they run now, then wait for the commit again.
+      set constraints all immediate;
+      set constraints all deferred;
+
+      -- How many type rows a thing has, checked at commit. Arguments: the rule, the thing's table, the column naming
+      -- it in its type tables, then those tables.
+      create function type_count_check() returns trigger
+      language plpgsql set search_path = index as $$
+      declare
+        rule text := tg_argv[0];
+        thing text := tg_argv[1];
+        link text := tg_argv[2];
+        candidates uuid[] := array[]::uuid[];
+        candidate uuid;
+        present boolean;
+        counted integer;
+        total integer;
+        position integer;
+      begin
+        if tg_table_name = thing then
+          candidates := array[(to_jsonb(new) ->> 'id')::uuid];
+        else
+          if tg_op <> 'INSERT' then candidates := candidates || (to_jsonb(old) ->> link)::uuid; end if;
+          if tg_op <> 'DELETE' then candidates := candidates || (to_jsonb(new) ->> link)::uuid; end if;
+        end if;
+        foreach candidate in array candidates loop
+          execute format('select exists (select 1 from %I where id = $1)', thing) into present using candidate;
+          continue when not present;
+          total := 0;
+          for position in 3 .. tg_nargs - 1 loop
+            execute format('select count(*) from %I where %I = $1', tg_argv[position], link) into counted using candidate;
+            total := total + counted;
+          end loop;
+          if (rule = 'exactly-one' and total <> 1) or (rule = 'at-least-one' and total < 1)
+            or (rule = 'at-most-one' and total > 1) then
+            raise exception '% has % type rows (%)', thing, total, rule using errcode = '23514';
+          end if;
+        end loop;
+        return null;
+      end $$;
+
+      -- Accesses: one table per type, exactly one row each (switchable inside a transaction). The index on an
+      -- Access's Application gives its name to the application type's table.
+      alter index access_application rename to access_application_id;
+      ${TYPE_TABLE_ACCESS.map((type) => typeTable(`access_${snake(type)}`, "access_id", "access")).join("")}
+      ${TYPE_TABLE_ACCESS.map(
+        (type) => `
+      insert into access_${snake(type)} (access_id, created_at, created_by)
+        select access.id, access.created_at, access.created_by from access
+        join access_kind on access_kind.id = access.access_kind_id where access_kind.identifier = '${type}';`,
+      ).join("")}
+      drop trigger access_kind_fixed on access;
+      drop function access_kind_fixed();
+      alter table access drop column access_kind_id;
+      drop table access_kind;
+
+      -- Communications: on the application (the bell), on Contacts, or both; at least one.
+      ${["application", "contact"].map((type) => typeTable(`communication_${type}`, "communication_id", "communication")).join("")}
+      ${["application", "contact"]
+        .map(
+          (type) => `
+      insert into communication_${type} (communication_id, created_at, created_by)
+        select pair.communication_id, pair.created_at, pair.created_by from communication_communication_type pair
+        join communication_type on communication_type.id = pair.communication_type_id
+        where communication_type.identifier = '${type}';`,
+        )
+        .join("")}
+      create or replace function communication_every_type() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        insert into communication_application (communication_id) values (new.id);
+        insert into communication_contact (communication_id) values (new.id);
+        return null;
+      end $$;
+      create or replace function application_communication_on_type() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        if not exists (select 1 from communication_application where communication_id = new.communication_id) then
+          raise exception 'a communication goes only on its types' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      drop table communication_communication_type;
+      drop table communication_type;
+
+      -- Punishment Review decisions: upheld (lifting one deletes the issued Punishment, so it keeps no decision).
+      do $$
+      begin
+        if exists (select 1 from punishment_review_decision decision
+          join punishment_review_outcome outcome on outcome.id = decision.punishment_review_outcome_id
+          where outcome.identifier <> 'upheld') then
+          raise exception 'a punishment review decision has an outcome other than upheld' using errcode = '23514';
+        end if;
+      end $$;
+      ${typeTable("punishment_review_decision_upheld", "punishment_review_decision_id", "punishment_review_decision")}
+      insert into punishment_review_decision_upheld (punishment_review_decision_id, created_at, created_by)
+        select id, created_at, created_by from punishment_review_decision;
+      alter table punishment_review_decision drop column punishment_review_outcome_id;
+      drop table punishment_review_outcome;
+
+      -- Inactivity warnings: one table per stage, a row per account warned at it (the months live in the code).
+      ${TYPE_TABLE_STAGE.map(([, table]) => typeTable(`inactivity_warning_${table}`, "account_id", "account")).join("")}
+      ${TYPE_TABLE_STAGE.map(
+        ([identifier, table]) => `
+      insert into inactivity_warning_${table} (account_id, created_at, created_by)
+        select warning.account_id, warning.created_at, warning.created_by from inactivity_warning warning
+        join inactivity_warning_stage stage on stage.id = warning.inactivity_warning_stage_id
+        where stage.identifier = '${identifier}';`,
+      ).join("")}
+      drop table inactivity_warning;
+      drop table inactivity_warning_stage;
+
+      -- Files: one table per type (its media type and extension live in the code) and one per use (area and thing).
+      do $$
+      begin
+        if exists (select 1 from file join file_type on file_type.id = file.file_type_id
+          where file_type.identifier not in (${TYPE_TABLE_FILE.map((type) => `'${type}'`).join(", ")})) then
+          raise exception 'a file has a type without its own table' using errcode = '23514';
+        end if;
+        if exists (select 1 from file join file_area on file_area.id = file.file_area_id
+          join file_thing on file_thing.id = file.file_thing_id
+          where (file_area.identifier, file_thing.identifier) <> ('account', 'avatar')) then
+          raise exception 'a file has a use without its own table' using errcode = '23514';
+        end if;
+      end $$;
+      ${TYPE_TABLE_FILE.map((type) => typeTable(`file_${type}`, "file_id", "file")).join("")}
+      ${typeTable("file_account_avatar", "file_id", "file")}
+      ${TYPE_TABLE_FILE.map(
+        (type) => `
+      insert into file_${type} (file_id, created_at, created_by)
+        select file.id, file.created_at, file.created_by from file
+        join file_type on file_type.id = file.file_type_id where file_type.identifier = '${type}';`,
+      ).join("")}
+      insert into file_account_avatar (file_id, created_at, created_by) select id, created_at, created_by from file;
+      alter table file drop column file_type_id, drop column file_area_id, drop column file_thing_id;
+      drop table file_type;
+      drop table file_area;
+      drop table file_thing;
+
+      -- Languages (English and Portuguese only): the one an account chose, at most one, and those an Application speaks.
+      ${TYPE_TABLE_LANGUAGE.map(([, word]) => typeTable(`account_language_${word}`, "account_id", "account")).join("")}
+      ${TYPE_TABLE_LANGUAGE.map(([, word]) => typeTable(`application_language_${word}`, "application_id", "application")).join("")}
+      ${TYPE_TABLE_LANGUAGE.map(
+        ([identifier, word]) => `
+      insert into account_language_${word} (account_id, created_at, created_by)
+        select chosen.account_id, chosen.created_at, chosen.created_by from account_language chosen
+        join language on language.id = chosen.language_id where lower(language.identifier) = '${identifier}';
+      insert into application_language_${word} (application_id, created_at, created_by)
+        select spoken.application_id, spoken.created_at, spoken.created_by from application_language spoken
+        join language on language.id = spoken.language_id where lower(language.identifier) = '${identifier}';`,
+      ).join("")}
+      drop table account_language;
+      drop table application_language;
+      drop table language;
+      drop function account_language_identifier(text);
+
+      -- The checks, now that the rows are in.
+      ${typeCheck(
+        "exactly-one",
+        "access",
+        "access_id",
+        TYPE_TABLE_ACCESS.map((type) => `access_${snake(type)}`),
+      )}
+      ${typeCheck("at-least-one", "communication", "communication_id", ["communication_application", "communication_contact"])}
+      ${typeCheck("exactly-one", "punishment_review_decision", "punishment_review_decision_id", [
+        "punishment_review_decision_upheld",
+      ])}
+      ${typeCheck(
+        "exactly-one",
+        "file",
+        "file_id",
+        TYPE_TABLE_FILE.map((type) => `file_${type}`),
+      )}
+      ${typeCheck("exactly-one", "file", "file_id", ["file_account_avatar"], "file_use")}
+      ${typeCheck(
+        "at-most-one",
+        "account",
+        "account_id",
+        TYPE_TABLE_LANGUAGE.map(([, word]) => `account_language_${word}`),
+      )}
+
+      -- Contacts (Emails) and Authentication Methods (a Contact's or a device's) already had a table per type: now
+      -- each has exactly one.
+      do $$
+      begin
+        if exists (select 1 from contact where not exists (select 1 from email where email.contact_id = contact.id)) then
+          raise exception 'a contact has no type' using errcode = '23514';
+        end if;
+        if exists (select 1 from authentication_method method where
+          (select count(*) from contact_authentication_method part where part.authentication_method_id = method.id) +
+          (select count(*) from device_authentication_method part where part.authentication_method_id = method.id) <> 1) then
+          raise exception 'an authentication method has no single type' using errcode = '23514';
+        end if;
+      end $$;
+      ${typeCheck("exactly-one", "contact", "contact_id", ["email"])}
+      ${typeCheck("exactly-one", "authentication_method", "authentication_method_id", [
+        "contact_authentication_method",
+        "device_authentication_method",
+      ])}
+`;
+
 const roleAndWay = `
       -- Authorization Groups are Roles.
       alter table authorization_group rename to role;
@@ -1809,6 +2058,14 @@ export const accountMigrations: Migration[] = [
       create trigger access_kind_fixed before update of access_kind_id on access
         for each row execute function access_kind_fixed();
     `,
+  },
+  {
+    // One table per type value, never a table of type identifiers with a type id column: Accesses (human,
+    // artificial-intelligence, application, exactly one, switchable), Communications (application, contact, at least
+    // one), Punishment Review decisions (upheld), inactivity warning stages, files' types and uses, languages; Contacts
+    // and Authentication Methods, already a table per type, get the exactly-one check.
+    name: "0013-type-table",
+    sql: typeTableMigration,
   },
 ];
 

@@ -3,6 +3,7 @@ import type { MemoryDatabase } from "@sharadox/database-web-library/memory-datab
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { hashAccessToken } from "@sharadox/account-web-library/access-token";
+import { accessTypeOf } from "@sharadox/account-web-library/access-type";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestAction, createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
@@ -15,7 +16,7 @@ test("a random token, of which only the hash is stored; no expiration unless giv
   const ana = await createTestAccount(memory.database, "ana");
   const applicationId = await createTestApplication(memory.database, ana.accountId);
   const access = await createAccess(memory.database, {
-    kind: "application",
+    type: "application",
     accountId: ana.accountId,
     applicationId,
     now: 1_000,
@@ -45,7 +46,7 @@ test("specific Authorizations (ways of Actions), an expiration and a fresh Authe
     ways: ["read", "delete"],
   });
   const { accessId } = await createAccess(memory.database, {
-    kind: "application",
+    type: "application",
     accountId: ana.accountId,
     expiresAt: new Date(5_000),
     now: 0,
@@ -72,7 +73,7 @@ test("specific Authorizations (ways of Actions), an expiration and a fresh Authe
   // A way the Action doesn't have: nothing is made.
   await expect(
     createAccess(memory.database, {
-      kind: "application",
+      type: "application",
       accountId: ana.accountId,
       applicationId,
       authorizations: [{ actionId: order, way: "write" }],
@@ -81,24 +82,25 @@ test("specific Authorizations (ways of Actions), an expiration and a fresh Authe
   expect(await memory.database.selectFrom("access").selectAll().execute()).toHaveLength(1);
 });
 
-test("every Access is made with its one kind, which it keeps", async () => {
+test("every Access is made with its one type, a row of its type's table", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   const applicationId = await createTestApplication(memory.database, ana.accountId);
-  const kinds = async () =>
+  const types = async () =>
     (
       await memory.database
         .selectFrom("access")
-        .innerJoin("access_kind", "access_kind.id", "access.access_kind_id")
-        .select("access_kind.identifier")
+        .select(accessTypeOf("access.id").as("type"))
         .orderBy("access.id")
         .execute()
-    ).map(({ identifier }) => identifier);
-  for (const kind of ["human", "artificial-intelligence", "application"] as const)
-    await createAccess(memory.database, { kind, accountId: ana.accountId, applicationId });
-  expect(await kinds()).toEqual(["human", "artificial-intelligence", "application"]);
-  // A kind that isn't one: nothing is made.
+    ).map(({ type }) => type);
+  for (const type of ["human", "artificial-intelligence", "application"] as const)
+    await createAccess(memory.database, { type, accountId: ana.accountId, applicationId });
+  expect(await types()).toEqual(["human", "artificial-intelligence", "application"]);
+  for (const table of ["access_human", "access_artificial_intelligence", "access_application"] as const)
+    expect(await memory.database.selectFrom(table).select("access_id").execute()).toHaveLength(1);
+  // A type that isn't one: nothing is made.
   await expect(
-    createAccess(memory.database, { kind: "robot" as "human", accountId: ana.accountId, applicationId }),
-  ).rejects.toThrow("robot is no kind of Access");
-  expect(await kinds()).toHaveLength(3);
+    createAccess(memory.database, { type: "robot" as "human", accountId: ana.accountId, applicationId }),
+  ).rejects.toThrow("robot is no type of Access");
+  expect(await types()).toHaveLength(3);
 });

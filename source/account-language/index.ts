@@ -2,8 +2,15 @@ import type { AccountLanguageSet, AccountLanguageReading } from "@sharadox/accou
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { listApplicationLanguages } from "@sharadox/account-web-library/application-language";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
-import { kindId } from "@sharadox/account-web-library/kind";
-import { DEFAULT_LANGUAGE, languageFallbacks, resolveLanguage } from "@sharadox/account-web-library/language";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGES,
+  languageFallbacks,
+  languageTable,
+  resolveLanguage,
+} from "@sharadox/account-web-library/language";
+import type { StoredLanguage } from "@sharadox/account-web-library/language/type";
 
 /**
  * The languages the server's own Application speaks (`server.application.languages`, stored by
@@ -45,13 +52,15 @@ export async function readAccountLanguage(
   server: AccountServer,
   { accountId }: { accountId: string },
 ): Promise<AccountLanguageReading> {
-  const row = await server.database
-    .selectFrom("account_language")
-    .innerJoin("language", "language.id", "account_language.language_id")
-    .select("language.identifier")
-    .where("account_language.account_id", "=", accountId)
-    .executeTakeFirst();
-  const chosen = row?.identifier ?? null;
+  let chosen: StoredLanguage | null = null;
+  for (const language of LANGUAGES) {
+    const row = await server.database
+      .selectFrom(languageTable("account", language))
+      .select("id")
+      .where("account_id", "=", accountId)
+      .executeTakeFirst();
+    if (row) chosen = language;
+  }
   return { chosen, language: chosen === null ? DEFAULT_LANGUAGE : await supportedLanguage(server, chosen) };
 }
 
@@ -82,12 +91,16 @@ export async function setAccountLanguage(
     .map((candidate) => languages.find((one) => one.toLowerCase() === candidate.toLowerCase()))
     .find((one) => one !== undefined);
   if (spoken === undefined) return { changed: false, reason: "language-unsupported" };
-  const languageId = await kindId(server.database, "language", spoken);
-  await server.database
-    .insertInto("account_language")
-    .values({ account_id: accountId, language_id: languageId })
-    .onConflict((conflict) => conflict.column("account_id").doUpdateSet({ language_id: languageId }))
-    .execute();
+  // At most one language per account: the others' rows go in the same transaction.
+  await inTransaction(server.database, async (transaction) => {
+    for (const other of LANGUAGES.filter((one) => one !== spoken))
+      await transaction.deleteFrom(languageTable("account", other)).where("account_id", "=", accountId).execute();
+    await transaction
+      .insertInto(languageTable("account", spoken as StoredLanguage))
+      .values({ account_id: accountId })
+      .onConflict((conflict) => conflict.column("account_id").doNothing())
+      .execute();
+  });
   return { changed: true };
 }
 

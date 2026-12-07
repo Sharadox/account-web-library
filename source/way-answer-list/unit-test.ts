@@ -63,7 +63,7 @@ const accessOf = async (
       .executeTakeFirstOrThrow()
   ).id;
   const { token } = await createAccess(context.server.database, {
-    kind: "application",
+    type: "application",
     accountId,
     applicationId,
     ...rest,

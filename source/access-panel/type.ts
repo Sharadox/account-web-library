@@ -1,4 +1,4 @@
-import type { AccessKind } from "@sharadox/account-web-library/access-kind/type";
+import type { AccessType } from "@sharadox/account-web-library/access-type/type";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ListedAccessAction } from "@sharadox/account-web-library/access-list/type";
@@ -14,8 +14,8 @@ export interface ListedAccessView {
   expiresAt: string | null;
   /** The Access this page was asked with. */
   current: boolean;
-  /** What it is: `human` (signed in), `artificial-intelligence` or `application` (a key). */
-  kind: AccessKind;
+  /** What it is (its type): `human`, `artificial-intelligence` or `application`. */
+  type: AccessType;
   /** The one Application it works for. */
   applicationIdentifier: string;
   /** Its specific Authorizations, ways of Actions (empty: whatever the account's Roles permit). */
@@ -34,4 +34,6 @@ export interface AccessPanelProperties {
   deleteAccess: (accessId: string) => Promise<ScreenAnswer>;
   /** The server action around `deleteAllAccesses` (signs this browser out too). */
   deleteAllAccesses: () => Promise<ScreenAnswer>;
+  /** The server action around `setAccessType` (the way `access-type:write`). */
+  setAccessType: (accessId: string, type: AccessType) => Promise<ScreenAnswer>;
 }

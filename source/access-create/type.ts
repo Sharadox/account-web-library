@@ -1,4 +1,4 @@
-import type { AccessKind } from "@sharadox/account-web-library/access-kind/type";
+import type { AccessType } from "@sharadox/account-web-library/access-type/type";
 import type { Way } from "@sharadox/account-web-library/way/type";
 
 /** A specific Authorization of an Access: one way of one of its Application's Actions. */
@@ -9,8 +9,8 @@ export interface AccessAuthorization {
 
 /** What a new Access is given. */
 export interface AccessCreate {
-  /** What it is, for good: `human` (signing in), `artificial-intelligence` or `application` (Create Access). */
-  kind: AccessKind;
+  /** What it is: `human` (signing in makes these), `artificial-intelligence` or `application` (any of the three by Create Access). */
+  type: AccessType;
   accountId: string;
   /** Null (by default): it never expires. */
   expiresAt?: Date | null;

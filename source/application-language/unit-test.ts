@@ -14,37 +14,42 @@ let context: TestServer;
 beforeEach(async () => (context = await createTestServer()));
 afterEach(() => context.close());
 
-test("an Application speaks English and the languages it declares; declaring again replaces them", async () => {
+test("an Application speaks English and the languages it declares, English and Portuguese, each a table of its own", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
   const applicationId = await createTestApplication(database, accountId);
-  expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en"]);
-  expect(await setApplicationLanguages(database, { applicationId, languages: ["PT", "fr"] })).toEqual({
-    set: true,
-    languages: ["en", "fr", "pt"],
+  const stored = async () => ({
+    english: await database.selectFrom("application_language_english").select("application_id").execute(),
+    portuguese: await database.selectFrom("application_language_portuguese").select("application_id").execute(),
   });
-  expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en", "fr", "pt"]);
-  expect(await setApplicationLanguages(database, { applicationId, languages: ["pt", "en"] })).toEqual({
+  expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en"]);
+  expect(await setApplicationLanguages(database, { applicationId, languages: ["PT"] })).toEqual({
     set: true,
     languages: ["en", "pt"],
   });
   expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en", "pt"]);
-  expect(await database.selectFrom("language").select("identifier").orderBy("identifier").execute()).toEqual([
-    { identifier: "en" },
-    { identifier: "fr" },
-    { identifier: "pt" },
-  ]);
+  expect(await stored()).toEqual({
+    english: [{ application_id: applicationId }],
+    portuguese: [{ application_id: applicationId }],
+  });
+  expect(await setApplicationLanguages(database, { applicationId, languages: ["en"] })).toEqual({
+    set: true,
+    languages: ["en"],
+  });
+  expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en"]);
+  expect(await stored()).toEqual({ english: [{ application_id: applicationId }], portuguese: [] });
 });
 
-test("a language that isn't BCP 47 is refused, and nothing changes", async () => {
+test("a language other than English or Portuguese is refused, and nothing changes", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
   const applicationId = await createTestApplication(database, accountId);
   await setApplicationLanguages(database, { applicationId, languages: ["pt"] });
-  expect(await setApplicationLanguages(database, { applicationId, languages: ["fr", "Portuguese"] })).toEqual({
-    set: false,
-    reason: "language-invalid",
-  });
+  for (const languages of [["fr"], ["pt", "Portuguese"]])
+    expect(await setApplicationLanguages(database, { applicationId, languages })).toEqual({
+      set: false,
+      reason: "language-invalid",
+    });
   expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en", "pt"]);
 });
 
@@ -57,13 +62,13 @@ test("its owner reads and changes an Application's languages; anyone else gets n
   const asBea = { actorAccountId: bea.accountId, applicationId };
   expect(await setOwnedApplicationLanguages(database, { ...asAna, languages: ["pt-PT"] })).toEqual({
     set: true,
-    languages: ["en", "pt-PT"],
+    languages: ["en", "pt"],
   });
-  expect(await readApplicationLanguages(database, asAna)).toEqual(["en", "pt-PT"]);
+  expect(await readApplicationLanguages(database, asAna)).toEqual(["en", "pt"]);
   expect(await readApplicationLanguages(database, asBea)).toBeUndefined();
   expect(await setOwnedApplicationLanguages(database, { ...asBea, languages: [] })).toEqual({
     set: false,
     reason: "application-owner",
   });
-  expect(await readApplicationLanguages(database, asAna)).toEqual(["en", "pt-PT"]);
+  expect(await readApplicationLanguages(database, asAna)).toEqual(["en", "pt"]);
 });

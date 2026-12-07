@@ -64,7 +64,7 @@ await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when t
 ```
 
 - `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
-  (`account/0012-access-kind`): the protection migrations, then the account ones, each library in one
+  (`account/0013-type-table`): the protection migrations, then the account ones, each library in one
   transaction behind an advisory lock. A deploy step: run it from the build (with the database's direct, unpooled
   address), so a failed migration fails the deploy and the server never migrates.
 - `/account-system-migration-check`: `checkAccountSystemMigrations(database)` → `{ pending, unknown }`, reading only
@@ -100,36 +100,42 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
 cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
 `account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),
 `contact_authentication_method`, `device_authentication_method`, `authenticator_application`, `authentication_code`,
-`access` (with its one `application_id` and its one `access_kind_id`, fixed for good), `access_kind` (`human`,
-`artificial-intelligence`, `application`), `access_expiry` (a row: when it expires), `access_authentication` (a row:
+`access` (with its one `application_id`), exactly one of `access_human`, `access_artificial_intelligence` and
+`access_application` (its type, checked at commit, switchable), `access_expiry` (a row: when it expires), `access_authentication` (a row:
 its last Authentication), `access_action_<way>` (its specific Authorizations), `application`, `application_address`,
-`application_secret`, `application_language`, `action`, `action_<way>` (the ways it is done: `create`, `read`,
+`application_secret`, `application_language_english`, `application_language_portuguese`, `action`, `action_<way>` (the ways it is done: `create`, `read`,
 `write`, `delete`; at least one, checked at commit), `authentication_required_action_<way>` (a row: that way requires
 an Authentication), `role`, `role_action_<way>` with exactly one of `role_action_<way>_permission` and
 `role_action_<way>_prohibition` (checked at commit), `account_role` (given by hand), `punishment`, `punishment_role`,
 `rule`, `rule_punishment`, `rule_punishment_duration` (a row: how long; none: permanent), `issued_punishment`,
 `issued_punishment_end` (a row: when it ends; none: permanent), `issued_punishment_identifier`,
-`issued_punishment_contact`, `punishment_review`, `punishment_review_outcome` (`upheld`), `punishment_review_decision`,
+`issued_punishment_contact`, `punishment_review`, `punishment_review_decision` with exactly one outcome table
+(`punishment_review_decision_upheld`),
 `authorization_code`, `application_account` (an account in each Application it uses: made by its first Role, Access or code of Sign In
 with…; deleting it takes them, and its bell and switches there, with it), `communication` (`authentication-code`,
-`contact-added`, `inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`), `communication_type`
-(`application`: the bell; `contact`: Emails), `communication_communication_type` (every Communication on every type,
-Authentication Codes only to Contacts), `application_communication` (the bell, per Application Account),
+`contact-added`, `inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`), at least one of
+`communication_application` (the bell) and `communication_contact` (Emails) per Communication (every Communication on
+both, Authentication Codes only to Contacts), `application_communication` (the bell, per Application Account),
 `application_communication_read`, `application_communication_disabled`, `contact_communication_disabled`,
-`required_communication` (`authentication-code` only), `language` (BCP 47, `en` and `pt`, without a region), `account_language`, `account_activity`, `inactivity_warning_stage` (`six-months`, `three-months`,
-`one-month`), `inactivity_warning`, `branch`, `file_area`, `file_thing`, `file_type` (PNG, JPEG, GIF, WebP, AVIF, SVG),
-`file`, `account_avatar`.
+`required_communication` (`authentication-code` only), at most one of `account_language_english` and
+`account_language_portuguese`, `account_activity`, `inactivity_warning_six_months`, `inactivity_warning_three_months`,
+`inactivity_warning_one_month` (each warning once), `branch`, `file` with exactly one type (`file_png`, `file_jpeg`,
+`file_gif`, `file_webp`, `file_avif`, `file_svg`) and exactly one use (`file_account_avatar`), `account_avatar`.
+Migration `0013-type-table` made every fixed classification a table per value, carrying every row over.
 
 Things are named by an `identifier` column, never by display text: unique without regard to case in their scope
 (`lower(identifier)` unique indexes; code compares with `identifierIs` and upserts with `identifierConflict` from
 `/identifier-match`). The library's own identifiers are kebab-case (`/system-identifier-check` `isSystemIdentifier`);
 the ones an account defines for its Applications (Applications, Actions, Roles, Punishments, Rules) take any form, 1
 to 100 characters without spaces at either end (`/defined-identifier-check` `isDefinedIdentifier`). No null means a
-fact: an optional fact is a table of its own, a two-way kind two tables with exactly one present; the only nullable
-columns are the audit columns `created_by`, `last_updated_at` and `last_updated_by`. Kinds are tables of identifiers (`/kind`
-`kindId(database, table, identifier)` adds a Communication, branch, file area or thing, or language
-the first time it is used; `findKindId` only looks); languages are BCP 47 (`/language` `DEFAULT_LANGUAGE` `"en"`,
-`canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
+fact: an optional fact is a table of its own. Each value of a type is a table of its own (never a table of type
+identifiers and a type id column), checked at commit by `type_count_check` (`exactly-one`, `at-least-one`,
+`at-most-one`). Communications and branches are rows of identifiers (`/identifier-row`
+`identifierRowId(database, table, identifier)` adds one the first time it is used; `findIdentifierRowId` only looks);
+the only nullable columns are the audit columns `created_by`, `last_updated_at` and `last_updated_by`. Files:
+`/file-type` `FILE_TYPES`, `FILE_USES`. Inactivity: `/inactivity-warning-stage` `INACTIVITY_WARNING_STAGES`. Languages
+are BCP 47, stored as English or Portuguese (`/language` `DEFAULT_LANGUAGE` `"en"`, `LANGUAGES`, `storedLanguage`,
+`languageTable`, `canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
 requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a region can't be avoided)). Every table, function
 and migration table lives in the Postgres schema `index` (migration `0005-index-schema` moves them there and drops
 `public`).
@@ -201,20 +207,22 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
 ## Accesses and Authorization
 
 - `/access-token`: `createAccessToken()` → `{ token, hash }`, `hashAccessToken(token)`.
-- `/access-kind`: every Access has exactly one kind, given when it is made and kept for good (the database refuses a
-  change): `human` (a person signed in: every Sign In, on the site or with an Application, makes one),
-  `artificial-intelligence` (a key given to an artificial intelligence agent) or `application` (a key a program's
-  code uses, acting as the account). The kind only identifies the Access: Roles and its specific Authorizations decide
-  what it may do. `ACCESS_KINDS`, `CREATABLE_ACCESS_KINDS` (`artificial-intelligence`, `application`: Create Access
-  never makes `human`, and has no default), `isAccessKind(value)`, `isCreatableAccessKind(value)`; types `AccessKind`,
-  `CreatableAccessKind`. Words: `ACCOUNT_WORDS.accessKind[kind]`. Migration 0012 gave existing Accesses theirs: `human`
-  to those whose Authentication was recorded when they were made (signing in), `application` to the others.
-- `/access-create`: `createAccess(database, { kind, accountId, applicationId, expiresAt?, authorizations?: { actionId,
+- `/access-type`: every Access has exactly one type, a table each (`access_human`, `access_artificial_intelligence`,
+  `access_application`; the database refuses a commit leaving zero or two): `human` (a person signed in: every Sign
+  In, on the site or with an Application, makes one), `artificial-intelligence` (a key given to an artificial
+  intelligence agent) or `application` (a key a program's code uses, acting as the account). The type only identifies
+  the Access: Roles and its specific Authorizations decide what it may do. `ACCESS_TYPES`, `isAccessType(value)`,
+  `accessTypeTable(type)`, `accessTypeOf(accessIdColumn)` (an SQL expression); types `AccessType`, `AccessTypeTable`.
+  Words: `ACCOUNT_WORDS.accessType[type]`. Create Access makes any of the three (the creator must choose: no default).
+- `/access-type-set`: `setAccessType(database, { accountId, accessId, type })` → `{ set: true }` |
+  `{ set: false, reason: "access" | "access-type" }` switches any Access of the account, a sign-in's included (the
+  Action `access-type`, way `write`: the Index Role permits it, the Ban Role prohibits it).
+- `/access-create`: `createAccess(database, { type, accountId, applicationId, expiresAt?, authorizations?: { actionId,
 way }[], authenticatedAt? })` → `{ accessId, token }` (valid in that one Application only; no `expiresAt`: never
-  expires; with `authorizations`, only those ways, all of that Application's Actions; a `kind` that isn't one throws).
+  expires; with `authorizations`, only those ways, all of that Application's Actions; a `type` that isn't one throws).
 - `/access-read`: `readAccess(database, { token, applicationIdentifier })` → `Access` (`id`, `accountId`, `expiresAt`,
-  `authenticatedAt`, `authorizations`, `applicationId`, `kind`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
-  Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `kind` and its `actions`: `{
+  `authenticatedAt`, `authorizations`, `applicationId`, `type`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
+  Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `type` and its `actions`: `{
 applicationIdentifier, actionIdentifier, way }`).
   `/access-delete`: `deleteAccess(database, { accountId, accessId })`, `deleteAllAccesses(database, { accountId })`.
 - `/access-authentication`: `AUTHENTICATION_FRESHNESS_SECONDS` (600), `markAccessAuthenticated(database, { accessId })`,
@@ -337,7 +345,7 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   and the first use of an Access each day), `readLastActiveDay`, `activityDay(now)`. `/account-inactivity`:
   `handleInactiveAccounts(server, { now? })`, `INACTIVITY_WARNING_COMMUNICATION` (`inactivity-warning`): 2
   years without activity deletes the account (Application owners too); warnings by email at each
-  `inactivity_warning_stage` (6, 3 and 1 months before), each sent once (a long gap sends only the most urgent), in
+  `INACTIVITY_WARNING_STAGES` (6, 3 and 1 months before, a table each), each sent once (a long gap sends only the most urgent), in
   the account's language, not sent when the account turned them off.
 - `/communication-disable-link`: `COMMUNICATION_DISABLE_PATH` (`/communication-disabling`),
   `sealCommunicationDisable(server, { accountId, identifier })` (a sealed ticket, 60 days),

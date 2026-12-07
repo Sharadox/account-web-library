@@ -66,13 +66,13 @@ test("upheld keeps the Punishment and records the decision, once", async () => {
     await database
       .selectFrom("punishment_review_decision")
       .innerJoin(
-        "punishment_review_outcome",
-        "punishment_review_outcome.id",
-        "punishment_review_decision.punishment_review_outcome_id",
+        "punishment_review_decision_upheld",
+        "punishment_review_decision_upheld.punishment_review_decision_id",
+        "punishment_review_decision.id",
       )
-      .select(["punishment_review_outcome.identifier as outcome", "punishment_review_decision.created_at"])
+      .select(["punishment_review_decision.created_at", "punishment_review_decision_upheld.created_at as upheld_at"])
       .execute(),
-  ).toEqual([{ outcome: "upheld", created_at: new Date(5_000) }]);
+  ).toEqual([{ created_at: new Date(5_000), upheld_at: new Date(5_000) }]);
   expect((await activeIssuedPunishments(database, { accountId: ana, applicationId: shopId })).length > 0).toBe(true);
   expect(
     await decidePunishmentReview(context.server, {

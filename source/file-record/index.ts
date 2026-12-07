@@ -3,49 +3,58 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import { fileKey } from "@sharadox/account-web-library/file-key";
 import type { FileFilter, FileRecording, StoredFile } from "@sharadox/account-web-library/file-record/type";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
-import { kindId } from "@sharadox/account-web-library/kind";
-
-/** The id of a media type's `file_type` row, added (as `file-<extension>`) the first time one not seeded is stored. */
-const fileTypeId = async (database: Kysely<AccountDatabase>, contentType: string, extension: string) => {
-  await sql`insert into file_type (identifier, content_type, extension) values (${`file-${extension}`}, ${contentType}, ${extension})
-    on conflict do nothing`.execute(database);
-  const { id } = await database
-    .selectFrom("file_type")
-    .select("id")
-    .where("content_type", "=", contentType)
-    .executeTakeFirstOrThrow();
-  return id;
-};
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { FILE_TYPES, FILE_USES } from "@sharadox/account-web-library/file-type";
+import { identifierRowId } from "@sharadox/account-web-library/identifier-row";
 
 /**
- * Records a file's row before its object is stored (no object is ever left without its row): its branch, area, thing
- * and type are rows of their own, added the first time. Answers its id and the object's key.
+ * Records a file's row before its object is stored (no object is ever left without its row), all at once: its branch
+ * (a row of its own, added the first time), a row of its use's table (`file_account_avatar`) and one of its type's
+ * (`file_png`; the type gives the object's extension). Throws for a media type or a use without a table of its own
+ * (`FILE_TYPES`, `FILE_USES`), storing nothing. Answers its id and the object's key.
  *
  * @example
- * const { fileId, key } = await insertFile(database, { applicationId, branch, area: "account", thing: "avatar", contentType, extension, byteSize });
+ * const { fileId, key } = await insertFile(database, { applicationId, branch, area: "account", thing: "avatar", contentType, byteSize });
  */
 export async function insertFile(
   database: Kysely<AccountDatabase>,
-  { applicationId, branch, area, thing, contentType, extension, byteSize, now = Date.now() }: FileRecording,
+  { applicationId, branch, area, thing, contentType, byteSize, now = Date.now() }: FileRecording,
 ): Promise<{ fileId: string; key: string }> {
-  const { id } = await database
-    .insertInto("file")
-    .values({
-      application_id: applicationId,
-      branch_id: await kindId(database, "branch", branch),
-      file_area_id: await kindId(database, "file_area", area),
-      file_thing_id: await kindId(database, "file_thing", thing),
-      file_type_id: await fileTypeId(database, contentType, extension),
-      byte_size: byteSize,
-      created_at: new Date(now),
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  return { fileId: id, key: fileKey({ branch, area, thing, fileId: id, extension }) };
+  const type = FILE_TYPES.find((one) => one.contentType === contentType);
+  if (!type) throw new Error(`${contentType} is no type of file the account system stores`);
+  const use = FILE_USES.find((one) => one.area === area && one.thing === thing);
+  if (!use) throw new Error(`${area}/${thing} is no use of files the account system stores`);
+  return inTransaction(database, async (transaction) => {
+    const { id } = await transaction
+      .insertInto("file")
+      .values({
+        application_id: applicationId,
+        branch_id: await identifierRowId(transaction, "branch", branch),
+        byte_size: byteSize,
+        created_at: new Date(now),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    for (const table of [use.table, type.table])
+      await transaction
+        .insertInto(table)
+        .values({ file_id: id, created_at: new Date(now) })
+        .execute();
+    return { fileId: id, key: fileKey({ branch, area, thing, fileId: id, extension: type.extension }) };
+  });
 }
 
+/** An SQL expression for the identifier of the row of `tables` (`FILE_TYPES` or `FILE_USES`) a file has. */
+const typeOf = <Row extends { table: string }>(rows: readonly Row[], name: (row: Row) => string) =>
+  sql<string>`case ${sql.join(
+    rows.map(
+      (row) => sql`when exists (select 1 from ${sql.table(row.table)} where file_id = file.id) then ${name(row)}`,
+    ),
+    sql` `,
+  )} end`;
+
 /**
- * Stored files with their kinds and object keys, oldest first: by id, by branch, or by Application.
+ * Stored files with their use, type and object keys, oldest first: by id, by branch, or by Application.
  *
  * @example
  * const files = await readFiles(database, { branch: "feature.development" });
@@ -55,17 +64,12 @@ export async function readFiles(database: Kysely<AccountDatabase>, filter: FileF
   let query = database
     .selectFrom("file")
     .innerJoin("branch", "branch.id", "file.branch_id")
-    .innerJoin("file_area", "file_area.id", "file.file_area_id")
-    .innerJoin("file_thing", "file_thing.id", "file.file_thing_id")
-    .innerJoin("file_type", "file_type.id", "file.file_type_id")
     .select([
       "file.id",
       "file.application_id",
       "branch.identifier as branch",
-      "file_area.identifier as area",
-      "file_thing.identifier as thing",
-      "file_type.content_type",
-      "file_type.extension",
+      typeOf(FILE_USES, ({ table }) => table).as("use"),
+      typeOf(FILE_TYPES, ({ table }) => table).as("type"),
       "file.byte_size",
       "file.created_at",
     ]);
@@ -73,18 +77,22 @@ export async function readFiles(database: Kysely<AccountDatabase>, filter: FileF
   else if ("branch" in filter) query = query.where(identifierIs("branch.identifier", filter.branch));
   else query = query.where("file.application_id", "=", filter.applicationId);
   const rows = await query.orderBy("file.created_at").orderBy("file.id").execute();
-  return rows.map((row) => ({
-    fileId: row.id,
-    applicationId: row.application_id,
-    branch: row.branch,
-    area: row.area,
-    thing: row.thing,
-    contentType: row.content_type,
-    extension: row.extension,
-    byteSize: row.byte_size,
-    createdAt: row.created_at,
-    key: fileKey({ branch: row.branch, area: row.area, thing: row.thing, fileId: row.id, extension: row.extension }),
-  }));
+  return rows.map((row) => {
+    const { area, thing } = FILE_USES.find(({ table }) => table === row.use)!;
+    const { contentType, extension } = FILE_TYPES.find(({ table }) => table === row.type)!;
+    return {
+      fileId: row.id,
+      applicationId: row.application_id,
+      branch: row.branch,
+      area,
+      thing,
+      contentType,
+      extension,
+      byteSize: row.byte_size,
+      createdAt: row.created_at,
+      key: fileKey({ branch: row.branch, area, thing, fileId: row.id, extension }),
+    };
+  });
 }
 
 /**

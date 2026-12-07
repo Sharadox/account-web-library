@@ -9,9 +9,9 @@ let context: TestServer;
 beforeEach(async () => (context = await createTestServer()));
 afterEach(() => context.close());
 
-const file = { area: "account", thing: "avatar", contentType: "image/png", extension: "png", byteSize: 3 };
+const file = { area: "account", thing: "avatar", contentType: "image/png", byteSize: 3 } as const;
 
-test("a file's row refers to its branch, area, thing and type, each a row added the first time", async () => {
+test("a file's row refers to its branch (a row added the first time), and has a row of its use's table and of its type's", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
   const applicationId = await createTestApplication(database, accountId);
@@ -26,9 +26,9 @@ test("a file's row refers to its branch, area, thing and type, each a row added 
     ...file,
     applicationId,
     branch: "feature.development",
-    contentType: "application/pdf",
-    extension: "pdf",
+    contentType: "image/jpeg",
   });
+  expect(second.key).toBe(`feature.development/account/avatar/${second.fileId}.jpg`);
   expect(await readFiles(database, { fileIds: [first.fileId] })).toEqual([
     {
       fileId: first.fileId,
@@ -52,9 +52,11 @@ test("a file's row refers to its branch, area, thing and type, each a row added 
     first.fileId,
   ]);
   expect(await readFiles(database, { fileIds: [] })).toEqual([]);
-  expect(
-    await database.selectFrom("file_type").select("identifier").where("content_type", "=", "application/pdf").execute(),
-  ).toEqual([{ identifier: "file-pdf" }]);
+  expect(await database.selectFrom("file_png").select("file_id").execute()).toEqual([{ file_id: first.fileId }]);
+  expect(await database.selectFrom("file_jpeg").select("file_id").execute()).toEqual([{ file_id: second.fileId }]);
+  expect(await database.selectFrom("file_account_avatar").select("file_id").orderBy("file_id").execute()).toEqual(
+    [first.fileId, second.fileId].sort().map((file_id) => ({ file_id })),
+  );
   expect(await database.selectFrom("branch").select("identifier").orderBy("identifier").execute()).toEqual([
     { identifier: "development" },
     { identifier: "feature.development" },
@@ -71,4 +73,41 @@ test("a branch's row goes only once its files are gone", async () => {
   expect(await deleteBranchRow(database, "Feature.Development")).toBe(true);
   expect(await deleteBranchRow(database, "feature.development")).toBe(true);
   expect(await database.selectFrom("branch").selectAll().execute()).toEqual([]);
+});
+
+test("a media type or a use without a table of its own is refused, and nothing is stored", async () => {
+  const { database } = context.server;
+  const { accountId } = await createTestAccount(database, "ana");
+  const applicationId = await createTestApplication(database, accountId);
+  await expect(
+    insertFile(database, { ...file, applicationId, branch: "index", contentType: "application/pdf" }),
+  ).rejects.toThrow("application/pdf is no type of file");
+  await expect(
+    insertFile(database, { ...file, applicationId, branch: "index", area: "blog" as "account" }),
+  ).rejects.toThrow("blog/avatar is no use of files");
+  expect(await database.selectFrom("file").select("id").execute()).toEqual([]);
+});
+
+test("a file has exactly one type and one use, checked at commit; switching inside a transaction works", async () => {
+  const { database } = context.server;
+  const { accountId } = await createTestAccount(database, "ana");
+  const applicationId = await createTestApplication(database, accountId);
+  const { fileId } = await insertFile(database, { ...file, applicationId, branch: "index" });
+  await expect(database.deleteFrom("file_png").where("file_id", "=", fileId).execute()).rejects.toThrow(
+    "file has 0 type rows (exactly-one)",
+  );
+  await expect(database.insertInto("file_gif").values({ file_id: fileId }).execute()).rejects.toThrow(
+    "file has 2 type rows (exactly-one)",
+  );
+  await expect(database.deleteFrom("file_account_avatar").where("file_id", "=", fileId).execute()).rejects.toThrow(
+    "file has 0 type rows (exactly-one)",
+  );
+  await database.transaction().execute(async (transaction) => {
+    await transaction.deleteFrom("file_png").where("file_id", "=", fileId).execute();
+    await transaction.insertInto("file_webp").values({ file_id: fileId }).execute();
+  });
+  expect((await readFiles(database, { fileIds: [fileId] }))[0]).toMatchObject({
+    contentType: "image/webp",
+    extension: "webp",
+  });
 });

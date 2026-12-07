@@ -6,7 +6,7 @@ import { ApplicationLanguageList } from "@sharadox/account-web-library/applicati
 
 afterEach(cleanup);
 
-test("the languages it speaks by name, English locked; a tag checked as typed; added and deleted at once", async () => {
+test("the languages it speaks by name, English locked; English or Portuguese checked as typed; added and deleted at once", async () => {
   const setLanguages = vi.fn(async () => null);
   render(
     <ToastProvider label="Communications" dismissLabel="Dismiss">
@@ -14,7 +14,7 @@ test("the languages it speaks by name, English locked; a tag checked as typed; a
         locale="en"
         application={{ id: "app", identifier: "shop" }}
         words={{}}
-        languages={["en", "pt"]}
+        languages={["en"]}
         setLanguages={setLanguages}
       />
     </ToastProvider>,
@@ -24,13 +24,15 @@ test("the languages it speaks by name, English locked; a tag checked as typed; a
   expect(screen.queryByRole("button", { name: "Delete English" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Add Language" }));
   const field = screen.getByRole("textbox", { name: "Language" });
-  fireEvent.change(field, { target: { value: "Portuguese" } });
-  expect(screen.getByRole("alert").textContent).toBe("That isn't a BCP 47 language tag.");
-  fireEvent.change(field, { target: { value: "FR" } });
+  for (const value of ["Portuguese", "FR"]) {
+    fireEvent.change(field, { target: { value } });
+    expect(screen.getByRole("alert").textContent).toBe("Only English (en) and Portuguese (pt), for now.");
+  }
+  fireEvent.change(field, { target: { value: "PT-pt" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
-  expect(setLanguages).toHaveBeenCalledWith({ applicationId: "app", languages: ["en", "pt", "fr"] });
-  expect(screen.getByText("French")).toBeTruthy();
+  expect(setLanguages).toHaveBeenCalledWith({ applicationId: "app", languages: ["en", "pt"] });
+  expect(screen.getByText("Portuguese")).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Portuguese" })));
-  expect(setLanguages).toHaveBeenLastCalledWith({ applicationId: "app", languages: ["en", "fr"] });
+  expect(setLanguages).toHaveBeenLastCalledWith({ applicationId: "app", languages: ["en"] });
   expect(screen.queryByText("Portuguese")).toBeNull();
 });

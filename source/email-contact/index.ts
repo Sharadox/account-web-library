@@ -1,5 +1,6 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { normalizeEmail } from "@sharadox/account-web-library/email-address";
 import type { EmailContact, FoundEmailContact } from "@sharadox/account-web-library/email-contact/type";
 
@@ -44,14 +45,24 @@ export async function findOrCreateEmailContact(
   const normalized = normalizeEmail(address);
   const existing = await findEmailContact(database, normalized);
   if (existing) return { contactId: existing.contactId, address: normalized };
-  const contact = await database.insertInto("contact").defaultValues().returning("id").executeTakeFirstOrThrow();
-  const email = await database
-    .insertInto("email")
-    .values({ contact_id: contact.id, address: normalized })
-    .onConflict((conflict) => conflict.column("address").doNothing())
-    .returning("contact_id")
-    .executeTakeFirst();
-  if (email) return { contactId: email.contact_id, address: normalized };
-  const winner = await findEmailContact(database, normalized);
-  return { contactId: winner!.contactId, address: normalized };
+  return inTransaction(database, async (transaction) => {
+    const contact = await transaction.insertInto("contact").defaultValues().returning("id").executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("email")
+      .values({ contact_id: contact.id, address: normalized })
+      .onConflict((conflict) => conflict.column("address").doNothing())
+      .execute();
+    // Another made the Email first: the Contact made for nothing goes before the commit checks its type.
+    await transaction
+      .deleteFrom("contact")
+      .where("id", "=", contact.id)
+      .where((expression) =>
+        expression.not(
+          expression.exists(expression.selectFrom("email").select("id").where("contact_id", "=", contact.id)),
+        ),
+      )
+      .execute();
+    const winner = await findEmailContact(transaction, normalized);
+    return { contactId: winner!.contactId, address: normalized };
+  });
 }

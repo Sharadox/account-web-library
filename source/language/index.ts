@@ -1,3 +1,5 @@
+import type { StoredLanguage } from "@sharadox/account-web-library/language/type";
+
 /** The default language: every fallback, default and word of the account system is English. */
 export const DEFAULT_LANGUAGE = "en";
 
@@ -70,4 +72,36 @@ const FORMATTING_REGION: Readonly<Record<string, string>> = { en: "en-US", pt: "
  */
 export function formattingLocale(language: string): string {
   return FORMATTING_REGION[language.toLowerCase()] ?? language;
+}
+
+/** The languages the account system stores, each with tables of its own (`account_language_english`…). */
+export const LANGUAGES: readonly StoredLanguage[] = ["en", "pt"];
+
+/** The word naming each stored language's tables. */
+const TABLE_WORD: Readonly<Record<StoredLanguage, string>> = { en: "english", pt: "portuguese" };
+
+/**
+ * The stored language a BCP 47 identifier stands for (itself or its base language, without regard to case), or
+ * undefined when it is neither English nor Portuguese.
+ *
+ * @example
+ * storedLanguage("pt-PT"); // "pt"
+ */
+export function storedLanguage(identifier: string): StoredLanguage | undefined {
+  const canonical = canonicalLanguage(identifier);
+  const base = canonical?.split("-")[0];
+  return LANGUAGES.find((language) => language === base);
+}
+
+/**
+ * The table holding a stored language's rows for accounts (the one each chose) or Applications (those each speaks).
+ *
+ * @example
+ * languageTable("account", "pt"); // "account_language_portuguese"
+ */
+export function languageTable<Owner extends "account" | "application">(
+  owner: Owner,
+  language: StoredLanguage,
+): `${Owner}_language_${"english" | "portuguese"}` {
+  return `${owner}_language_${TABLE_WORD[language]}` as `${Owner}_language_${"english" | "portuguese"}`;
 }

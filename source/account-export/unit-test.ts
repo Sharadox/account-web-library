@@ -3,7 +3,7 @@ import { disableCommunication } from "@sharadox/account-web-library/communicatio
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { exportAccount } from "@sharadox/account-web-library/account-export";
-import { findKindId, kindId } from "@sharadox/account-web-library/kind";
+import { identifierRowId } from "@sharadox/account-web-library/identifier-row";
 import { setAvatar } from "@sharadox/account-web-library/avatar-set";
 import { createTestImage } from "@sharadox/account-web-library/test-image";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -64,13 +64,13 @@ test("everything the model keeps about the account, never a secret or a token", 
     .executeTakeFirstOrThrow();
   await database.insertInto("account_role").values({ account_id: ana.accountId, role_id: role.id }).execute();
   await createAccess(database, {
-    kind: "application",
+    type: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
     now: 4_000,
   });
   await createAccess(database, {
-    kind: "human",
+    type: "human",
     accountId: ana.accountId,
     now: 5_000,
     expiresAt: new Date(9_000_000_000_000),
@@ -109,13 +109,13 @@ test("everything the model keeps about the account, never a secret or a token", 
       {
         account_id: ana.accountId,
         application_id: application.id,
-        communication_id: await kindId(database, "communication", "welcome"),
+        communication_id: await identifierRowId(database, "communication", "welcome"),
         created_at: new Date(7_000),
       },
       {
         account_id: ana.accountId,
         application_id: application.id,
-        communication_id: await kindId(database, "communication", "contact-added"),
+        communication_id: await identifierRowId(database, "communication", "contact-added"),
         created_at: new Date(8_000),
       },
     ])
@@ -135,10 +135,7 @@ test("everything the model keeps about the account, never a secret or a token", 
     type: "contact",
     contactId: ana.contactId,
   });
-  await database
-    .insertInto("account_language")
-    .values({ account_id: ana.accountId, language_id: await kindId(database, "language", "pt") })
-    .execute();
+  await database.insertInto("account_language_portuguese").values({ account_id: ana.accountId }).execute();
   await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png", now: 9_000 });
   const rule = await createTestRule(database, { applicationId: application.id, identifier: "spam" });
   const issuedPunishmentId = await issueTestPunishment(database, {
@@ -154,14 +151,17 @@ test("everything the model keeps about the account, never a secret or a token", 
     ])
     .returning("id")
     .execute();
-  await database
-    .insertInto("punishment_review_decision")
-    .values({
-      punishment_review_id: first!.id,
-      punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-      created_at: new Date(11_500),
-    })
-    .execute();
+  await database.transaction().execute(async (transaction) => {
+    const decision = await transaction
+      .insertInto("punishment_review_decision")
+      .values({ punishment_review_id: first!.id, created_at: new Date(11_500) })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("punishment_review_decision_upheld")
+      .values({ punishment_review_decision_id: decision.id })
+      .execute();
+  });
 
   await recordActivity(database, { accountId: ana.accountId, now: Date.UTC(2026, 11, 6) });
   const exported = await exportAccount(database, { accountId: ana.accountId, now: 20_000 });
@@ -176,7 +176,7 @@ test("everything the model keeps about the account, never a secret or a token", 
         createdAt: at(4_000),
         expiresAt: null,
         authenticatedAt: null,
-        kind: "application",
+        type: "application",
         applicationIdentifier: "example",
         authorizations: [],
       },
@@ -184,7 +184,7 @@ test("everything the model keeps about the account, never a secret or a token", 
         createdAt: at(5_000),
         expiresAt: at(9_000_000_000_000),
         authenticatedAt: at(5_000),
-        kind: "human",
+        type: "human",
         applicationIdentifier: "example",
         authorizations: [
           { applicationIdentifier: "example", actionIdentifier: "order", way: "read" },
