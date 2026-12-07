@@ -1607,6 +1607,50 @@ export const accountMigrations: Migration[] = [
         for each row execute function after_creation();
     `,
   },
+  {
+    // As granular as possible: the account system's Punishment work gets its own Actions and ways (a way named create
+    // is never done through write), in the Application that has the account system's Actions; its Index Role permits
+    // and its Ban Role prohibits each. punishment:write goes, nothing uses it any more.
+    name: "0009-granular-punishment-actions",
+    sql: `
+      do $$
+      declare
+        application record;
+        wanted record;
+        made_action uuid;
+        made_way uuid;
+        made_link uuid;
+        role_row record;
+      begin
+        for application in select distinct application_id as id from action where identifier = 'issued-punishment' loop
+          for wanted in select * from (values
+            ('punishment', 'create'), ('punishment-role', 'create'), ('punishment-role', 'delete'),
+            ('rule-punishment', 'write'), ('rule-punishment', 'delete')) as w (identifier, way) loop
+            insert into action (application_id, identifier) values (application.id, wanted.identifier)
+              on conflict do nothing;
+            select id into made_action from action
+              where application_id = application.id and lower(identifier) = wanted.identifier;
+            execute format('insert into action_%s (action_id) values ($1) on conflict do nothing', wanted.way)
+              using made_action;
+            execute format('select id from action_%s where action_id = $1', wanted.way) into made_way using made_action;
+            execute format('insert into authentication_required_action_%1$s (action_%1$s_id) values ($1)
+              on conflict do nothing', wanted.way) using made_way;
+            for role_row in select id, case identifier when 'index' then 'permission' else 'prohibition' end as effect
+              from role where application_id = application.id and identifier in ('index', 'ban') loop
+              execute format('insert into role_action_%1$s (role_id, action_%1$s_id) values ($1, $2)
+                on conflict do nothing', wanted.way) using role_row.id, made_way;
+              execute format('select id from role_action_%1$s where role_id = $1 and action_%1$s_id = $2', wanted.way)
+                into made_link using role_row.id, made_way;
+              execute format('insert into role_action_%1$s_%2$s (role_action_%1$s_id) values ($1)
+                on conflict do nothing', wanted.way, role_row.effect) using made_link;
+            end loop;
+          end loop;
+          delete from action_write where action_id in
+            (select id from action where application_id = application.id and identifier = 'punishment');
+        end loop;
+      end $$;
+    `,
+  },
 ];
 
 /**

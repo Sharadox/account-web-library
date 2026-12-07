@@ -517,10 +517,12 @@ export const ACCOUNT_WORDS = {
     punishment: { en: "Punishments", pt: "Punições" },
     "punishment-review": { en: "Punishment Reviews", pt: "Revisões de Punição" },
     "punishment-review-decision": { en: "Punishment Review Decisions", pt: "Decisões de Revisões de Punição" },
+    "punishment-role": { en: "Punishment Roles", pt: "Funções de Punições" },
     role: { en: "Roles", pt: "Funções" },
     "role-action": { en: "Role Permissions and Prohibitions", pt: "Permissões e Proibições de Funções" },
     "role-assignment": { en: "Role Assignments", pt: "Atribuições de Funções" },
     rule: { en: "Rules", pt: "Regras" },
+    "rule-punishment": { en: "Rule Punishments", pt: "Punições de Regras" },
     "sign-in": { en: "Signing In", pt: "Sessões" },
   },
   way: {

@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.14.0
+
+Punishment work has its own Actions and ways, as granular as possible: punishment:create (was punishment:write), punishment-role:create and :delete, rule-punishment:write and :delete. Migration 0009 seeds them in the account system's Application (Index Role permits, Ban Role prohibits each) and removes punishment:write.
+
 ## 0.13.2
 
 Deleting files and accounts, and authorization codes, join a caller's transaction (asActor)
