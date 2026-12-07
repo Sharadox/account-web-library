@@ -26,7 +26,7 @@ test("Account Settings: six areas under /<locale>/account, each one page with it
       { key: "name", label: "Name", href: "/en/account#name" },
       { key: "identifier", label: "Identifier", href: "/en/account#identifier" },
       { key: "language", label: "Language", href: "/en/account#language" },
-      { key: "authorization-groups", label: "Authorization Groups", href: "/en/account#authorization-groups" },
+      { key: "roles", label: "Roles", href: "/en/account#roles" },
     ],
   });
   expect(areas[1]!.href).toBe("/en/account/authentication-methods");

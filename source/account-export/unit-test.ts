@@ -7,8 +7,8 @@ import { findKindId, kindId } from "@sharadox/account-web-library/kind";
 import { setAvatar } from "@sharadox/account-web-library/avatar-set";
 import { createTestImage } from "@sharadox/account-web-library/test-image";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
-import { createTestApplication } from "@sharadox/account-web-library/test-application";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
+import { createTestAction, createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -29,14 +29,14 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
     emails: [{ address: "ana@example.com", required: false, createdAt: expect.any(String) }],
     authenticationMethods: [{ kind: "email", required: false, createdAt: expect.any(String) }],
     accesses: [],
-    authorizationGroups: [],
+    roles: [],
     applications: [],
     applicationAccounts: [],
     communications: [],
     disabledCommunications: [],
     language: null,
     avatar: null,
-    punishments: [],
+    issuedPunishments: [],
   });
   expect(JSON.parse(JSON.stringify(exported))).toEqual(exported);
   expect(
@@ -49,23 +49,20 @@ test("everything the model keeps about the account, never a secret or a token", 
   const database = test_.server.database;
   const application = await database
     .insertInto("application")
-    .values({ identifier: "example", owner_account_id: ana.accountId, created_at: new Date(3_000) })
+    .values({ identifier: "example", owner_account_id: ana.accountId, create_at: new Date(3_000) })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const action = await database
-    .insertInto("action")
-    .values({ application_id: application.id, identifier: "order" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const group = await database
-    .insertInto("authorization_group")
+  const actionId = await createTestAction(database, {
+    applicationId: application.id,
+    identifier: "order",
+    ways: ["read", "delete"],
+  });
+  const role = await database
+    .insertInto("role")
     .values({ application_id: application.id, identifier: "index" })
     .returning("id")
     .executeTakeFirstOrThrow();
-  await database
-    .insertInto("account_authorization_group")
-    .values({ account_id: ana.accountId, authorization_group_id: group.id })
-    .execute();
+  await database.insertInto("account_role").values({ account_id: ana.accountId, role_id: role.id }).execute();
   await createAccess(database, {
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
@@ -75,14 +72,17 @@ test("everything the model keeps about the account, never a secret or a token", 
     accountId: ana.accountId,
     now: 5_000,
     expiresAt: new Date(9_000_000_000_000),
-    actionIds: [action.id],
+    authorizations: [
+      { actionId, way: "delete" },
+      { actionId, way: "read" },
+    ],
     applicationId: application.id,
     authenticatedAt: new Date(5_000),
   });
   const device = await database.transaction().execute(async (transaction) => {
     const method = await transaction
       .insertInto("authentication_method")
-      .values({ account_id: ana.accountId, created_at: new Date(Date.now() + 60_000) })
+      .values({ account_id: ana.accountId, create_at: new Date(Date.now() + 60_000) })
       .returning("id")
       .executeTakeFirstOrThrow();
     await transaction
@@ -108,13 +108,13 @@ test("everything the model keeps about the account, never a secret or a token", 
         account_id: ana.accountId,
         application_id: application.id,
         communication_id: await kindId(database, "communication", "welcome"),
-        created_at: new Date(7_000),
+        create_at: new Date(7_000),
       },
       {
         account_id: ana.accountId,
         application_id: application.id,
         communication_id: await kindId(database, "communication", "contact-added"),
-        created_at: new Date(8_000),
+        create_at: new Date(8_000),
       },
     ])
     .returning("id")
@@ -122,7 +122,7 @@ test("everything the model keeps about the account, never a secret or a token", 
   expect(unread).toBeDefined();
   await database
     .insertInto("application_communication_read")
-    .values({ application_communication_id: read!.id, read_at: new Date(8_500) })
+    .values({ application_communication_id: read!.id, create_at: new Date(8_500) })
     .execute();
   const off = { accountId: ana.accountId, identifier: "inactivity-warning" };
   await disableCommunication(database, { ...off, type: "application", applicationId: application.id });
@@ -138,31 +138,17 @@ test("everything the model keeps about the account, never a secret or a token", 
     .values({ account_id: ana.accountId, language_id: await kindId(database, "language", "pt") })
     .execute();
   await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png", now: 9_000 });
-  const rule = await createTestRule(database, {
-    applicationId: application.id,
-    identifier: "spam",
-    type: "ban",
-    seconds: null,
+  const rule = await createTestRule(database, { applicationId: application.id, identifier: "spam" });
+  const issuedPunishmentId = await issueTestPunishment(database, {
+    rule,
+    contactIds: [ana.contactId],
+    createAt: new Date(10_000),
   });
-  const punishment = await database
-    .insertInto("punishment")
-    .values({
-      rule_id: rule.id,
-      punishment_type_id: rule.punishment_type_id,
-      created_at: new Date(10_000),
-      ends_at: null,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await database
-    .insertInto("punishment_contact")
-    .values({ punishment_id: punishment.id, contact_id: ana.contactId })
-    .execute();
   const [first] = await database
     .insertInto("punishment_review")
     .values([
-      { punishment_id: punishment.id, statement: "It wasn't me.", created_at: new Date(11_000) },
-      { punishment_id: punishment.id, statement: "Really.", created_at: new Date(12_000) },
+      { issued_punishment_id: issuedPunishmentId, statement: "It wasn't me.", create_at: new Date(11_000) },
+      { issued_punishment_id: issuedPunishmentId, statement: "Really.", create_at: new Date(12_000) },
     ])
     .returning("id")
     .execute();
@@ -171,7 +157,7 @@ test("everything the model keeps about the account, never a secret or a token", 
     .values({
       punishment_review_id: first!.id,
       punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-      decided_at: new Date(11_500),
+      create_at: new Date(11_500),
     })
     .execute();
 
@@ -184,16 +170,25 @@ test("everything the model keeps about the account, never a secret or a token", 
       { kind: "authenticator-application", required: true, createdAt: expect.any(String) },
     ],
     accesses: [
-      { createdAt: at(4_000), expiresAt: null, authenticatedAt: null, applicationIdentifier: "example", actions: [] },
+      {
+        createdAt: at(4_000),
+        expiresAt: null,
+        authenticatedAt: null,
+        applicationIdentifier: "example",
+        authorizations: [],
+      },
       {
         createdAt: at(5_000),
         expiresAt: at(9_000_000_000_000),
         authenticatedAt: at(5_000),
         applicationIdentifier: "example",
-        actions: [{ applicationIdentifier: "example", actionIdentifier: "order" }],
+        authorizations: [
+          { applicationIdentifier: "example", actionIdentifier: "order", way: "read" },
+          { applicationIdentifier: "example", actionIdentifier: "order", way: "delete" },
+        ],
       },
     ],
-    authorizationGroups: [{ applicationIdentifier: "example", groupIdentifier: "index" }],
+    roles: [{ applicationIdentifier: "example", roleIdentifier: "index" }],
     applications: [{ identifier: "example", createdAt: at(3_000) }],
     applicationAccounts: [{ applicationIdentifier: "example", createdAt: expect.any(String) }],
     communications: [
@@ -207,11 +202,12 @@ test("everything the model keeps about the account, never a secret or a token", 
     ],
     language: "pt",
     avatar: { contentType: "image/png", byteSize: png.length, createdAt: at(9_000) },
-    punishments: [
+    issuedPunishments: [
       {
         applicationIdentifier: "example",
+        punishmentIdentifier: "ban",
         ruleIdentifier: "spam",
-        type: "ban",
+        roleIdentifiers: ["ban"],
         createdAt: at(10_000),
         endsAt: null,
         reviews: [

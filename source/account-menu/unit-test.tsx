@@ -11,10 +11,10 @@ const ana = {
   name: "Ana Silva",
   identifier: "ana",
   avatarUrl: null,
-  authorizationGroups: [
-    { applicationIdentifier: "shop", groupIdentifier: "index" },
-    { applicationIdentifier: "shop", groupIdentifier: "staff" },
-    { applicationIdentifier: "blog", groupIdentifier: "editor" },
+  roles: [
+    { applicationIdentifier: "shop", roleIdentifier: "index" },
+    { applicationIdentifier: "shop", roleIdentifier: "staff" },
+    { applicationIdentifier: "blog", roleIdentifier: "editor" },
   ],
 };
 const bea = { accountId: "b", name: "Bea", identifier: "bea", avatarUrl: "/avatar/b.svg" };
@@ -48,11 +48,11 @@ test("while the accounts are on their way: a circle the Avatar's size; signed ou
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-test("the Avatar opens who it is, its Authorization Groups (never Index), Account Settings, Add Account, Sign Out and Sign Out of All Accounts", async () => {
+test("the Avatar opens who it is, its Roles (never Index), Account Settings, Add Account, Sign Out and Sign Out of All Accounts", async () => {
   await act(async () => void menu());
   open();
   expect(screen.getByText("@ana")).toBeTruthy();
-  expect(screen.getByRole("list", { name: "Authorization Groups" }).textContent).toBe("Staffeditor");
+  expect(screen.getByRole("list", { name: "Roles" }).textContent).toBe("Staffeditor");
   expect(screen.getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe("/en/account");
   expect(screen.getByRole("link", { name: "Add Account" }).getAttribute("href")).toBe("/en/account/authentication");
   expect(screen.getByRole("button", { name: "Sign Out" })).toBeTruthy();
@@ -65,13 +65,10 @@ test("the Avatar opens who it is, its Authorization Groups (never Index), Accoun
   expect(screen.queryByRole("link", { name: "Add Account" })).toBeNull();
 });
 
-test("no Authorization Groups but Index: no chips", async () => {
-  await act(
-    async () =>
-      void menu({ signedIn: { current: { ...ana, authorizationGroups: [ana.authorizationGroups[0]!] }, others: [] } }),
-  );
+test("no Roles but Index: no chips", async () => {
+  await act(async () => void menu({ signedIn: { current: { ...ana, roles: [ana.roles[0]!] }, others: [] } }));
   open();
-  expect(screen.queryByRole("list", { name: "Authorization Groups" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Roles" })).toBeNull();
 });
 
 test("Escape, a click outside or the Avatar again closes it", async () => {

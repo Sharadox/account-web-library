@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/account-web-library",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Passwordless accounts for web applications: Authentication Codes, Authenticator Applications, Accesses, Applications with Authorization Groups, Penalties and Sign In with an Application.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
@@ -41,7 +41,7 @@
     "type-check": "tsc --noEmit",
     "test:unit": "vitest run --coverage",
     "test:benchmark": "vitest bench --run --passWithNoTests",
-    "documentation": "typedoc",
+    "documentation:build": "typedoc",
     "verify": "turbo run format:check lint type-check test:unit test:benchmark build",
     "prepare": "turborepo-configuration library && (husky || true)"
   },
@@ -59,7 +59,7 @@
     "@sharadox/icon-web-library": "0.7.0-development.36",
     "@sharadox/interface-web-library": "0.4.0-development.22",
     "@sharadox/internationalization-web-library": "0.4.1-development.39",
-    "@sharadox/protection-web-library": "0.1.0-development.12",
+    "@sharadox/protection-web-library": "0.2.0-development.24",
     "@sharadox/scroll-web-library": "0.7.4-development.55",
     "@sharadox/web-library": "0.12.0-development.49",
     "@vercel/oidc-aws-credentials-provider": "^3.3.21",

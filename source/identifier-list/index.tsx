@@ -10,7 +10,7 @@ import styles from "./index.module.scss";
 import type { IdentifierListItem, IdentifierListProperties } from "@sharadox/account-web-library/identifier-list/type";
 
 /**
- * A list of things known by a identifier (an Application's Actions, Authorization Groups, Rules, return addresses): each in
+ * A list of things known by a identifier (an Application's Actions, Roles, Rules, return addresses): each in
  * its own card with its Delete button (none when locked) and a loader while its change is on its way, and an Add
  * button before any form; the form checks the value as it's typed and closes once it's sent. With
  * `confirmDelete`, Delete asks first in a dialog (an Application, deleted with all it holds).

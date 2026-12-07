@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { createPunishment } from "@sharadox/account-web-library/punishment";
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
 import { defineRule } from "@sharadox/account-web-library/rule";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -18,7 +18,7 @@ const rule = async (identifier: string, banSeconds?: number | null) => {
     actorAccountId: owner,
     applicationId,
     identifier,
-    punishments: banSeconds === undefined ? [] : [{ type: "ban", seconds: banSeconds }],
+    punishments: banSeconds === undefined ? [] : [{ identifier: "ban", seconds: banSeconds }],
   });
   if (!defined.defined) throw new Error(defined.reason);
   return defined.ruleId;
@@ -29,6 +29,8 @@ beforeEach(async () => {
   const created = await createApplication(context.server.database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
   applicationId = created.applicationId;
+  for (const identifier of ["ban", "warning"])
+    await createPunishment(context.server.database, { actorAccountId: owner, applicationId, identifier });
 });
 afterEach(() => context.close());
 
@@ -47,7 +49,7 @@ test("a Punishment attaches to the account's Identifier and every Contact; a Ban
   });
   expect(issued).toEqual({
     issued: true,
-    punishments: [{ punishmentId: expect.any(String), type: "ban", endsAt: new Date(61_000) }],
+    punishments: [{ issuedPunishmentId: expect.any(String), punishmentIdentifier: "ban", endsAt: new Date(61_000) }],
     deliver: expect.any(Function),
   });
   if (!issued.issued) throw new Error(issued.reason);
@@ -63,18 +65,22 @@ test("a Punishment attaches to the account's Identifier and every Contact; a Ban
   expect(await database.selectFrom("application_communication").select("account_id").execute()).toEqual([
     { account_id: ana.accountId },
   ]);
-  const punishmentId = issued.punishments[0]!.punishmentId;
+  const issuedPunishmentId = issued.punishments[0]!.issuedPunishmentId;
   expect(
-    await database.selectFrom("punishment_identifier").select(["punishment_id", "identifier_id"]).execute(),
-  ).toEqual([{ punishment_id: punishmentId, identifier_id: ana.identifierId }]);
-  const contacts = await database.selectFrom("punishment_contact").select("contact_id").orderBy("contact_id").execute();
+    await database
+      .selectFrom("issued_punishment_identifier")
+      .select(["issued_punishment_id", "identifier_id"])
+      .execute(),
+  ).toEqual([{ issued_punishment_id: issuedPunishmentId, identifier_id: ana.identifierId }]);
+  const contacts = await database.selectFrom("issued_punishment_contact").select("contact_id").execute();
   expect(contacts.map(({ contact_id }) => contact_id).sort()).toEqual([ana.contactId, second.contactId].sort());
   const row = await database
-    .selectFrom("punishment")
-    .select(["created_at", "ends_at"])
-    .where("id", "=", punishmentId)
+    .selectFrom("issued_punishment")
+    .innerJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
+    .select(["issued_punishment.create_at", "issued_punishment_end.ends_at"])
+    .where("issued_punishment.id", "=", issuedPunishmentId)
     .executeTakeFirstOrThrow();
-  expect(row).toEqual({ created_at: new Date(1_000), ends_at: new Date(61_000) });
+  expect(row).toEqual({ create_at: new Date(1_000), ends_at: new Date(61_000) });
 });
 
 test("a permanent Ban never ends; a Rule carries each of its Punishments; a Rule without one has none to give", async () => {
@@ -86,33 +92,28 @@ test("a permanent Ban never ends; a Rule carries each of its Punishments; a Rule
       ruleId: await rule("fraud", null),
       accountId: ana.accountId,
     }),
-  ).toMatchObject({ issued: true, punishments: [{ type: "ban", endsAt: null }] });
-  const late = await createTestRule(database, { applicationId, identifier: "late", type: "warning", seconds: 5 });
-  await database
-    .insertInto("rule_punishment")
-    .values({
-      rule_id: late.id,
-      punishment_type_id: (
-        await database
-          .selectFrom("punishment_type")
-          .select("id")
-          .where("identifier", "=", "ban")
-          .executeTakeFirstOrThrow()
-      ).id,
-      duration_seconds: null,
-    })
-    .execute();
+  ).toMatchObject({ issued: true, punishments: [{ punishmentIdentifier: "ban", endsAt: null }] });
+  const late = await defineRule(database, {
+    actorAccountId: owner,
+    applicationId,
+    identifier: "late",
+    punishments: [
+      { identifier: "warning", seconds: 5 },
+      { identifier: "ban", seconds: null },
+    ],
+  });
+  if (!late.defined) throw new Error(late.reason);
   const both = await issuePunishment(context.server, {
     actorAccountId: owner,
-    ruleId: late.id,
+    ruleId: late.ruleId,
     accountId: ana.accountId,
     now: 0,
   });
   expect(both).toMatchObject({
     issued: true,
     punishments: [
-      { type: "ban", endsAt: null },
-      { type: "warning", endsAt: new Date(5_000) },
+      { punishmentIdentifier: "ban", endsAt: null },
+      { punishmentIdentifier: "warning", endsAt: new Date(5_000) },
     ],
   });
   if (!both.issued) throw new Error(both.reason);

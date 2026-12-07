@@ -26,19 +26,19 @@ test("the owner's account, the Application and its public Rules, the same howeve
   const first = await prepareAccountSystem(context.server, {
     owner,
     rules: [
-      { identifier: "spam", punishments: [{ type: "ban", seconds: 60 }] },
+      { identifier: "spam", punishments: [{ identifier: "ban", seconds: 60 }] },
       { identifier: "rudeness", punishments: [] },
     ],
   });
   expect(first).toEqual({ ownerAccountId: expect.any(String), applicationId: expect.any(String) });
   const again = await prepareAccountSystem(context.server, {
     owner,
-    rules: [{ identifier: "spam", punishments: [{ type: "ban", seconds: null }] }],
+    rules: [{ identifier: "spam", punishments: [{ identifier: "ban", seconds: null }] }],
   });
   expect(again).toEqual(first);
   expect(await identifiers()).toEqual(["ana"]);
   expect(await listRules(context.server.database, { applicationId: first!.applicationId })).toEqual([
-    { id: expect.any(String), identifier: "spam", punishments: [{ type: "ban", seconds: null }] },
+    { id: expect.any(String), identifier: "spam", punishments: [{ identifier: "ban", seconds: null }] },
   ]);
 });
 

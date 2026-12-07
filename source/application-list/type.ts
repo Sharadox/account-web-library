@@ -1,43 +1,54 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
+import type { ActionWays, DefinedActionWay } from "@sharadox/account-web-library/action/type";
+import type { Effect, RoleAction } from "@sharadox/account-web-library/role/type";
 import type { RulePunishment } from "@sharadox/account-web-library/rule/type";
+import type { Way } from "@sharadox/account-web-library/way/type";
 import type { ScreenAnswer, ScreenRefusal } from "@sharadox/account-web-library/screen-action/type";
 
-/** An Action an Application defines. */
+/** An Action an Application defines, with its ways. */
 export interface ApplicationActionView {
   id: string;
   identifier: string;
-  requiresAuthentication: boolean;
+  /** In the order create, read, write, delete. */
+  ways: DefinedActionWay[];
 }
 
-/** An account in an Authorization Group (`accountId` only once the page has it: just added, it is known by its Identifier). */
-export interface AuthorizationGroupMemberView {
+/** An account given a Role by hand (`accountId` only once the page has it: just added, it is known by its Identifier). */
+export interface RoleMemberView {
   accountId?: string;
   name?: string;
   /** Without the `@`. */
   identifier: string;
 }
 
-/** An Application's Authorization Group, the identifiers of the Actions it grants, and its members (none listed for `index`). */
-export interface AuthorizationGroupView {
+/** An Application's Role, its links to ways of Actions, and the accounts given it by hand (none listed for `index`). */
+export interface RoleView {
   id: string;
   identifier: string;
-  actionIdentifiers: string[];
-  members: AuthorizationGroupMemberView[];
+  actions: RoleAction[];
+  members: RoleMemberView[];
 }
 
-/** A Rule and its Punishment. */
+/** A Rule and the Punishments it carries. */
 export interface ApplicationRuleView {
   id: string;
   identifier: string;
   punishments: RulePunishment[];
 }
 
-/** A Punishment the Application issued, as its owner sees it (`listIssuedPunishments`, dates as ISO strings). */
+/** A Punishment an Application defines and the Roles it gives (`listPunishments`). */
 export interface ApplicationPunishmentView {
-  punishmentId: string;
+  id: string;
+  identifier: string;
+  roleIdentifiers: string[];
+}
+
+/** A Punishment the Application issued, as its owner sees it (`listIssuedPunishments`, dates as ISO strings). */
+export interface ApplicationIssuedPunishmentView {
+  issuedPunishmentId: string;
+  punishmentIdentifier: string;
   ruleIdentifier: string;
-  type: string;
   createdAt: string;
   endsAt: string | null;
   identifier: string | null;
@@ -51,40 +62,63 @@ export interface ApplicationDetail {
   identifier: string;
   createdAt: string;
   actions: ApplicationActionView[];
-  authorizationGroups: AuthorizationGroupView[];
+  roles: RoleView[];
+  punishments: ApplicationPunishmentView[];
   rules: ApplicationRuleView[];
   returnAddresses: string[];
   hasSecret: boolean;
   /** The languages it speaks, English first. */
   languages: string[];
   /** The Punishments it issued, newest first. */
-  punishments: ApplicationPunishmentView[];
+  issuedPunishments: ApplicationIssuedPunishmentView[];
 }
 
 /** The server actions that change an Application (each around the account system's function of the same name). */
 export interface ApplicationActions {
-  defineAction: (input: {
-    applicationId: string;
-    identifier: string;
-    requiresAuthentication: boolean;
-  }) => Promise<ScreenAnswer>;
+  /** Defines an Action with exactly these ways (at least one). */
+  defineAction: (input: { applicationId: string; identifier: string; ways: ActionWays }) => Promise<ScreenAnswer>;
   deleteAction: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
-  createAuthorizationGroup: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
-  deleteAuthorizationGroup: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
-  grantAction: (input: {
+  createRole: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
+  deleteRole: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
+  /** Makes a Role permit or prohibit a way of an Action. */
+  setRoleAction: (input: {
     applicationId: string;
-    groupIdentifier: string;
+    roleIdentifier: string;
     actionIdentifier: string;
+    way: Way;
+    effect: Effect;
   }) => Promise<ScreenAnswer>;
-  revokeAction: (input: {
+  /** Makes a Role neither permit nor prohibit a way of an Action. */
+  deleteRoleAction: (input: {
     applicationId: string;
-    groupIdentifier: string;
+    roleIdentifier: string;
     actionIdentifier: string;
+    way: Way;
   }) => Promise<ScreenAnswer>;
-  /** Adds the account with that Identifier (without the `@`). */
-  addMember: (input: { applicationId: string; groupIdentifier: string; identifier: string }) => Promise<ScreenAnswer>;
-  removeMember: (input: { applicationId: string; groupIdentifier: string; accountId: string }) => Promise<ScreenAnswer>;
-  /** `banSeconds` left out: no Ban; null: a permanent Ban; a number: a Ban that long. */
+  /** Gives the Role to the account with that Identifier (without the `@`). */
+  addAccountRole: (input: {
+    applicationId: string;
+    roleIdentifier: string;
+    identifier: string;
+  }) => Promise<ScreenAnswer>;
+  removeAccountRole: (input: {
+    applicationId: string;
+    roleIdentifier: string;
+    accountId: string;
+  }) => Promise<ScreenAnswer>;
+  createPunishment: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
+  deletePunishment: (input: { applicationId: string; identifier: string }) => Promise<ScreenAnswer>;
+  addPunishmentRole: (input: {
+    applicationId: string;
+    punishmentIdentifier: string;
+    roleIdentifier: string;
+  }) => Promise<ScreenAnswer>;
+  removePunishmentRole: (input: {
+    applicationId: string;
+    punishmentIdentifier: string;
+    roleIdentifier: string;
+  }) => Promise<ScreenAnswer>;
+  /** Defines a Rule carrying exactly these Punishments, each for a duration in seconds or permanently (null). */
   defineRule: (input: {
     applicationId: string;
     identifier: string;
@@ -102,7 +136,7 @@ export interface ApplicationActions {
     identifier: string;
   }) => Promise<ScreenAnswer>;
   /** Lifts a Punishment it issued: deleted for good. */
-  liftPunishment: (input: { applicationId: string; punishmentId: string }) => Promise<ScreenAnswer>;
+  liftPunishment: (input: { applicationId: string; issuedPunishmentId: string }) => Promise<ScreenAnswer>;
   /** A new Secret, shown once (replacing any before it). */
   createSecret: (applicationId: string) => Promise<{ status: "created"; secret: string } | ScreenRefusal>;
   removeSecret: (applicationId: string) => Promise<ScreenAnswer>;

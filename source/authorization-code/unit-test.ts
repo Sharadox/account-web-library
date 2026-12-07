@@ -4,7 +4,7 @@ import { readLastActiveDay } from "@sharadox/account-web-library/account-activit
 import { createApplication } from "@sharadox/account-web-library/application";
 import { addApplicationAddress } from "@sharadox/account-web-library/application-address";
 import { createApplicationSecret } from "@sharadox/account-web-library/application-secret";
-import { listAccountAuthorizationGroups } from "@sharadox/account-web-library/authorization-group";
+import { listAccountRoles } from "@sharadox/account-web-library/role";
 import { exchangeAuthorizationCode, issueAuthorizationCode } from "@sharadox/account-web-library/authorization-code";
 import { codeChallenge } from "@sharadox/account-web-library/code-challenge";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -53,9 +53,9 @@ test("a code for a registered return address, exchanged once with its PKCE verif
   const issued = await issue();
   if (!issued.issued) throw new Error(issued.reason);
   expect(issued.expiresAt).toEqual(new Date(60_000));
-  expect(await listAccountAuthorizationGroups(context.server.database, { accountId: ana, includeIndex: true })).toEqual(
-    [{ applicationIdentifier: "shop", groupIdentifier: "index" }],
-  );
+  expect(await listAccountRoles(context.server.database, { accountId: ana, includeIndex: true })).toEqual([
+    { applicationIdentifier: "shop", roleIdentifier: "index" },
+  ]);
   expect((await issue()).issued).toBe(true);
   const exchanged = await exchange(issued.code);
   if (!exchanged.exchanged) throw new Error(exchanged.reason);

@@ -4,32 +4,40 @@ import type { PunishmentLift } from "@sharadox/account-web-library/punishment-li
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
 /**
- * Lifts a Punishment directly (only the owner of its Application): it is deleted with its reviews, nothing of it kept,
- * as when a Punishment Review lifts it. `deliver` tells the punished account (`punishment-lifted`), when it still
- * exists.
+ * Lifts an issued Punishment directly (only the owner of its Application): it is deleted with its reviews and the
+ * Roles it gave, nothing of it kept, as when a Punishment Review lifts it. `deliver` tells the punished account
+ * (`punishment-lifted`), when it still exists.
  *
  * @example
- * const result = await liftPunishment(server, { actorAccountId, punishmentId });
+ * const result = await liftPunishment(server, { actorAccountId, issuedPunishmentId });
  * if (result.lifted) after(result.deliver);
  */
 export async function liftPunishment(
   server: AccountServer,
-  { actorAccountId, punishmentId, now = Date.now() }: { actorAccountId: string; punishmentId: string; now?: number },
+  {
+    actorAccountId,
+    issuedPunishmentId,
+    now = Date.now(),
+  }: { actorAccountId: string; issuedPunishmentId: string; now?: number },
 ): Promise<PunishmentLift> {
   const { database } = server;
-  if (!isUuid(punishmentId)) return { lifted: false, reason: "none" };
+  if (!isUuid(issuedPunishmentId)) return { lifted: false, reason: "none" };
   const punishment = await database
-    .selectFrom("punishment")
-    .innerJoin("rule", "rule.id", "punishment.rule_id")
-    .innerJoin("application", "application.id", "rule.application_id")
-    .leftJoin("punishment_identifier", "punishment_identifier.punishment_id", "punishment.id")
-    .leftJoin("account_identifier", "account_identifier.identifier_id", "punishment_identifier.identifier_id")
+    .selectFrom("issued_punishment")
+    .innerJoin("punishment", "punishment.id", "issued_punishment.punishment_id")
+    .innerJoin("application", "application.id", "punishment.application_id")
+    .leftJoin(
+      "issued_punishment_identifier",
+      "issued_punishment_identifier.issued_punishment_id",
+      "issued_punishment.id",
+    )
+    .leftJoin("account_identifier", "account_identifier.identifier_id", "issued_punishment_identifier.identifier_id")
     .select(["application.owner_account_id", "application.identifier as application", "account_identifier.account_id"])
-    .where("punishment.id", "=", punishmentId)
+    .where("issued_punishment.id", "=", issuedPunishmentId)
     .executeTakeFirst();
   if (!punishment) return { lifted: false, reason: "none" };
   if (punishment.owner_account_id !== actorAccountId) return { lifted: false, reason: "owner" };
-  await database.deleteFrom("punishment").where("id", "=", punishmentId).execute();
+  await database.deleteFrom("issued_punishment").where("id", "=", issuedPunishmentId).execute();
   const { account_id: accountId, application } = punishment;
   return {
     lifted: true,

@@ -4,7 +4,7 @@ import type { AccountServerDatabase } from "@sharadox/account-web-library/accoun
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { hashAccessToken } from "@sharadox/account-web-library/access-token";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
-import { createTestApplication } from "@sharadox/account-web-library/test-application";
+import { createTestAction, createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -16,47 +16,59 @@ test("a random token, of which only the hash is stored; no expiration unless giv
   const applicationId = await createTestApplication(memory.database, ana.accountId);
   const access = await createAccess(memory.database, { accountId: ana.accountId, applicationId, now: 1_000 });
   expect(access.token).toMatch(/^[\w-]{43}$/);
-  const row = await memory.database.selectFrom("access").selectAll().executeTakeFirstOrThrow();
+  const row = await memory.database
+    .selectFrom("access")
+    .select(["id", "account_id", "token_hash", "create_at", "application_id"])
+    .executeTakeFirstOrThrow();
   expect(row).toEqual({
     id: access.accessId,
     account_id: ana.accountId,
     token_hash: hashAccessToken(access.token),
-    created_at: new Date(1_000),
+    create_at: new Date(1_000),
     application_id: applicationId,
-    expires_at: null,
-    authenticated_at: null,
   });
+  expect(await memory.database.selectFrom("access_expiry").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("access_authentication").selectAll().execute()).toEqual([]);
 });
 
-test("specific Authorizations, an expiration, an Application and a fresh Authentication when given", async () => {
+test("specific Authorizations (ways of Actions), an expiration and a fresh Authentication when given", async () => {
   const ana = await createTestAccount(memory.database, "ana");
-  const application = await memory.database
-    .insertInto("application")
-    .values({ identifier: "shop", owner_account_id: ana.accountId })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const action = await memory.database
-    .insertInto("action")
-    .values({ application_id: application.id, identifier: "order" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const applicationId = await createTestApplication(memory.database, ana.accountId, "shop");
+  const order = await createTestAction(memory.database, {
+    applicationId,
+    identifier: "order",
+    ways: ["read", "delete"],
+  });
   const { accessId } = await createAccess(memory.database, {
     accountId: ana.accountId,
     expiresAt: new Date(5_000),
-    actionIds: [action.id],
-    applicationId: application.id,
+    authorizations: [
+      { actionId: order, way: "read" },
+      { actionId: order, way: "read" },
+      { actionId: order, way: "delete" },
+    ],
+    applicationId,
     authenticatedAt: new Date(2_000),
   });
-  expect(await memory.database.selectFrom("access_action").select(["access_id", "action_id"]).execute()).toEqual([
-    { access_id: accessId, action_id: action.id },
+  expect(await memory.database.selectFrom("access_action_read").select("access_id").execute()).toEqual([
+    { access_id: accessId },
   ]);
-  const row = await memory.database
-    .selectFrom("access")
-    .select(["application_id", "expires_at", "authenticated_at"])
-    .executeTakeFirstOrThrow();
-  expect(row).toEqual({
-    application_id: application.id,
-    expires_at: new Date(5_000),
-    authenticated_at: new Date(2_000),
-  });
+  expect(await memory.database.selectFrom("access_action_delete").select("access_id").execute()).toEqual([
+    { access_id: accessId },
+  ]);
+  expect(await memory.database.selectFrom("access_expiry").select(["access_id", "expires_at"]).execute()).toEqual([
+    { access_id: accessId, expires_at: new Date(5_000) },
+  ]);
+  expect(
+    await memory.database.selectFrom("access_authentication").select(["access_id", "authenticated_at"]).execute(),
+  ).toEqual([{ access_id: accessId, authenticated_at: new Date(2_000) }]);
+  // A way the Action doesn't have: nothing is made.
+  await expect(
+    createAccess(memory.database, {
+      accountId: ana.accountId,
+      applicationId,
+      authorizations: [{ actionId: order, way: "write" }],
+    }),
+  ).rejects.toThrow(/no write way/);
+  expect(await memory.database.selectFrom("access").selectAll().execute()).toHaveLength(1);
 });

@@ -1,79 +1,119 @@
-import type { Kysely } from "kysely";
+import type { ExpressionBuilder, Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import type { ActivePunishment, IssuedPunishmentView } from "@sharadox/account-web-library/punishment-list/type";
+import type { ActiveIssuedPunishment, IssuedPunishmentView } from "@sharadox/account-web-library/punishment-list/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
-import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
+
+/** No id: a list that must not be empty for `in`. */
+const NO_ID = "00000000-0000-7000-8000-000000000000";
 
 /**
- * The Punishments in force on an account (not ended), newest first: those attached to its Identifier and to any of its
- * Contacts, each once.
+ * The condition that an issued Punishment is in force at `now` and held by the account, through its Identifier or
+ * one of its Contacts (deleting the account and coming back with the same Email or Identifier finds it again).
  *
  * @example
- * const punishments = await activePunishments(database, { accountId });
+ * database.selectFrom("issued_punishment").where((expression) => heldByAccount(expression, { accountId, now }));
  */
-export async function activePunishments(
-  database: Kysely<AccountDatabase>,
-  { accountId, now = Date.now() }: { accountId: string; now?: number },
-): Promise<ActivePunishment[]> {
+export function heldByAccount(
+  expression: ExpressionBuilder<AccountDatabase, "issued_punishment">,
+  { accountId, now }: { accountId: string; now: number },
+) {
+  return expression.and([
+    expression.not(
+      expression.exists(
+        expression
+          .selectFrom("issued_punishment_end")
+          .select("issued_punishment_end.id")
+          .whereRef("issued_punishment_end.issued_punishment_id", "=", "issued_punishment.id")
+          .where("issued_punishment_end.ends_at", "<=", new Date(now)),
+      ),
+    ),
+    expression.or([
+      expression(
+        "issued_punishment.id",
+        "in",
+        expression
+          .selectFrom("issued_punishment_identifier")
+          .innerJoin(
+            "account_identifier",
+            "account_identifier.identifier_id",
+            "issued_punishment_identifier.identifier_id",
+          )
+          .select("issued_punishment_identifier.issued_punishment_id")
+          .where("account_identifier.account_id", "=", accountId),
+      ),
+      expression(
+        "issued_punishment.id",
+        "in",
+        expression
+          .selectFrom("issued_punishment_contact")
+          .innerJoin("account_contact", "account_contact.contact_id", "issued_punishment_contact.contact_id")
+          .select("issued_punishment_contact.issued_punishment_id")
+          .where("account_contact.account_id", "=", accountId),
+      ),
+    ]),
+  ]);
+}
+
+/** The Roles each issued Punishment gives, by its id. */
+const givenRoles = async (database: Kysely<AccountDatabase>, issuedPunishmentIds: string[]) => {
   const rows = await database
-    .selectFrom("punishment")
-    .innerJoin("rule", "rule.id", "punishment.rule_id")
-    .innerJoin("application", "application.id", "rule.application_id")
-    .innerJoin("punishment_type", "punishment_type.id", "punishment.punishment_type_id")
+    .selectFrom("issued_punishment")
+    .innerJoin("punishment_role", "punishment_role.punishment_id", "issued_punishment.punishment_id")
+    .innerJoin("role", "role.id", "punishment_role.role_id")
+    .select(["issued_punishment.id", "role.identifier"])
+    .where("issued_punishment.id", "in", [...issuedPunishmentIds, NO_ID])
+    .orderBy((expression) => expression.fn("lower", ["role.identifier"]))
+    .execute();
+  return (id: string) => rows.filter((row) => row.id === id).map(({ identifier }) => identifier);
+};
+
+/**
+ * The Punishments issued to an account and in force (not ended), newest first, in one Application or all: those
+ * attached to its Identifier and to any of its Contacts, each once, with the Roles each gives.
+ *
+ * @example
+ * const punishments = await activeIssuedPunishments(database, { accountId, applicationId });
+ */
+export async function activeIssuedPunishments(
+  database: Kysely<AccountDatabase>,
+  { accountId, applicationId, now = Date.now() }: { accountId: string; applicationId?: string; now?: number },
+): Promise<ActiveIssuedPunishment[]> {
+  let query = database
+    .selectFrom("issued_punishment")
+    .innerJoin("punishment", "punishment.id", "issued_punishment.punishment_id")
+    .innerJoin("rule", "rule.id", "issued_punishment.rule_id")
+    .innerJoin("application", "application.id", "punishment.application_id")
+    .leftJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
     .select((expression) => [
-      "punishment.id",
-      "punishment.created_at",
-      "punishment.ends_at",
+      "issued_punishment.id",
+      "issued_punishment.create_at",
+      "issued_punishment_end.ends_at",
+      "punishment.identifier as punishment_identifier",
       "rule.identifier as rule_identifier",
       "application.identifier as application_identifier",
-      "punishment_type.identifier as type",
       expression
         .selectFrom("punishment_review")
         .select((count) => count.fn.countAll<string>().as("count"))
-        .whereRef("punishment_review.punishment_id", "=", "punishment.id")
+        .whereRef("punishment_review.issued_punishment_id", "=", "issued_punishment.id")
         .as("review_count"),
     ])
-    .where((expression) =>
-      expression.and([
-        expression.or([
-          expression("punishment.ends_at", "is", null),
-          expression("punishment.ends_at", ">", new Date(now)),
-        ]),
-        expression.or([
-          expression(
-            "punishment.id",
-            "in",
-            expression
-              .selectFrom("punishment_identifier")
-              .innerJoin(
-                "account_identifier",
-                "account_identifier.identifier_id",
-                "punishment_identifier.identifier_id",
-              )
-              .select("punishment_identifier.punishment_id")
-              .where("account_identifier.account_id", "=", accountId),
-          ),
-          expression(
-            "punishment.id",
-            "in",
-            expression
-              .selectFrom("punishment_contact")
-              .innerJoin("account_contact", "account_contact.contact_id", "punishment_contact.contact_id")
-              .select("punishment_contact.punishment_id")
-              .where("account_contact.account_id", "=", accountId),
-          ),
-        ]),
-      ]),
-    )
-    .orderBy("punishment.created_at", "desc")
-    .orderBy("punishment.id", "desc")
+    .where((expression) => heldByAccount(expression, { accountId, now }));
+  if (applicationId !== undefined) query = query.where("punishment.application_id", "=", applicationId);
+  const rows = await query
+    .orderBy("issued_punishment.create_at", "desc")
+    .orderBy("issued_punishment.id", "desc")
     .execute();
+  const roles = await givenRoles(
+    database,
+    rows.map(({ id }) => id),
+  );
   return rows.map((row) => ({
-    punishmentId: row.id,
+    issuedPunishmentId: row.id,
     applicationIdentifier: row.application_identifier,
+    punishmentIdentifier: row.punishment_identifier,
     ruleIdentifier: row.rule_identifier,
-    type: row.type as PunishmentType,
-    createdAt: row.created_at,
+    roleIdentifiers: roles(row.id),
+    createdAt: row.create_at,
     endsAt: row.ends_at,
     reviewCount: Number(row.review_count),
   }));
@@ -92,51 +132,50 @@ export async function listIssuedPunishments(
 ): Promise<IssuedPunishmentView[] | undefined> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId }))) return undefined;
   const rows = await database
-    .selectFrom("punishment")
-    .innerJoin("rule", "rule.id", "punishment.rule_id")
-    .innerJoin("punishment_type", "punishment_type.id", "punishment.punishment_type_id")
+    .selectFrom("issued_punishment")
+    .innerJoin("punishment", "punishment.id", "issued_punishment.punishment_id")
+    .innerJoin("rule", "rule.id", "issued_punishment.rule_id")
+    .leftJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
     .select((expression) => [
-      "punishment.id",
-      "punishment.created_at",
-      "punishment.ends_at",
+      "issued_punishment.id",
+      "issued_punishment.create_at",
+      "issued_punishment_end.ends_at",
       "rule.identifier as rule_identifier",
-      "punishment_type.identifier as type",
+      "punishment.identifier as punishment_identifier",
       expression
-        .selectFrom("punishment_identifier")
-        .innerJoin("identifier", "identifier.id", "punishment_identifier.identifier_id")
+        .selectFrom("issued_punishment_identifier")
+        .innerJoin("identifier", "identifier.id", "issued_punishment_identifier.identifier_id")
         .select("identifier.value")
-        .whereRef("punishment_identifier.punishment_id", "=", "punishment.id")
+        .whereRef("issued_punishment_identifier.issued_punishment_id", "=", "issued_punishment.id")
         .limit(1)
         .as("identifier"),
       expression
         .selectFrom("punishment_review")
         .select((count) => count.fn.countAll<string>().as("count"))
-        .whereRef("punishment_review.punishment_id", "=", "punishment.id")
+        .whereRef("punishment_review.issued_punishment_id", "=", "issued_punishment.id")
         .as("review_count"),
     ])
-    .where("rule.application_id", "=", applicationId)
-    .orderBy("punishment.created_at", "desc")
-    .orderBy("punishment.id", "desc")
+    .where("punishment.application_id", "=", applicationId)
+    .orderBy("issued_punishment.create_at", "desc")
+    .orderBy("issued_punishment.id", "desc")
     .execute();
   const emails = await database
-    .selectFrom("punishment_contact")
-    .innerJoin("email", "email.contact_id", "punishment_contact.contact_id")
-    .select(["punishment_contact.punishment_id", "email.address"])
-    .where(
-      "punishment_contact.punishment_id",
-      "in",
-      rows.length > 0 ? rows.map(({ id }) => id) : ["00000000-0000-7000-8000-000000000000"],
-    )
+    .selectFrom("issued_punishment_contact")
+    .innerJoin("email", "email.contact_id", "issued_punishment_contact.contact_id")
+    .select(["issued_punishment_contact.issued_punishment_id", "email.address"])
+    .where("issued_punishment_contact.issued_punishment_id", "in", [...rows.map(({ id }) => id), NO_ID])
     .orderBy("email.address")
     .execute();
   return rows.map((row) => ({
-    punishmentId: row.id,
+    issuedPunishmentId: row.id,
+    punishmentIdentifier: row.punishment_identifier,
     ruleIdentifier: row.rule_identifier,
-    type: row.type as PunishmentType,
-    createdAt: row.created_at,
+    createdAt: row.create_at,
     endsAt: row.ends_at,
     identifier: row.identifier ?? null,
-    addresses: emails.filter(({ punishment_id }) => punishment_id === row.id).map(({ address }) => address),
+    addresses: emails
+      .filter(({ issued_punishment_id }) => issued_punishment_id === row.id)
+      .map(({ address }) => address),
     reviewCount: Number(row.review_count),
   }));
 }

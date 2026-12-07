@@ -4,7 +4,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 /**
  * Whether text can be an identifier an account defines for its own Application (the Application itself, its Actions,
- * Authorization Groups and Rules): any form, 1–100 characters, without spaces around it or control characters (the
+ * Roles and Rules): any form, 1–100 characters, without spaces around it or control characters (the
  * database checks the same). Like every identifier, it is unique without regard to case within its scope; the
  * account system's own identifiers are kebab-case (`isSystemIdentifier`).
  *

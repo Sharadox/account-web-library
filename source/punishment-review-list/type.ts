@@ -5,7 +5,9 @@ import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/t
 /** A Punishment Review asked for on one of the account's Applications (dates as ISO strings). */
 export interface PunishmentReviewView {
   id: string;
-  punishmentId: string;
+  issuedPunishmentId: string;
+  /** The Punishment issued (`ban`). */
+  punishmentIdentifier: string;
   applicationIdentifier: string;
   ruleIdentifier: string;
   /** The Identifier the Punishment holds (without the `@`), or null. */

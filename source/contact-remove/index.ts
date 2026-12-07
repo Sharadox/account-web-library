@@ -29,7 +29,7 @@ export function removeContact(
       .deleteFrom("contact")
       .where("id", "=", contactId)
       .where(({ not, exists, selectFrom }) =>
-        not(exists(selectFrom("punishment_contact").select("id").where("contact_id", "=", contactId))),
+        not(exists(selectFrom("issued_punishment_contact").select("id").where("contact_id", "=", contactId))),
       )
       .execute();
     return { removed: true };

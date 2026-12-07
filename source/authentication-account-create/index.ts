@@ -38,7 +38,7 @@ export async function authenticationIdentifierAvailability(
 /**
  * Creates the account at the end of an Authentication by an Email that had none, only now that a valid Name and
  * Identifier are given (nothing was stored before): the Email becomes its Contact and Contact Authentication
- * Method, it joins the server's Application's Index Authorization Group, it keeps the language the person was using
+ * Method, it joins the server's Application's Index Role, it keeps the language the person was using
  * (`language`, when the Application speaks it), and it is signed in (a new Access for the server's Application, never expiring or for 30 days when
  * `deleteAfterThirtyDays`). Like every Authentication step, it first spends the page's single-use proof of work
  * (refused `proof` when it is missing, invalid or reused).

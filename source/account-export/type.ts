@@ -1,8 +1,5 @@
-/** A identifier of an Application's Action. */
-export interface ExportedAction {
-  applicationIdentifier: string;
-  actionIdentifier: string;
-}
+import type { ListedAccessAction } from "@sharadox/account-web-library/access-list/type";
+import type { AccountRole } from "@sharadox/account-web-library/role/type";
 
 /** A Punishment Review and its decision (null: not decided yet). */
 export interface ExportedPunishmentReview {
@@ -27,9 +24,11 @@ export interface AccountExport {
     expiresAt: string | null;
     authenticatedAt: string | null;
     applicationIdentifier: string;
-    actions: ExportedAction[];
+    /** Its specific Authorizations (none: everything its account's Roles permit). */
+    authorizations: ListedAccessAction[];
   }[];
-  authorizationGroups: { applicationIdentifier: string; groupIdentifier: string }[];
+  /** The Roles given to it by hand, the Index Role included (those of its Punishments are with them). */
+  roles: AccountRole[];
   applications: { identifier: string; createdAt: string }[];
   /** Its Application Accounts: the Applications it uses. */
   applicationAccounts: { applicationIdentifier: string; createdAt: string }[];
@@ -48,10 +47,12 @@ export interface AccountExport {
   /** The language chosen for everything sent to the account (BCP 47: `pt`); null: none chosen, English. */
   language: string | null;
   avatar: { contentType: string; byteSize: number; createdAt: string } | null;
-  punishments: {
+  /** Its issued Punishments in force. */
+  issuedPunishments: {
     applicationIdentifier: string;
+    punishmentIdentifier: string;
     ruleIdentifier: string;
-    type: string;
+    roleIdentifiers: string[];
     createdAt: string;
     endsAt: string | null;
     reviews: ExportedPunishmentReview[];

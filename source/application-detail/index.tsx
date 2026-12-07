@@ -2,17 +2,18 @@
 import { ApplicationActionList } from "@sharadox/account-web-library/application-action-list";
 import { ApplicationAddressList } from "@sharadox/account-web-library/application-address-list";
 import { ApplicationLanguageList } from "@sharadox/account-web-library/application-language-list";
+import { ApplicationIssuedPunishmentList } from "@sharadox/account-web-library/application-issued-punishment-list";
 import { ApplicationPunishmentList } from "@sharadox/account-web-library/application-punishment-list";
-import { ApplicationAuthorizationGroupList } from "@sharadox/account-web-library/application-authorization-group-list";
+import { ApplicationRoleList } from "@sharadox/account-web-library/application-role-list";
 import { ApplicationRuleList } from "@sharadox/account-web-library/application-rule-list";
 import { ApplicationSecretCard } from "@sharadox/account-web-library/application-secret-card";
 import styles from "./index.module.scss";
 import type { ApplicationDetailPanelProperties } from "@sharadox/account-web-library/application-detail/type";
 
 /**
- * Everything one Application defines, one part under another: its Actions, its Authorization Groups (with the Actions
- * they grant and their members), its Rules and their Punishments, the Punishments it issued, its languages, its
- * return addresses and its Secret.
+ * Everything one Application defines, one part under another: its Actions and their ways, its Roles (with what they
+ * permit and prohibit, and the accounts given them), its Punishments (with the Roles they give), its Rules (with the
+ * Punishments they carry), the Punishments it issued, its languages, its return addresses and its Secret.
  *
  * @example
  * <ApplicationDetailPanel locale="en" application={application} words={words} {...applicationActions} />
@@ -27,26 +28,36 @@ export function ApplicationDetailPanel({ locale, application, words, ...actions 
         defineAction={actions.defineAction}
         deleteAction={actions.deleteAction}
       />
-      <ApplicationAuthorizationGroupList
+      <ApplicationRoleList
         {...part}
-        authorizationGroups={application.authorizationGroups}
+        roles={application.roles}
         actions={application.actions}
-        createAuthorizationGroup={actions.createAuthorizationGroup}
-        deleteAuthorizationGroup={actions.deleteAuthorizationGroup}
-        grantAction={actions.grantAction}
-        revokeAction={actions.revokeAction}
-        addMember={actions.addMember}
-        removeMember={actions.removeMember}
-      />
-      <ApplicationRuleList
-        {...part}
-        rules={application.rules}
-        defineRule={actions.defineRule}
-        deleteRule={actions.deleteRule}
+        createRole={actions.createRole}
+        deleteRole={actions.deleteRole}
+        setRoleAction={actions.setRoleAction}
+        deleteRoleAction={actions.deleteRoleAction}
+        addAccountRole={actions.addAccountRole}
+        removeAccountRole={actions.removeAccountRole}
       />
       <ApplicationPunishmentList
         {...part}
         punishments={application.punishments}
+        roles={application.roles}
+        createPunishment={actions.createPunishment}
+        deletePunishment={actions.deletePunishment}
+        addPunishmentRole={actions.addPunishmentRole}
+        removePunishmentRole={actions.removePunishmentRole}
+      />
+      <ApplicationRuleList
+        {...part}
+        rules={application.rules}
+        punishments={application.punishments}
+        defineRule={actions.defineRule}
+        deleteRule={actions.deleteRule}
+      />
+      <ApplicationIssuedPunishmentList
+        {...part}
+        punishments={application.issuedPunishments}
         rules={application.rules}
         issuePunishment={actions.issuePunishment}
         liftPunishment={actions.liftPunishment}

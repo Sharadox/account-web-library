@@ -16,8 +16,8 @@ export async function readAccount(
     .selectFrom("account")
     .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select(["account.id", "account.name", "account.created_at", "identifier.value"])
+    .select(["account.id", "account.name", "account.create_at", "identifier.value"])
     .where("account.id", "=", accountId)
     .executeTakeFirst();
-  return row && { id: row.id, name: row.name, identifier: row.value, createdAt: row.created_at };
+  return row && { id: row.id, name: row.name, identifier: row.value, createdAt: row.create_at };
 }

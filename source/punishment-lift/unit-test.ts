@@ -7,16 +7,19 @@ import { disableCommunication } from "@sharadox/account-web-library/communicatio
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
 import { liftPunishment } from "@sharadox/account-web-library/punishment-lift";
 import { requestPunishmentReview } from "@sharadox/account-web-library/punishment-review";
+import { addPunishmentRole, createPunishment } from "@sharadox/account-web-library/punishment";
+import { createRole } from "@sharadox/account-web-library/role";
 import { defineRule } from "@sharadox/account-web-library/rule";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
 let context: TestServer;
+let shopId: string;
 let owner: string;
 let ana: string;
 let accountApplicationId: string;
-let punishmentId: string;
+let issuedPunishmentId: string;
 beforeEach(async () => {
   context = await createTestServer();
   const { database } = context.server;
@@ -25,17 +28,22 @@ beforeEach(async () => {
   accountApplicationId = (await setUpAccountApplication(context.server, { ownerAccountId: owner })).applicationId;
   const created = await createApplication(database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
+  shopId = created.applicationId;
+  const actor = { actorAccountId: owner, applicationId: shopId };
+  await createPunishment(database, { ...actor, identifier: "ban" });
+  await createRole(database, { ...actor, identifier: "ban" });
+  await addPunishmentRole(database, { ...actor, punishmentIdentifier: "ban", roleIdentifier: "ban" });
   const rule = await defineRule(database, {
     actorAccountId: owner,
     applicationId: created.applicationId,
     identifier: "spam",
-    punishments: [{ type: "ban", seconds: null }],
+    punishments: [{ identifier: "ban", seconds: null }],
   });
   if (!rule.defined) throw new Error(rule.reason);
   const issued = await issuePunishment(context.server, { actorAccountId: owner, ruleId: rule.ruleId, accountId: ana });
   if (!issued.issued) throw new Error(issued.reason);
-  punishmentId = issued.punishments[0]!.punishmentId;
-  const review = await requestPunishmentReview(database, { accountId: ana, punishmentId, statement: "Sorry." });
+  issuedPunishmentId = issued.punishments[0]!.issuedPunishmentId;
+  const review = await requestPunishmentReview(database, { accountId: ana, issuedPunishmentId, statement: "Sorry." });
   if (!review.requested) throw new Error(review.reason);
 });
 afterEach(() => context.close());
@@ -43,28 +51,28 @@ afterEach(() => context.close());
 test("the owner of the Punishment's Application lifts it: it is deleted with its reviews, like a lifted review", async () => {
   const { server } = context;
   const { database } = server;
-  expect(await liftPunishment(server, { actorAccountId: ana, punishmentId })).toEqual({
+  expect(await liftPunishment(server, { actorAccountId: ana, issuedPunishmentId })).toEqual({
     lifted: false,
     reason: "owner",
   });
   for (const id of ["junk", "01900000-0000-7000-8000-000000000000"])
-    expect(await liftPunishment(server, { actorAccountId: owner, punishmentId: id })).toEqual({
+    expect(await liftPunishment(server, { actorAccountId: owner, issuedPunishmentId: id })).toEqual({
       lifted: false,
       reason: "none",
     });
-  expect(await liftPunishment(server, { actorAccountId: owner, punishmentId })).toEqual({
+  expect(await liftPunishment(server, { actorAccountId: owner, issuedPunishmentId })).toEqual({
     lifted: true,
     deliver: expect.any(Function),
   });
-  expect(await database.selectFrom("punishment").select("id").execute()).toEqual([]);
+  expect(await database.selectFrom("issued_punishment").select("id").execute()).toEqual([]);
   expect(await database.selectFrom("punishment_review").select("id").execute()).toEqual([]);
-  expect((await banState(database, { accountId: ana })).banned).toBe(false);
+  expect((await banState(database, { accountId: ana, applicationId: shopId })).banned).toBe(false);
 });
 
 test("lifting tells the account (punishment-lifted), in its bell and by Email, each where it has it on", async () => {
   const { server } = context;
   const { database } = server;
-  const lifted = await liftPunishment(server, { actorAccountId: owner, punishmentId, now: 7_000 });
+  const lifted = await liftPunishment(server, { actorAccountId: owner, issuedPunishmentId, now: 7_000 });
   if (!lifted.lifted) throw new Error(lifted.reason);
   context.communications.length = 0;
   await lifted.deliver();
@@ -98,7 +106,7 @@ test("lifting tells the account nowhere it turned punishment-lifted off", async 
     type: "application",
     applicationId: accountApplicationId,
   });
-  const lifted = await liftPunishment(server, { actorAccountId: owner, punishmentId });
+  const lifted = await liftPunishment(server, { actorAccountId: owner, issuedPunishmentId });
   if (!lifted.lifted) throw new Error(lifted.reason);
   context.communications.length = 0;
   const before = await database.selectFrom("application_communication").select("id").execute();
@@ -111,7 +119,7 @@ test("a Punishment whose account is gone is lifted without telling anyone", asyn
   const { server } = context;
   const { database } = server;
   await database.deleteFrom("account").where("id", "=", ana).execute();
-  const lifted = await liftPunishment(server, { actorAccountId: owner, punishmentId });
+  const lifted = await liftPunishment(server, { actorAccountId: owner, issuedPunishmentId });
   if (!lifted.lifted) throw new Error(lifted.reason);
   context.communications.length = 0;
   await lifted.deliver();

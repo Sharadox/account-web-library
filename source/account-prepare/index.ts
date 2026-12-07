@@ -1,5 +1,5 @@
 import type { Kysely } from "kysely";
-import { migrateProtection } from "@sharadox/protection-web-library/protection-migration";
+import { migrateProtection } from "@sharadox/protection-web-library/protection-migrate";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { AccountPrepare, PreparedAccount } from "@sharadox/account-web-library/account-prepare/type";

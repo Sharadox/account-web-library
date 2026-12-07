@@ -1,5 +1,3 @@
-import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
-
 /** What issuing the Punishments of a Rule takes. */
 export interface PunishmentIssue {
   /** The owner of the Rule's Application. */
@@ -10,15 +8,16 @@ export interface PunishmentIssue {
   now?: number;
 }
 
-/** A Punishment given: its type and its end (null: permanent). */
+/** A Punishment issued: which, and its end (null: permanent). */
 export interface IssuedPunishment {
-  punishmentId: string;
-  type: PunishmentType;
+  issuedPunishmentId: string;
+  /** The Punishment (`ban`). */
+  punishmentIdentifier: string;
   endsAt: Date | null;
 }
 
 /**
- * What issuing came to: every Punishment the Rule carries, given (`none`: no such Rule or account; `punishment`: the
+ * What issuing came to: every Punishment the Rule carries, issued (`none`: no such Rule or account; `punishment`: the
  * Rule carries no Punishment).
  */
 export type PunishmentIssueResult =

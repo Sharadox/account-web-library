@@ -4,12 +4,12 @@ The guide for any agent (or person) working in this repository. It is vendor-neu
 
 ## What it is for
 
-Passwordless Accounts, Authentication and Authorization for web applications, in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications, Accesses, Applications with their Actions and Authorization Groups, Rules and Punishments (typed, `ban` first), Sign In with an Application (OAuth 2.0 with PKCE), Avatars in S3 with every upload checked, inactivity deletion, and the generic screens of every company's account site. The specification is the workspace plan `tool/plan/2026-12-06-systems-refactor.md` ("The account model", "Database rules", "Tables").
+Passwordless Accounts, Authentication and Authorization for web applications, in Postgres (Kysely): Identifiers, Emails, Authentication Codes, Authenticator Applications, Accesses, Applications with their Actions (nouns, each done in some of four ways: create, read, write, delete) and Roles (each way linked as a Permission or a Prohibition; a Prohibition wins), Punishments (each giving Roles while issued; `ban` gives the `ban` Role) and Rules carrying them, Sign In with an Application (OAuth 2.0 with PKCE), Avatars in S3 with every upload checked, inactivity deletion, and the generic screens of every company's account site. The specification is the workspace plan `tool/plan/2026-12-06-systems-refactor.md` ("The account model", "Database rules", "Tables").
 
 ## Layout
 
 - `source/`: the code, one thing per folder named after it (`index.ts(x)`, with `type.ts`, `index.module.scss`, `unit-test.ts(x)`, `benchmark-test.ts` beside it); imports use the package name (`@sharadox/<repository>/…`), never `@/`
-- `source/account-migration/`: the migrations, forward only and checksummed (`0001-account-model`, `0002-punishment-and-identifier`, `0003-language-and-kind`; never edit a released one, add the next); the database enforces the account's rules itself (deferred triggers, `RESTRICT` where something must stay, unique `lower(identifier)` indexes)
+- `source/account-migration/`: the migrations, forward only and checksummed (`0001-account-model` … `0007-role-and-way`; never edit a released one, add the next, each with a carry test from the one before); the database enforces the account's rules itself (deferred triggers, `RESTRICT` where something must stay, unique `lower(identifier)` indexes)
 - `source/test-*/`: unit-test helpers (an in-memory Postgres through PGlite, a test server, accounts, Applications, Rules, files, images, proof-of-work solutions); never used by a deployment (preview accounts go through `prepareAccountSystem`, on development branches only)
 - `source/license/`: the license texts, `portuguese.md` (binding) and `english.md` (translation)
 - `.github/`: continuous integration and Dependabot, written by the tool's `sync-workflows` from `Sharadox/git-hub-action-library` (do not edit by hand)
@@ -31,30 +31,31 @@ Passwordless Accounts, Authentication and Authorization for web applications, in
 - **Test:** `pnpm test:unit` (Vitest, 100% coverage), `pnpm test:benchmark`.
 - **Build:** `pnpm build`.
 - **Lint:** `pnpm lint`, `pnpm type-check`, `pnpm format:check` (`pnpm format` fixes it).
-- **Documentation:** `pnpm documentation` (TypeDoc).
+- **Documentation:** `pnpm documentation:build` (TypeDoc).
 - **Every quick check at once:** `pnpm verify` (Turborepo, cached). The tool's `ship` runs it before anything is pushed.
 
-The workspace's `sharadox` program (`node ../sharadox-tool/source/command/entry/index.ts <command>` from here) runs the branch flow: `fetch`, `ship`, `checks`, `merge`, `bump`, `chain`.
+The workspace's `sharadox` program (`node ../sharadox-tool/source/command/entry/index.ts <command>` from here) runs the branch flow: `fetch`, `ship`, `check`, `merge`, `bump`, `chain`.
 
 ## Rules
 
 Read the [workspace guide](https://github.com/Sharadox/sharadox-tool/blob/index/AGENTS.md) (`tool/AGENTS.md` in the workspace) first: its rules are never broken. The ones that matter most here:
 
 - **Test first:** write the test, see it fail for the right reason, then write the code.
-- **Branch flow:** work on `<feature>.development` (from `origin/development`, after `sharadox fetch account-web-library`), then `sharadox ship`, `checks`, `merge` into `development`. Never push to `index` or `development`; work reaches `index` (production) only when the owner asks.
-- **Names:** American English, no abbreviations, kebab case with acronyms whole (`type-script`, `git-hub`); one thing per file; folders singular.
+- **Branch flow:** work on `<feature>.development` (from `origin/development`, after `sharadox fetch account-web-library`), then `sharadox ship`, `check`, `merge` into `development`. Never push to `index` or `development`; work reaches `index` (production) only when the owner asks.
+- **Names:** American English, no abbreviations, kebab case with acronyms whole (`type-script`, `git-hub`); actions named by their verb, object then verb (`contact-send`, `worktree-create`), never a noun form (see Naming in the workspace guide); one thing per file; folders singular.
 - **Secrets:** never printed, never committed; the tool's `with-credentials` gives a command the credentials it needs. Nothing that costs money without the owner's yes.
 - **Redirects** are always temporary (307/302).
 - Generic and unbranded: it solves one problem for any site. Sites configure it; they never need it edited for them. A need two projects share joins a library instead of being copied.
 - 100% coverage (statements, branches, functions, lines) is enforced; Vitest uses `test()`, not `it()`.
 - Every export has JSDoc with an example, and is in the README and `llms.txt`; every version has its `CHANGELOG.md` entry.
 - Server functions take the `AccountServer` (or a Kysely database) and `now`, so tests control time; nothing reads the environment except `amazonS3FileStorageFromEnvironment` and `fileStorageBranch`.
-- **No display text in the database:** rows carry a kebab-case `identifier` (or, for what an account defines for its Applications, any form of 1–100 characters), unique without regard to case in the database (`lower(identifier)` indexes) and in code (`identifierIs`, `identifierConflict`); the words live in `ACCOUNT_WORDS` / `accountIdentifierWords` (English and Portuguese) or the Application's `IdentifierWords`. A Punishment type's own data goes in its own tables, never new nullable columns.
-- **A new type is just a new table:** every kind (Communications and their types, Punishment types and Review outcomes, inactivity warning stages, languages, branches, file areas, things and types) is a table of identifiers (UUIDv7 `id`, singular name, an `identifier` unique on `lower(identifier)`, no display text), and every flag is a table whose row means yes (`required_authentication_method`, `required_communication`, `authentication_required_action`). Kinds the code meets for the first time become rows through `kindId`. CASCADE by default; RESTRICT only where something must happen first (a file's object before its row, a file before its kinds).
+- **No display text in the database:** rows carry a kebab-case `identifier` (or, for what an account defines for its Applications, any form of 1–100 characters: Actions, Roles, Punishments, Rules), unique without regard to case in the database (`lower(identifier)` indexes) and in code (`identifierIs`, `identifierConflict`); the words live in `ACCOUNT_WORDS` / `accountIdentifierWords` (English and Portuguese) or the Application's `IdentifierWords`. A Punishment is a definition by identifier; what it does is the Roles it gives (`punishment_role`).
+- **A new type is just a new table:** every kind (Communications and their types, Punishment Review outcomes, inactivity warning stages, languages, branches, file areas, things and types) is a table of identifiers (UUIDv7 `id`, singular name, an `identifier` unique on `lower(identifier)`, no display text), and every flag is a table whose row means yes (`required_authentication_method`, `required_communication`, `authentication_required_action_<way>`). **No null means a fact:** an optional fact is a table of its own (`access_expiry`, `access_authentication`, `issued_punishment_end`, `rule_punishment_duration`), and a two-way kind is two tables, exactly one present (`role_action_<way>_permission` / `_prohibition`, checked by a deferred trigger). The only nullable columns are the audit columns `create_by` and `last_update_by`. Kinds the code meets for the first time become rows through `kindId`. CASCADE by default; RESTRICT only where something must happen first (a file's object before its row, a file before its kinds).
 - **English is the default** for everything language-related: every fallback and default is `en` (`DEFAULT_LANGUAGE`). Each account keeps one language (`account_language`), among those its Application declares (`application_language`); every Email and Communication to it uses it (`accountLanguage`, `contactLanguage`). Languages are only `en` and `pt`, without a region; a requested one falls back to its base language, then English (`resolveLanguage`); a region only where unavoidable (`formattingLocale`: `pt-PT`, `en-US`). Everything lives in the Postgres schema `index`.
+- **Audit:** every table in `index` (except the migration and protection libraries' own: `account_migration`, `protection_migration`, `rate_limit_bucket`, `spending_cap_usage`, `used_challenge`) has `create_at`, `create_by`, `last_update_at`, `last_update_by`, kept by its `audit` trigger: `create_by` / `last_update_by` are the Application Account in the transaction-local setting `index.actor` (set by `asActor`; null for a system job, and set null when that Application Account goes); an update that changes nothing else is no change. Server code acting for a person runs inside `asActor`.
 - **External files first:** objects are deleted and confirmed gone (`removeFiles`) before their rows; every upload goes through `checkUpload`; object keys are `<branch>/<area>/<thing>/<UUIDv7>.<extension>`.
 - **Emails** come from the address the application configures (`createEmailChannel`'s `from`); nothing is hardcoded. Authentication Code emails can never be turned off.
-- Words follow the specification exactly, in Title Case (Access, Authorization Group, Punishment, Punishment Review; Account, Create Account, Sign In, Sign Out); every word shown is in `ACCOUNT_WORDS`, in English and European Portuguese.
+- Words follow the specification exactly, in Title Case (Access, Role, Permission, Prohibition, Punishment, Punishment Review; Account, Create Account, Sign In, Sign Out); every word shown is in `ACCOUNT_WORDS`, in English and European Portuguese.
 - Screens: data props are unawaited Promises read with `use()` inside their own `Suspense`, whose fallback is the same card disabled with value skeletons; server actions come as props answering `ScreenAnswer`; changes are optimistic with rollback and a toast (`useScreenAction`); identifiers are worded by the site's `IdentifierWords`. The one exception: an Action's Authentication starts in the browser (`startAction`), because every Authentication step needs a proof-of-work solution only the browser can solve. Tests render Suspense content inside `await act(async () => render(…))`.
 - Never reveal whether an account exists: unknown Identifiers take the same path as known ones (see the README's Authentication).
 - Component defaults sit in `:where()` so a passed `className` wins; never import global CSS.
@@ -67,7 +68,7 @@ An agent opened in this repository is its **specialist**. It takes work from the
 
 1. plans the work here and sends the orchestrator, in one round, anything only the owner can answer;
 2. may split the work among **doer** agents, each on its own `<feature>.development` branch (or its own worktree), test first;
-3. reviews their work against this file and the workspace guide (tests and coverage, documentation, names, license) and ships it with the tool (`ship`, `checks`, `merge`);
+3. reviews their work against this file and the workspace guide (tests and coverage, documentation, names, license) and ships it with the tool (`ship`, `check`, `merge`);
 4. reports back to the orchestrator: what changed, the pull requests and their checks, the previews, and anything left for the owner.
 
 It changes only this repository: work another repository needs goes back to the orchestrator.

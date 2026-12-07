@@ -14,7 +14,7 @@ import type {
   AuthorizationCodeIssue,
   AuthorizationCodeRequest,
 } from "@sharadox/account-web-library/authorization-code/type";
-import { INDEX_AUTHORIZATION_GROUP } from "@sharadox/account-web-library/authorization-group";
+import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { verifiesChallenge } from "@sharadox/account-web-library/code-challenge";
 
 /** How long an authorization code works, in seconds. */
@@ -26,7 +26,7 @@ const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 /**
  * Issues an authorization code for Sign In with… an Application: only to one of its registered return addresses
  * (exact match), bound to a PKCE S256 challenge, random (only its hash is stored), single use, for 60 seconds. The
- * account joins the Application's Index Authorization Group if it hadn't.
+ * account joins the Application's Index Role if it hadn't.
  *
  * @example
  * const result = await issueAuthorizationCode(database, { accountId, applicationIdentifier, returnAddress, codeChallenge, codeChallengeMethod });
@@ -70,16 +70,16 @@ export async function issueAuthorizationCode(
         expires_at: expiresAt,
       })
       .execute();
-    const group = await transaction
-      .selectFrom("authorization_group")
+    const role = await transaction
+      .selectFrom("role")
       .select("id")
       .where("application_id", "=", application.id)
-      .where(identifierIs("identifier", INDEX_AUTHORIZATION_GROUP))
+      .where(identifierIs("identifier", INDEX_ROLE))
       .executeTakeFirstOrThrow();
     await transaction
-      .insertInto("account_authorization_group")
-      .values({ account_id: accountId, authorization_group_id: group.id })
-      .onConflict((conflict) => conflict.columns(["account_id", "authorization_group_id"]).doNothing())
+      .insertInto("account_role")
+      .values({ account_id: accountId, role_id: role.id })
+      .onConflict((conflict) => conflict.columns(["account_id", "role_id"]).doNothing())
       .execute();
   });
   return { issued: true, code, expiresAt };

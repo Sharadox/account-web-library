@@ -5,8 +5,9 @@ import type { PunishmentReviewDecideResult } from "@sharadox/account-web-library
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
 /**
- * Decides a Punishment Review (only the owner of the Punishment's Application), once: `upheld` keeps the Punishment and
- * records the decision; `lifted` deletes the Punishment (and its reviews): nothing of it is kept. `deliver` tells the
+ * Decides a Punishment Review (only the owner of the Punishment's Application), once: `upheld` keeps the issued
+ * Punishment and records the decision; `lifted` deletes the issued Punishment (its reviews and the Roles it gave
+ * with it): nothing of it is kept. `deliver` tells the
  * punished account (`punishment-review-decided`), when it still exists.
  *
  * @example
@@ -26,14 +27,18 @@ export async function decidePunishmentReview(
   if (!isUuid(punishmentReviewId)) return { decided: false, reason: "none" };
   const review = await database
     .selectFrom("punishment_review")
-    .innerJoin("punishment", "punishment.id", "punishment_review.punishment_id")
-    .innerJoin("rule", "rule.id", "punishment.rule_id")
-    .innerJoin("application", "application.id", "rule.application_id")
+    .innerJoin("issued_punishment", "issued_punishment.id", "punishment_review.issued_punishment_id")
+    .innerJoin("punishment", "punishment.id", "issued_punishment.punishment_id")
+    .innerJoin("application", "application.id", "punishment.application_id")
     .leftJoin("punishment_review_decision", "punishment_review_decision.punishment_review_id", "punishment_review.id")
-    .leftJoin("punishment_identifier", "punishment_identifier.punishment_id", "punishment.id")
-    .leftJoin("account_identifier", "account_identifier.identifier_id", "punishment_identifier.identifier_id")
+    .leftJoin(
+      "issued_punishment_identifier",
+      "issued_punishment_identifier.issued_punishment_id",
+      "issued_punishment.id",
+    )
+    .leftJoin("account_identifier", "account_identifier.identifier_id", "issued_punishment_identifier.identifier_id")
     .select([
-      "punishment.id as punishment_id",
+      "issued_punishment.id as issued_punishment_id",
       "application.owner_account_id",
       "application.identifier as application",
       "punishment_review_decision.id as decision_id",
@@ -44,14 +49,15 @@ export async function decidePunishmentReview(
   if (!review) return { decided: false, reason: "none" };
   if (review.owner_account_id !== actorAccountId) return { decided: false, reason: "owner" };
   if (review.decision_id !== null) return { decided: false, reason: "decided" };
-  if (outcome === "lifted") await database.deleteFrom("punishment").where("id", "=", review.punishment_id).execute();
+  if (outcome === "lifted")
+    await database.deleteFrom("issued_punishment").where("id", "=", review.issued_punishment_id).execute();
   else
     await database
       .insertInto("punishment_review_decision")
       .values({
         punishment_review_id: punishmentReviewId,
         punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-        decided_at: new Date(now),
+        create_at: new Date(now),
       })
       .execute();
   const accountId = review.account_id;

@@ -13,7 +13,7 @@ const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
  * Token introspection (RFC 7662) for Applications (a Route Handler's body): `token=…`, authenticated with the
  * Application's key and secret (HTTP Basic or the form; public Applications, without a secret, can't introspect).
  * An Access given to that Application answers `{ active: true, sub, client_id, iat, exp?, scope?, token_type }`
- * (`scope`: its specific Authorizations' Action keys); anything else `{ active: false }`.
+ * (`scope`: its specific Authorizations, each `<action>:<way>`, such as `order:read`); anything else `{ active: false }`.
  *
  * @example
  * export const POST = (request: Request) => handleAccessIntrospection(server, request, { clientAddress: ipAddress(request) });
@@ -49,22 +49,28 @@ export async function handleAccessIntrospection(
   if (!token) return oauthResponse({ error: "invalid_request" }, 400);
   const access = await readAccess(server.database, { token, applicationIdentifier: application.identifier, now });
   if (!access) return oauthResponse({ active: false });
-  const actions =
-    access.actionIds.length === 0
+  const identifiers = new Map(
+    (access.authorizations.length === 0
       ? []
       : await server.database
           .selectFrom("action")
-          .select("identifier")
-          .where("id", "in", access.actionIds)
-          .orderBy("identifier")
-          .execute();
+          .select(["id", "identifier"])
+          .where(
+            "id",
+            "in",
+            access.authorizations.map(({ actionId }) => actionId),
+          )
+          .execute()
+    ).map(({ id, identifier }) => [id, identifier]),
+  );
+  const scope = access.authorizations.map(({ actionId, way }) => `${identifiers.get(actionId)}:${way}`).sort();
   return oauthResponse({
     active: true,
     sub: access.accountId,
     client_id: application.identifier,
     iat: seconds(access.createdAt),
     ...(access.expiresAt ? { exp: seconds(access.expiresAt) } : {}),
-    ...(actions.length > 0 ? { scope: actions.map(({ identifier }) => identifier).join(" ") } : {}),
+    ...(scope.length > 0 ? { scope: scope.join(" ") } : {}),
     token_type: "Bearer",
   });
 }

@@ -5,7 +5,7 @@ import { RuleList } from "@sharadox/account-web-library/rule-list";
 
 afterEach(cleanup);
 
-const words = { "shop.spam": "No Spam", insults: "No Insults" };
+const words = { "shop.spam": "No Spam", insults: "No Insults", "shop.mute": "Silence" };
 
 test("while the Rules are on their way: the heading at once, a skeleton for each value", () => {
   render(<RuleList locale="en" applicationIdentifier="shop" rules={new Promise(() => {})} words={words} />);
@@ -14,23 +14,29 @@ test("while the Rules are on their way: the heading at once, a skeleton for each
   expect(document.querySelectorAll("[aria-busy='true'] li")).toHaveLength(3);
 });
 
-test("each Rule in the Application's words, with its Punishment", async () => {
+test("each Rule in the Application's words, with its Punishments in the Application's words", async () => {
   await act(async () =>
     render(
       <RuleList
         locale="en"
         applicationIdentifier="shop"
         rules={Promise.resolve([
-          { id: "1", identifier: "spam", punishments: [{ type: "ban", seconds: 7 * 86_400 }] },
-          { id: "2", identifier: "insults", punishments: [{ type: "ban", seconds: null }] },
+          { id: "1", identifier: "spam", punishments: [{ identifier: "ban", seconds: 7 * 86_400 }] },
+          { id: "2", identifier: "insults", punishments: [{ identifier: "ban", seconds: null }] },
           { id: "3", identifier: "late-payment", punishments: [] },
+          { id: "4", identifier: "noise", punishments: [{ identifier: "mute", seconds: 3_600 }] },
         ])}
         words={words}
       />,
     ),
   );
   const items = screen.getAllByRole("listitem").map((item) => item.textContent);
-  expect(items).toEqual(["No SpamBan for 7 days", "No InsultsPermanent Ban", "late-paymentNo Punishment"]);
+  expect(items).toEqual([
+    "No SpamBan for 7 days",
+    "No InsultsPermanent Ban",
+    "late-paymentNo Punishment",
+    "noiseSilence for 1 hour",
+  ]);
 });
 
 test("no Rules", async () => {

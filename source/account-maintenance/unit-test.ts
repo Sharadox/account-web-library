@@ -4,7 +4,7 @@ import { runAccountMaintenance } from "@sharadox/account-web-library/account-mai
 import { createAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
@@ -44,22 +44,11 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     })
     .execute();
   // An ended Punishment holding an Identifier and a Contact without an account; an active one holding others.
-  const rule = await createTestRule(database, { applicationId: application.id, identifier: "spam", type: "warning" });
-  const ended = await database
-    .insertInto("punishment")
-    .values({
-      rule_id: rule.id,
-      punishment_type_id: rule.punishment_type_id,
-      created_at: new Date(0),
-      ends_at: new Date(1_000),
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const active = await database
-    .insertInto("punishment")
-    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, created_at: new Date(0), ends_at: null })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const rule = await createTestRule(database, {
+    applicationId: application.id,
+    identifier: "spam",
+    punishment: "warning",
+  });
   const [left, held] = await database
     .insertInto("identifier")
     .values([{ value: "left" }, { value: "held" }])
@@ -67,20 +56,14 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     .execute();
   const kept = await findOrCreateEmailContact(database, "kept@example.com");
   const freed = await findOrCreateEmailContact(database, "freed@example.com");
-  await database
-    .insertInto("punishment_identifier")
-    .values([
-      { punishment_id: ended.id, identifier_id: left!.id },
-      { punishment_id: active.id, identifier_id: held!.id },
-    ])
-    .execute();
-  await database
-    .insertInto("punishment_contact")
-    .values([
-      { punishment_id: ended.id, contact_id: freed.contactId },
-      { punishment_id: active.id, contact_id: kept.contactId },
-    ])
-    .execute();
+  await issueTestPunishment(database, {
+    rule,
+    identifierIds: [left!.id],
+    contactIds: [freed.contactId],
+    createAt: new Date(0),
+    endsAt: new Date(1_000),
+  });
+  await issueTestPunishment(database, { rule, identifierIds: [held!.id], contactIds: [kept.contactId] });
   await database.insertInto("contact").defaultValues().execute();
   const leftover = "development/account/avatar/01900000-0000-7000-8000-000000000000.png";
   await test_.server.fileStorage.put(leftover, new Uint8Array([1]), "image/png");
@@ -89,7 +72,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     authenticationCodes: 1,
     accesses: 1,
     authorizationCodes: 1,
-    punishments: 1,
+    issuedPunishments: 1,
     contacts: 3,
     identifiers: 1,
     rateLimitBuckets: 0,

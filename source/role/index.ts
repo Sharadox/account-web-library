@@ -1,0 +1,323 @@
+import type { Kysely } from "kysely";
+import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
+import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
+import type {
+  AccountRole,
+  AccountRoleAdd,
+  AccountRoleRemove,
+  ApplicationActor,
+  ApplicationRole,
+  Effect,
+  RoleAction,
+  RoleActionDelete,
+  RoleActionSet,
+  RoleCreate,
+  RoleDelete,
+} from "@sharadox/account-web-library/role/type";
+import { WAYS, wayTables } from "@sharadox/account-web-library/way";
+import type { Way } from "@sharadox/account-web-library/way/type";
+
+/** The identifier of every Application's Index Role, which every account using it is given. */
+export const INDEX_ROLE = "index";
+
+const owns = async (database: Kysely<AccountDatabase>, { actorAccountId, applicationId }: ApplicationActor) =>
+  (await ownedApplication(database, { accountId: actorAccountId, applicationId })) !== undefined;
+
+const roleId = async (database: Kysely<AccountDatabase>, applicationId: string, identifier: string) =>
+  (
+    await database
+      .selectFrom("role")
+      .select("id")
+      .where("application_id", "=", applicationId)
+      .where(identifierIs("identifier", identifier))
+      .executeTakeFirst()
+  )?.id;
+
+/**
+ * The id of a way of an Application's Action (its `action_<way>` row), by the Action's identifier, if it has it.
+ *
+ * @example
+ * const actionWayId = await findActionWayId(database, { applicationId, actionIdentifier: "order", way: "read" });
+ */
+export async function findActionWayId(
+  database: Kysely<AccountDatabase>,
+  { applicationId, actionIdentifier, way }: { applicationId: string; actionIdentifier: string; way: Way },
+): Promise<string | undefined> {
+  const tables = wayTables(way);
+  return (
+    await database
+      .selectFrom(tables.action)
+      .innerJoin("action", "action.id", `${tables.action}.action_id`)
+      .select(`${tables.action}.id`)
+      .where("action.application_id", "=", applicationId)
+      .where(identifierIs("action.identifier", actionIdentifier))
+      .executeTakeFirst()
+  )?.id;
+}
+
+/**
+ * Links a Role to a way of an Action (its `action_<way>` row) with an effect, all at once: the link and its one type
+ * (Permission or Prohibition) are written together, replacing the other type. Linking again changes nothing.
+ *
+ * @example
+ * await setRoleWay(transaction, { roleId, way: "read", actionWayId, effect: "permission" });
+ */
+export async function setRoleWay(
+  database: Kysely<AccountDatabase>,
+  { roleId: role, way, actionWayId, effect }: { roleId: string; way: Way; actionWayId: string; effect: Effect },
+): Promise<void> {
+  const tables = wayTables(way);
+  await inTransaction(database, async (transaction) => {
+    await transaction
+      .insertInto(tables.roleAction)
+      .values({ role_id: role, [tables.actionColumn]: actionWayId } as { role_id: string; action_create_id: string })
+      .onConflict((conflict) => conflict.columns(["role_id", tables.actionColumn]).doNothing())
+      .execute();
+    const { id } = await transaction
+      .selectFrom(tables.roleAction)
+      .select("id")
+      .where("role_id", "=", role)
+      .where(tables.actionColumn, "=", actionWayId)
+      .executeTakeFirstOrThrow();
+    const [kept, other] =
+      effect === "permission" ? [tables.permission, tables.prohibition] : [tables.prohibition, tables.permission];
+    await transaction.deleteFrom(other).where(tables.roleActionColumn, "=", id).execute();
+    await transaction
+      .insertInto(kept)
+      .values({ [tables.roleActionColumn]: id } as { role_action_create_id: string })
+      .onConflict((conflict) => conflict.column(tables.roleActionColumn).doNothing())
+      .execute();
+  });
+}
+
+/**
+ * Creates a Role of an Application (only the owner). The Index Role is made with the Application.
+ *
+ * @example
+ * await createRole(database, { actorAccountId, applicationId, identifier: "staff" });
+ */
+export async function createRole(
+  database: Kysely<AccountDatabase>,
+  { identifier, ...actor }: ApplicationActor & { identifier: string },
+): Promise<RoleCreate> {
+  if (!(await owns(database, actor))) return { created: false, reason: "owner" };
+  if (identifier.toLowerCase() === INDEX_ROLE) return { created: false, reason: "index" };
+  if (!isDefinedIdentifier(identifier)) return { created: false, reason: "defined-identifier-invalid" };
+  const role = await database
+    .insertInto("role")
+    .values({ application_id: actor.applicationId, identifier })
+    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+    .returning("id")
+    .executeTakeFirst();
+  return role ? { created: true, roleId: role.id } : { created: false, reason: "defined-identifier-taken" };
+}
+
+/**
+ * Deletes a Role (only the owner; never the Index Role): the accounts given it, by hand or by a Punishment, lose
+ * what it permitted and prohibited.
+ *
+ * @example
+ * await deleteRole(database, { actorAccountId, applicationId, identifier: "staff" });
+ */
+export async function deleteRole(
+  database: Kysely<AccountDatabase>,
+  { identifier, ...actor }: ApplicationActor & { identifier: string },
+): Promise<RoleDelete> {
+  if (!(await owns(database, actor))) return { deleted: false, reason: "owner" };
+  if (identifier.toLowerCase() === INDEX_ROLE) return { deleted: false, reason: "index" };
+  const result = await database
+    .deleteFrom("role")
+    .where("application_id", "=", actor.applicationId)
+    .where(identifierIs("identifier", identifier))
+    .executeTakeFirst();
+  return result.numDeletedRows > 0n ? { deleted: true } : { deleted: false, reason: "none" };
+}
+
+/**
+ * Makes a Role permit or prohibit a way of an Action of the same Application (only the owner); setting it again
+ * changes its effect. A Prohibition beats a Permission another of the account's Roles gives.
+ *
+ * @example
+ * await setRoleAction(database, { actorAccountId, applicationId, roleIdentifier: "staff", actionIdentifier: "order", way: "delete", effect: "permission" });
+ */
+export async function setRoleAction(
+  database: Kysely<AccountDatabase>,
+  {
+    roleIdentifier,
+    actionIdentifier,
+    way,
+    effect,
+    ...actor
+  }: ApplicationActor & { roleIdentifier: string; actionIdentifier: string; way: Way; effect: Effect },
+): Promise<RoleActionSet> {
+  if (!(await owns(database, actor))) return { set: false, reason: "owner" };
+  const role = await roleId(database, actor.applicationId, roleIdentifier);
+  const actionWayId = await findActionWayId(database, { applicationId: actor.applicationId, actionIdentifier, way });
+  if (!role || !actionWayId) return { set: false, reason: "none" };
+  await setRoleWay(database, { roleId: role, way, actionWayId, effect });
+  return { set: true };
+}
+
+/**
+ * Deletes a Role's link to a way of an Action (only the owner), whatever its effect.
+ *
+ * @example
+ * await deleteRoleAction(database, { actorAccountId, applicationId, roleIdentifier: "staff", actionIdentifier: "order", way: "delete" });
+ */
+export async function deleteRoleAction(
+  database: Kysely<AccountDatabase>,
+  {
+    roleIdentifier,
+    actionIdentifier,
+    way,
+    ...actor
+  }: ApplicationActor & { roleIdentifier: string; actionIdentifier: string; way: Way },
+): Promise<RoleActionDelete> {
+  if (!(await owns(database, actor))) return { deleted: false, reason: "owner" };
+  const role = await roleId(database, actor.applicationId, roleIdentifier);
+  const actionWayId = await findActionWayId(database, { applicationId: actor.applicationId, actionIdentifier, way });
+  if (!role || !actionWayId) return { deleted: false, reason: "none" };
+  const tables = wayTables(way);
+  const result = await database
+    .deleteFrom(tables.roleAction)
+    .where("role_id", "=", role)
+    .where(tables.actionColumn, "=", actionWayId)
+    .executeTakeFirst();
+  return result.numDeletedRows > 0n ? { deleted: true } : { deleted: false, reason: "none" };
+}
+
+/**
+ * Gives an account a Role by hand (only the owner); giving it twice changes nothing.
+ *
+ * @example
+ * await addAccountRole(database, { actorAccountId, applicationId, roleIdentifier: "staff", accountId });
+ */
+export async function addAccountRole(
+  database: Kysely<AccountDatabase>,
+  { roleIdentifier, accountId, ...actor }: ApplicationActor & { roleIdentifier: string; accountId: string },
+): Promise<AccountRoleAdd> {
+  if (!(await owns(database, actor))) return { added: false, reason: "owner" };
+  const role = await roleId(database, actor.applicationId, roleIdentifier);
+  if (!role) return { added: false, reason: "none" };
+  await database
+    .insertInto("account_role")
+    .values({ account_id: accountId, role_id: role })
+    .onConflict((conflict) => conflict.columns(["account_id", "role_id"]).doNothing())
+    .execute();
+  return { added: true };
+}
+
+/**
+ * Takes a Role given by hand from an account (only the owner); a Punishment's Roles go only with the Punishment.
+ *
+ * @example
+ * await removeAccountRole(database, { actorAccountId, applicationId, roleIdentifier: "staff", accountId });
+ */
+export async function removeAccountRole(
+  database: Kysely<AccountDatabase>,
+  { roleIdentifier, accountId, ...actor }: ApplicationActor & { roleIdentifier: string; accountId: string },
+): Promise<AccountRoleRemove> {
+  if (!(await owns(database, actor))) return { removed: false, reason: "owner" };
+  const role = await roleId(database, actor.applicationId, roleIdentifier);
+  if (!role) return { removed: false, reason: "none" };
+  await database.deleteFrom("account_role").where("account_id", "=", accountId).where("role_id", "=", role).execute();
+  return { removed: true };
+}
+
+/**
+ * The Roles an account was given by hand, for the avatar menu: without the Index Roles unless `includeIndex`.
+ *
+ * @example
+ * const roles = await listAccountRoles(database, { accountId }); // [{ applicationIdentifier, roleIdentifier }]
+ */
+export async function listAccountRoles(
+  database: Kysely<AccountDatabase>,
+  { accountId, includeIndex = false }: { accountId: string; includeIndex?: boolean },
+): Promise<AccountRole[]> {
+  let query = database
+    .selectFrom("account_role")
+    .innerJoin("role", "role.id", "account_role.role_id")
+    .innerJoin("application", "application.id", "role.application_id")
+    .select(["application.identifier as application_identifier", "role.identifier as role_identifier"])
+    .where("account_role.account_id", "=", accountId);
+  if (!includeIndex) query = query.where(({ not }) => not(identifierIs("role.identifier", INDEX_ROLE)));
+  const rows = await query.orderBy("application.identifier").orderBy("role.identifier").execute();
+  return rows.map(({ application_identifier, role_identifier }) => ({
+    applicationIdentifier: application_identifier,
+    roleIdentifier: role_identifier,
+  }));
+}
+
+/**
+ * An Application's Roles, each with its links to ways (Permission or Prohibition) and the number of accounts given
+ * it by hand.
+ *
+ * @example
+ * const roles = await listApplicationRoles(database, { applicationId });
+ */
+export async function listApplicationRoles(
+  database: Kysely<AccountDatabase>,
+  { applicationId }: { applicationId: string },
+): Promise<ApplicationRole[]> {
+  const roles = await database
+    .selectFrom("role")
+    .select((expression) => [
+      "role.id",
+      "role.identifier",
+      expression
+        .selectFrom("account_role")
+        .select((count) => count.fn.countAll<string>().as("count"))
+        .whereRef("account_role.role_id", "=", "role.id")
+        .as("member_count"),
+    ])
+    .where("application_id", "=", applicationId)
+    .orderBy((expression) => expression.fn("lower", ["identifier"]))
+    .execute();
+  const links = (
+    await Promise.all(
+      WAYS.map(async (way) => {
+        const tables = wayTables(way);
+        const rows = await database
+          .selectFrom(tables.roleAction)
+          .innerJoin(tables.action, `${tables.action}.id`, `${tables.roleAction}.${tables.actionColumn}`)
+          .innerJoin("action", "action.id", `${tables.action}.action_id`)
+          .select((expression) => [
+            `${tables.roleAction}.role_id`,
+            "action.identifier",
+            expression
+              .exists(
+                expression
+                  .selectFrom(tables.prohibition)
+                  .select(`${tables.prohibition}.id`)
+                  .whereRef(`${tables.prohibition}.${tables.roleActionColumn}`, "=", `${tables.roleAction}.id`),
+              )
+              .$castTo<boolean>()
+              .as("prohibited"),
+          ])
+          .where("action.application_id", "=", applicationId)
+          .execute();
+        return rows.map((row) => ({ ...row, way }));
+      }),
+    )
+  ).flat();
+  return roles.map(({ id, identifier, member_count }) => ({
+    id,
+    identifier,
+    actions: links
+      .filter(({ role_id }) => role_id === id)
+      .map((link): RoleAction => ({
+        actionIdentifier: link.identifier,
+        way: link.way,
+        effect: link.prohibited ? "prohibition" : "permission",
+      }))
+      .sort(
+        (first, second) =>
+          first.actionIdentifier.toLowerCase().localeCompare(second.actionIdentifier.toLowerCase()) ||
+          WAYS.indexOf(first.way) - WAYS.indexOf(second.way),
+      ),
+    memberCount: Number(member_count),
+  }));
+}

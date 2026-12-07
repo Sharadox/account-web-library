@@ -8,7 +8,7 @@ import { createApplicationCommunication } from "@sharadox/account-web-library/co
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestImage } from "@sharadox/account-web-library/test-image";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -50,15 +50,12 @@ test("deleting one takes everything the account has in that Application, never a
   const { database } = server;
   const { ana, shopId } = await applications();
   const access = await createAccess(database, { accountId: ana.accountId, applicationId: shopId });
-  const group = await database
-    .insertInto("authorization_group")
+  const role = await database
+    .insertInto("role")
     .values({ application_id: shopId, identifier: "buyers" })
     .returning("id")
     .executeTakeFirstOrThrow();
-  await database
-    .insertInto("account_authorization_group")
-    .values({ account_id: ana.accountId, authorization_group_id: group.id })
-    .execute();
+  await database.insertInto("account_role").values({ account_id: ana.accountId, role_id: role.id }).execute();
   await createApplicationCommunication(database, {
     accountId: ana.accountId,
     applicationId: shopId,
@@ -68,15 +65,7 @@ test("deleting one takes everything the account has in that Application, never a
   const shopServer = { ...server, application: { ...server.application, identifier: "shop" } };
   await setAvatar(shopServer, { accountId: ana.accountId, bytes: png, contentType: "image/png" });
   const rule = await createTestRule(database, { applicationId: shopId, identifier: "spam" });
-  const punishment = await database
-    .insertInto("punishment")
-    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await database
-    .insertInto("punishment_contact")
-    .values({ punishment_id: punishment.id, contact_id: ana.contactId })
-    .execute();
+  const issuedPunishmentId = await issueTestPunishment(database, { rule, contactIds: [ana.contactId] });
   const [before] = await database
     .selectFrom("application_account")
     .select("id")
@@ -97,17 +86,11 @@ test("deleting one takes everything the account has in that Application, never a
   });
   expect(server.fileStorage.objects.size).toBe(0);
   expect(await database.selectFrom("account_avatar").select("id").execute()).toEqual([]);
-  // Its Access ends at once (introspection says inactive), its memberships and bell go; the Punishment stays.
+  // Its Access ends at once (introspection says inactive), its Roles and bell go; the issued Punishment stays.
   expect(await readAccess(database, { applicationIdentifier: "shop", token: access.token })).toBeUndefined();
-  expect(
-    await database
-      .selectFrom("account_authorization_group")
-      .select("id")
-      .where("authorization_group_id", "=", group.id)
-      .execute(),
-  ).toEqual([]);
+  expect(await database.selectFrom("account_role").select("id").where("role_id", "=", role.id).execute()).toEqual([]);
   expect(await database.selectFrom("application_communication").select("id").execute()).toEqual([]);
-  expect(await database.selectFrom("punishment").select("id").execute()).toEqual([{ id: punishment.id }]);
+  expect(await database.selectFrom("issued_punishment").select("id").execute()).toEqual([{ id: issuedPunishmentId }]);
   expect(
     (await listApplicationAccounts(server, { accountId: ana.accountId })).map(({ identifier }) => identifier),
   ).toEqual(["example"]);

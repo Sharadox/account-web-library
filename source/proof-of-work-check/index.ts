@@ -1,4 +1,4 @@
-import { redeemSolution } from "@sharadox/protection-web-library/solution-redemption";
+import { redeemSolution } from "@sharadox/protection-web-library/solution-redeem";
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";

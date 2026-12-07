@@ -26,7 +26,8 @@ export function identifierWord(words: IdentifierWords, identifier: string, appli
 }
 
 /**
- * The words of the account system's own identifiers (its Actions, Communications and Punishment types) in the
+ * The words of the account system's own identifiers (its Actions, Communications and Punishments; Roles share identifiers with
+ * Punishments, so their words are apart, in `ACCOUNT_WORDS.role`) in the
  * reader's language, English or Portuguese, to merge with an Application's; with an Application identifier, each
  * prefixed by it (`"<application identifier>.<identifier>"`).
  *
@@ -39,7 +40,7 @@ export function accountIdentifierWords(locale: AccountLocale, applicationIdentif
     [
       ...Object.entries(ACCOUNT_WORDS.action),
       ...Object.entries(ACCOUNT_WORDS.communicationIdentifier),
-      ...Object.entries(ACCOUNT_WORDS.punishmentType),
+      ...Object.entries(ACCOUNT_WORDS.punishment),
     ].map(([identifier, words]) => [`${prefix}${identifier}`, say(words, locale)]),
   );
 }

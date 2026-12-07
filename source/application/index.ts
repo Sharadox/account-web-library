@@ -13,7 +13,7 @@ import { removeFiles } from "@sharadox/account-web-library/file-delete";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 
 /**
- * Creates an Application owned by an account, with its Index Authorization Group (identifier `index`, which every account
+ * Creates an Application owned by an account, with its Index Role (identifier `index`, which every account
  * using the Application joins), the owner in it.
  *
  * @example
@@ -28,20 +28,17 @@ export function createApplication(
   return inTransaction(database, async (transaction): Promise<ApplicationCreate> => {
     const application = await transaction
       .insertInto("application")
-      .values({ identifier, owner_account_id: ownerAccountId, created_at: new Date(now) })
+      .values({ identifier, owner_account_id: ownerAccountId, create_at: new Date(now) })
       .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
       .returning("id")
       .executeTakeFirst();
     if (!application) return { created: false, reason: "defined-identifier-taken" };
-    const group = await transaction
-      .insertInto("authorization_group")
+    const role = await transaction
+      .insertInto("role")
       .values({ application_id: application.id, identifier: "index" })
       .returning("id")
       .executeTakeFirstOrThrow();
-    await transaction
-      .insertInto("account_authorization_group")
-      .values({ account_id: ownerAccountId, authorization_group_id: group.id })
-      .execute();
+    await transaction.insertInto("account_role").values({ account_id: ownerAccountId, role_id: role.id }).execute();
     return { created: true, applicationId: application.id };
   });
 }
@@ -58,17 +55,17 @@ export async function listOwnedApplications(
 ): Promise<OwnedApplication[]> {
   const rows = await database
     .selectFrom("application")
-    .select(["id", "identifier", "created_at"])
+    .select(["id", "identifier", "create_at"])
     .where("owner_account_id", "=", accountId)
     .orderBy("identifier")
     .execute();
-  return rows.map(({ id, identifier, created_at }) => ({ id, identifier, createdAt: created_at }));
+  return rows.map(({ id, identifier, create_at }) => ({ id, identifier, createdAt: create_at }));
 }
 
 /**
  * Deletes an Application, only for its owner: first its files through `removeFiles` (every object, confirmed gone,
  * then the Avatars and file rows pointing to them; an object still there stops it all, `file-storage`), then the
- * Application, which takes its Actions, Authorization Groups, Rules, Punishments, addresses, secret and Accesses with it.
+ * Application, which takes its Actions, Roles, Rules, Punishments, addresses, secret and Accesses with it.
  *
  * @example
  * await deleteApplication(server, { actorAccountId: accountId, applicationId });

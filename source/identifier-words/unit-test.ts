@@ -15,12 +15,13 @@ test("identifiers match their words without regard to case, as they are unique",
   expect(identifierWord(words, "Spam")).toBe("No Spam");
 });
 
-test("the account system's own identifiers: Actions, Communications and Punishment types, in the reader's language", () => {
+test("the account system's own identifiers: Actions, Communications and Punishments, in the reader's language", () => {
   const words = accountIdentifierWords("pt");
-  expect(words["account-deletion"]).toBe("Eliminar a Conta");
+  expect(words.account).toBe("A Conta");
+  expect(words.role).toBe("Funções");
   expect(words["authentication-code"]).toBe("Códigos de Autenticação");
   expect(words.ban).toBe("Banimento");
-  expect(accountIdentifierWords("en", "luis-pires-decor")["luis-pires-decor.sign-out"]).toBe("Sign Out");
+  expect(accountIdentifierWords("en", "luis-pires-decor")["luis-pires-decor.sign-in"]).toBe("Signing In");
   expect(accountIdentifierWords("en").ban).toBe("Ban");
   expect(accountIdentifierWords("en")["inactivity-warning"]).toBe("Inactivity Warnings");
   expect(accountIdentifierWords("pt")["inactivity-warning"]).toBe("Avisos de Inatividade");

@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { activePunishments } from "@sharadox/account-web-library/punishment-list";
+import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import type {
   PunishmentReviewRequest,
   PunishmentReviewSummary,
@@ -13,23 +13,23 @@ export const PUNISHMENT_REVIEW_LIMIT = 2;
 export const PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH = 2000;
 
 /**
- * Asks for a Punishment Review of one of the account's active Punishments, with a statement (1 to 2000 characters once
+ * Asks for a Punishment Review of one of the account's issued Punishments in force, with a statement (1 to 2000 characters once
  * trimmed); at most two per Punishment (the database refuses a third too, should two arrive at once).
  *
  * @example
- * await requestPunishmentReview(database, { accountId, punishmentId, statement: "It was someone else." });
+ * await requestPunishmentReview(database, { accountId, issuedPunishmentId, statement: "It was someone else." });
  */
 export async function requestPunishmentReview(
   database: Kysely<AccountDatabase>,
   {
     accountId,
-    punishmentId,
+    issuedPunishmentId,
     statement,
     now = Date.now(),
-  }: { accountId: string; punishmentId: string; statement: string; now?: number },
+  }: { accountId: string; issuedPunishmentId: string; statement: string; now?: number },
 ): Promise<PunishmentReviewRequest> {
-  const punishment = (await activePunishments(database, { accountId, now })).find(
-    (active) => active.punishmentId === punishmentId,
+  const punishment = (await activeIssuedPunishments(database, { accountId, now })).find(
+    (active) => active.issuedPunishmentId === issuedPunishmentId,
   );
   if (!punishment) return { requested: false, reason: "none" };
   const text = statement.trim();
@@ -38,7 +38,7 @@ export async function requestPunishmentReview(
   if (punishment.reviewCount >= PUNISHMENT_REVIEW_LIMIT) return { requested: false, reason: "limit" };
   const review = await database
     .insertInto("punishment_review")
-    .values({ punishment_id: punishmentId, statement: text, created_at: new Date(now) })
+    .values({ issued_punishment_id: issuedPunishmentId, statement: text, create_at: new Date(now) })
     .returning("id")
     .executeTakeFirstOrThrow();
   return { requested: true, punishmentReviewId: review.id };
@@ -56,38 +56,41 @@ export async function listPunishmentReviews(
 ): Promise<PunishmentReviewSummary[]> {
   const rows = await database
     .selectFrom("punishment_review")
-    .innerJoin("punishment", "punishment.id", "punishment_review.punishment_id")
-    .innerJoin("rule", "rule.id", "punishment.rule_id")
-    .innerJoin("application", "application.id", "rule.application_id")
+    .innerJoin("issued_punishment", "issued_punishment.id", "punishment_review.issued_punishment_id")
+    .innerJoin("punishment", "punishment.id", "issued_punishment.punishment_id")
+    .innerJoin("rule", "rule.id", "issued_punishment.rule_id")
+    .innerJoin("application", "application.id", "punishment.application_id")
     .leftJoin("punishment_review_decision", "punishment_review_decision.punishment_review_id", "punishment_review.id")
     .select((expression) => [
       "punishment_review.id",
-      "punishment_review.punishment_id",
+      "punishment_review.issued_punishment_id",
       "punishment_review.statement",
-      "punishment_review.created_at",
+      "punishment_review.create_at",
       "application.identifier as application_identifier",
+      "punishment.identifier as punishment_identifier",
       "rule.identifier as rule_identifier",
-      "punishment_review_decision.decided_at",
+      "punishment_review_decision.create_at as decided_at",
       expression
-        .selectFrom("punishment_identifier")
-        .innerJoin("identifier", "identifier.id", "punishment_identifier.identifier_id")
+        .selectFrom("issued_punishment_identifier")
+        .innerJoin("identifier", "identifier.id", "issued_punishment_identifier.identifier_id")
         .select("identifier.value")
-        .whereRef("punishment_identifier.punishment_id", "=", "punishment.id")
+        .whereRef("issued_punishment_identifier.issued_punishment_id", "=", "issued_punishment.id")
         .limit(1)
         .as("identifier"),
     ])
     .where("application.owner_account_id", "=", actorAccountId)
     .orderBy((expression) => expression("punishment_review_decision.id", "is not", null))
-    .orderBy("punishment_review.created_at", "desc")
+    .orderBy("punishment_review.create_at", "desc")
     .execute();
   return rows.map((row) => ({
     id: row.id,
-    punishmentId: row.punishment_id,
+    issuedPunishmentId: row.issued_punishment_id,
     applicationIdentifier: row.application_identifier,
+    punishmentIdentifier: row.punishment_identifier,
     ruleIdentifier: row.rule_identifier,
     identifier: row.identifier,
     statement: row.statement,
-    createdAt: row.created_at,
+    createdAt: row.create_at,
     decision: row.decided_at === null ? null : { outcome: "upheld", decidedAt: row.decided_at },
   }));
 }

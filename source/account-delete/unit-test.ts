@@ -6,7 +6,7 @@ import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-co
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestFile } from "@sharadox/account-web-library/test-file";
 import { createTestImage } from "@sharadox/account-web-library/test-image";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -47,21 +47,13 @@ test("an Identifier or Contact with a Punishment stays, so deleting the account 
   const rule = await createTestRule(test_.server.database, {
     applicationId: application.id,
     identifier: "spam",
-    type: "warning",
+    punishment: "warning",
   });
-  const punishment = await test_.server.database
-    .insertInto("punishment")
-    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, ends_at: null })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await test_.server.database
-    .insertInto("punishment_identifier")
-    .values({ punishment_id: punishment.id, identifier_id: ana.identifierId })
-    .execute();
-  await test_.server.database
-    .insertInto("punishment_contact")
-    .values({ punishment_id: punishment.id, contact_id: ana.contactId })
-    .execute();
+  await issueTestPunishment(test_.server.database, {
+    rule,
+    identifierIds: [ana.identifierId],
+    contactIds: [ana.contactId],
+  });
   expect(await deleteAccount(test_.server, { accountId: ana.accountId })).toEqual({ deleted: true });
   expect(await test_.server.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
     { value: "ana" },
@@ -89,16 +81,12 @@ test("deletes every Application it owns with everything in them, their files' ob
   const bea = await createTestAccount(server.database, "bea");
   await createTestFile(server, { applicationId: shop.id, accountId: ana.accountId });
   await createTestFile(server, { applicationId: shop.id, branch: "x.development" });
-  const rule = await createTestRule(server.database, { applicationId: shop.id, identifier: "spam", type: "warning" });
-  const punishment = await server.database
-    .insertInto("punishment")
-    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, ends_at: null })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await server.database
-    .insertInto("punishment_identifier")
-    .values({ punishment_id: punishment.id, identifier_id: bea.identifierId })
-    .execute();
+  const rule = await createTestRule(server.database, {
+    applicationId: shop.id,
+    identifier: "spam",
+    punishment: "warning",
+  });
+  await issueTestPunishment(server.database, { rule, identifierIds: [bea.identifierId] });
   const example = await server.database
     .insertInto("application")
     .values({ identifier: "example", owner_account_id: bea.accountId })

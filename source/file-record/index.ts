@@ -37,7 +37,7 @@ export async function insertFile(
       file_thing_id: await kindId(database, "file_thing", thing),
       file_type_id: await fileTypeId(database, contentType, extension),
       byte_size: byteSize,
-      created_at: new Date(now),
+      create_at: new Date(now),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -67,12 +67,12 @@ export async function readFiles(database: Kysely<AccountDatabase>, filter: FileF
       "file_type.content_type",
       "file_type.extension",
       "file.byte_size",
-      "file.created_at",
+      "file.create_at",
     ]);
   if ("fileIds" in filter) query = query.where("file.id", "in", filter.fileIds);
   else if ("branch" in filter) query = query.where(identifierIs("branch.identifier", filter.branch));
   else query = query.where("file.application_id", "=", filter.applicationId);
-  const rows = await query.orderBy("file.created_at").orderBy("file.id").execute();
+  const rows = await query.orderBy("file.create_at").orderBy("file.id").execute();
   return rows.map((row) => ({
     fileId: row.id,
     applicationId: row.application_id,
@@ -82,7 +82,7 @@ export async function readFiles(database: Kysely<AccountDatabase>, filter: FileF
     contentType: row.content_type,
     extension: row.extension,
     byteSize: row.byte_size,
-    createdAt: row.created_at,
+    createdAt: row.create_at,
     key: fileKey({ branch: row.branch, area: row.area, thing: row.thing, fileId: row.id, extension: row.extension }),
   }));
 }

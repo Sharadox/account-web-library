@@ -4,7 +4,7 @@ import type { AccountServerDatabase } from "@sharadox/account-web-library/accoun
 import { createAccount } from "@sharadox/account-web-library/account-create";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -20,21 +20,24 @@ test("stores the account with its Name, Identifier and Email as a Contact Authen
     now: 1_000,
   });
   if (!result.created) throw new Error(result.reason);
-  const account = await memory.database.selectFrom("account").selectAll().executeTakeFirstOrThrow();
-  expect(account).toEqual({ id: result.accountId, name: "Ana Pires", created_at: new Date(1_000) });
+  const account = await memory.database
+    .selectFrom("account")
+    .select(["id", "name", "create_at"])
+    .executeTakeFirstOrThrow();
+  expect(account).toEqual({ id: result.accountId, name: "Ana Pires", create_at: new Date(1_000) });
   expect(result.identifierId).toMatch(/^[0-9a-f-]{36}$/);
   expect(result.authenticationMethodId).toMatch(/^[0-9a-f-]{36}$/);
 });
 
-test("joins the Index Authorization Group of the application named, when it exists", async () => {
+test("gets the Index Role of the Application named, when it exists", async () => {
   const owner = await createTestAccount(memory.database, "owner");
   const application = await memory.database
     .insertInto("application")
     .values({ identifier: "shop", owner_account_id: owner.accountId })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const group = await memory.database
-    .insertInto("authorization_group")
+  const role = await memory.database
+    .insertInto("role")
     .values({ application_id: application.id, identifier: "index" })
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -45,10 +48,8 @@ test("joins the Index Authorization Group of the application named, when it exis
     contactId,
     applicationIdentifier: "shop",
   });
-  const memberships = await memory.database.selectFrom("account_authorization_group").selectAll().execute();
-  expect(memberships).toEqual([
-    { id: expect.any(String), account_id: result.created ? result.accountId : "", authorization_group_id: group.id },
-  ]);
+  const given = await memory.database.selectFrom("account_role").select(["account_id", "role_id"]).execute();
+  expect(given).toEqual([{ account_id: result.created ? result.accountId : "", role_id: role.id }]);
   const other = await findOrCreateEmailContact(memory.database, "cid@example.com");
   expect(
     (
@@ -104,25 +105,17 @@ test("an identifier held by a Punishment of someone else is refused", async () =
   const rule = await createTestRule(memory.database, {
     applicationId: application.id,
     identifier: "spam",
-    type: "warning",
+    punishment: "warning",
   });
-  const punishment = await memory.database
-    .insertInto("punishment")
-    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, ends_at: null })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await memory.database
-    .insertInto("punishment_identifier")
-    .values({ punishment_id: punishment.id, identifier_id: identifier.id })
-    .execute();
+  const issuedPunishmentId = await issueTestPunishment(memory.database, { rule, identifierIds: [identifier.id] });
   const { contactId } = await findOrCreateEmailContact(memory.database, "bea@example.com");
   expect(await createAccount(memory.database, { name: "Bea", identifier: "held", contactId })).toEqual({
     created: false,
     reason: "identifier-punishment",
   });
   await memory.database
-    .insertInto("punishment_contact")
-    .values({ punishment_id: punishment.id, contact_id: contactId })
+    .insertInto("issued_punishment_contact")
+    .values({ issued_punishment_id: issuedPunishmentId, contact_id: contactId })
     .execute();
   expect((await createAccount(memory.database, { name: "Bea", identifier: "held", contactId })).created).toBe(true);
 });

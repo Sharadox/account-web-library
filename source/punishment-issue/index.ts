@@ -6,14 +6,15 @@ import type {
   PunishmentIssue,
   PunishmentIssueResult,
 } from "@sharadox/account-web-library/punishment-issue/type";
-import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
 /**
- * Gives an account the Punishments a broken Rule carries (only the owner of the Rule's Application), each attached
- * to the account's Identifier and to every one of its Contacts (not to the account), so deleting the account doesn't
- * escape it. Each lasts as long as the Rule says (a Ban for its duration, or permanently). Accesses stay: a banned
- * account still signs in, to its one screen. `deliver` tells the account (`punishment-issued`).
+ * Issues an account the Punishments a broken Rule carries (only the owner of the Rule's Application): one issued
+ * Punishment each, attached to the account's Identifier and to every one of its Contacts (not to the account), so
+ * deleting the account and signing up again with the same Email or Identifier doesn't escape it. Each lasts as long
+ * as the Rule's link says (an `issued_punishment_end` row), or permanently, and gives its Punishment's Roles while in
+ * force. Accesses stay: a banned account still signs in, to its one screen. `deliver` tells the account
+ * (`punishment-issued`).
  *
  * @example
  * const result = await issuePunishment(server, { actorAccountId, ruleId, accountId });
@@ -35,10 +36,11 @@ export async function issuePunishment(
   if (rule.owner_account_id !== actorAccountId) return { issued: false, reason: "owner" };
   const carried = await database
     .selectFrom("rule_punishment")
-    .innerJoin("punishment_type", "punishment_type.id", "rule_punishment.punishment_type_id")
-    .select(["rule_punishment.punishment_type_id", "punishment_type.identifier as type", "duration_seconds"])
+    .innerJoin("punishment", "punishment.id", "rule_punishment.punishment_id")
+    .leftJoin("rule_punishment_duration", "rule_punishment_duration.rule_punishment_id", "rule_punishment.id")
+    .select(["rule_punishment.punishment_id", "punishment.identifier", "rule_punishment_duration.seconds"])
     .where("rule_punishment.rule_id", "=", ruleId)
-    .orderBy("punishment_type.identifier")
+    .orderBy((expression) => expression.fn("lower", ["punishment.identifier"]))
     .execute();
   if (carried.length === 0) return { issued: false, reason: "punishment" };
   const given = await inTransaction(database, async (transaction): Promise<IssuedPunishment[] | null> => {
@@ -54,22 +56,27 @@ export async function issuePunishment(
       .where("account_id", "=", accountId)
       .execute();
     const punishments: IssuedPunishment[] = [];
-    for (const { punishment_type_id, type, duration_seconds } of carried) {
-      const endsAt = duration_seconds === null ? null : new Date(now + duration_seconds * 1000);
-      const punishment = await transaction
-        .insertInto("punishment")
-        .values({ rule_id: ruleId, punishment_type_id, created_at: new Date(now), ends_at: endsAt })
+    for (const { punishment_id, identifier: punishmentIdentifier, seconds } of carried) {
+      const endsAt = seconds === null ? null : new Date(now + seconds * 1000);
+      const issued = await transaction
+        .insertInto("issued_punishment")
+        .values({ rule_id: ruleId, punishment_id, create_at: new Date(now) })
         .returning("id")
         .executeTakeFirstOrThrow();
+      if (endsAt)
+        await transaction
+          .insertInto("issued_punishment_end")
+          .values({ issued_punishment_id: issued.id, ends_at: endsAt })
+          .execute();
       await transaction
-        .insertInto("punishment_identifier")
-        .values({ punishment_id: punishment.id, identifier_id: identifier.identifier_id })
+        .insertInto("issued_punishment_identifier")
+        .values({ issued_punishment_id: issued.id, identifier_id: identifier.identifier_id })
         .execute();
       await transaction
-        .insertInto("punishment_contact")
-        .values(contacts.map(({ contact_id }) => ({ punishment_id: punishment.id, contact_id })))
+        .insertInto("issued_punishment_contact")
+        .values(contacts.map(({ contact_id }) => ({ issued_punishment_id: issued.id, contact_id })))
         .execute();
-      punishments.push({ punishmentId: punishment.id, type: type as PunishmentType, endsAt });
+      punishments.push({ issuedPunishmentId: issued.id, punishmentIdentifier, endsAt });
     }
     return punishments;
   });

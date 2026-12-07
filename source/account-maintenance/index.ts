@@ -13,7 +13,7 @@ const count = (result: { numDeletedRows: bigint }) => Number(result.numDeletedRo
 /**
  * The daily cleanup: deletes what has no use anymore. First the accounts idle for two years, after warning them 6, 3
  * and 1 months before, each in its language (`handleInactiveAccounts`); then expired Authentication Codes, Accesses and authorization
- * codes; ended Punishments; then Contacts and Identifiers with no account and no Punishment (a new account could have
+ * codes; ended issued Punishments; then Contacts and Identifiers with no account and no issued Punishment (a new account could have
  * taken them until now); then the protection tables' idle rate-limit buckets and expired used challenges; then the
  * objects under the server's branch that no file row has, older than a day (`sweepOrphanFiles`). Run it
  * from a daily scheduled job.
@@ -31,11 +31,25 @@ export async function runAccountMaintenance(
   const authenticationCodes = count(
     await database.deleteFrom("authentication_code").where("expires_at", "<=", at).executeTakeFirst(),
   );
-  const accesses = count(await database.deleteFrom("access").where("expires_at", "<=", at).executeTakeFirst());
+  const accesses = count(
+    await database
+      .deleteFrom("access")
+      .where("id", "in", database.selectFrom("access_expiry").select("access_id").where("expires_at", "<=", at))
+      .executeTakeFirst(),
+  );
   const authorizationCodes = count(
     await database.deleteFrom("authorization_code").where("expires_at", "<=", at).executeTakeFirst(),
   );
-  const punishments = count(await database.deleteFrom("punishment").where("ends_at", "<=", at).executeTakeFirst());
+  const issuedPunishments = count(
+    await database
+      .deleteFrom("issued_punishment")
+      .where(
+        "id",
+        "in",
+        database.selectFrom("issued_punishment_end").select("issued_punishment_id").where("ends_at", "<=", at),
+      )
+      .executeTakeFirst(),
+  );
   const contacts = count(
     await database
       .deleteFrom("contact")
@@ -47,7 +61,9 @@ export async function runAccountMaintenance(
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("punishment_contact").select("id").whereRef("punishment_contact.contact_id", "=", "contact.id"),
+            selectFrom("issued_punishment_contact")
+              .select("id")
+              .whereRef("issued_punishment_contact.contact_id", "=", "contact.id"),
           ),
         ),
       )
@@ -68,9 +84,9 @@ export async function runAccountMaintenance(
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("punishment_identifier")
+            selectFrom("issued_punishment_identifier")
               .select("id")
-              .whereRef("punishment_identifier.identifier_id", "=", "identifier.id"),
+              .whereRef("issued_punishment_identifier.identifier_id", "=", "identifier.id"),
           ),
         ),
       )
@@ -83,7 +99,7 @@ export async function runAccountMaintenance(
     authenticationCodes,
     accesses,
     authorizationCodes,
-    punishments,
+    issuedPunishments,
     contacts,
     identifiers,
     rateLimitBuckets,

@@ -57,7 +57,7 @@ export async function readLastActiveDay(
     .selectFrom("account")
     .leftJoin("account_activity", "account_activity.account_id", "account.id")
     .select(
-      sql<string>`to_char(coalesce(account_activity.active_on, (account.created_at at time zone 'UTC')::date), 'YYYY-MM-DD')`.as(
+      sql<string>`to_char(coalesce(account_activity.active_on, (account.create_at at time zone 'UTC')::date), 'YYYY-MM-DD')`.as(
         "active_on",
       ),
     )

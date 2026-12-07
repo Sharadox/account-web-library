@@ -3,15 +3,18 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
 import { listPunishmentReviews, requestPunishmentReview } from "@sharadox/account-web-library/punishment-review";
+import { addPunishmentRole, createPunishment } from "@sharadox/account-web-library/punishment";
+import { createRole } from "@sharadox/account-web-library/role";
 import { defineRule } from "@sharadox/account-web-library/rule";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
 let context: TestServer;
+let shopId: string;
 let owner: string;
 let ana: string;
-let punishmentId: string;
+let issuedPunishmentId: string;
 beforeEach(async () => {
   context = await createTestServer();
   const { database } = context.server;
@@ -19,16 +22,21 @@ beforeEach(async () => {
   ana = (await createTestAccount(database, "ana")).accountId;
   const created = await createApplication(database, { ownerAccountId: owner, identifier: "shop" });
   if (!created.created) throw new Error(created.reason);
+  shopId = created.applicationId;
+  const actor = { actorAccountId: owner, applicationId: shopId };
+  await createPunishment(database, { ...actor, identifier: "ban" });
+  await createRole(database, { ...actor, identifier: "ban" });
+  await addPunishmentRole(database, { ...actor, punishmentIdentifier: "ban", roleIdentifier: "ban" });
   const rule = await defineRule(database, {
     actorAccountId: owner,
     applicationId: created.applicationId,
     identifier: "spam",
-    punishments: [{ type: "ban", seconds: null }],
+    punishments: [{ identifier: "ban", seconds: null }],
   });
   if (!rule.defined) throw new Error(rule.reason);
   const issued = await issuePunishment(context.server, { actorAccountId: owner, ruleId: rule.ruleId, accountId: ana });
   if (!issued.issued) throw new Error(issued.reason);
-  punishmentId = issued.punishments[0]!.punishmentId;
+  issuedPunishmentId = issued.punishments[0]!.issuedPunishmentId;
 });
 afterEach(() => context.close());
 
@@ -36,7 +44,7 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
   const { database } = context.server;
   const first = await requestPunishmentReview(database, {
     accountId: ana,
-    punishmentId,
+    issuedPunishmentId,
     statement: "  It was a mistake. ",
     now: 1_000,
   });
@@ -47,25 +55,26 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
     .values({
       punishment_review_id: first.punishmentReviewId,
       punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-      decided_at: new Date(1_500),
+      create_at: new Date(1_500),
     })
     .execute();
   const second = await requestPunishmentReview(database, {
     accountId: ana,
-    punishmentId,
+    issuedPunishmentId,
     statement: "Please look again.",
     now: 2_000,
   });
   if (!second.requested) throw new Error(second.reason);
-  expect(await requestPunishmentReview(database, { accountId: ana, punishmentId, statement: "Third." })).toEqual({
+  expect(await requestPunishmentReview(database, { accountId: ana, issuedPunishmentId, statement: "Third." })).toEqual({
     requested: false,
     reason: "limit",
   });
   expect(await listPunishmentReviews(database, { actorAccountId: owner })).toEqual([
     {
       id: second.punishmentReviewId,
-      punishmentId,
+      issuedPunishmentId,
       applicationIdentifier: "shop",
+      punishmentIdentifier: "ban",
       ruleIdentifier: "spam",
       identifier: "ana",
       statement: "Please look again.",
@@ -74,8 +83,9 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
     },
     {
       id: first.punishmentReviewId,
-      punishmentId,
+      issuedPunishmentId,
       applicationIdentifier: "shop",
+      punishmentIdentifier: "ban",
       ruleIdentifier: "spam",
       identifier: "ana",
       statement: "It was a mistake.",
@@ -89,21 +99,22 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
 test("only for the account's own active Punishment, with a statement of 1 to 2000 characters", async () => {
   const { database } = context.server;
   const bea = (await createTestAccount(database, "bea")).accountId;
-  expect(await requestPunishmentReview(database, { accountId: bea, punishmentId, statement: "Mine?" })).toEqual({
+  expect(await requestPunishmentReview(database, { accountId: bea, issuedPunishmentId, statement: "Mine?" })).toEqual({
     requested: false,
     reason: "none",
   });
-  expect(await requestPunishmentReview(database, { accountId: ana, punishmentId, statement: "   " })).toEqual({
+  expect(await requestPunishmentReview(database, { accountId: ana, issuedPunishmentId, statement: "   " })).toEqual({
     requested: false,
     reason: "statement",
   });
   expect(
-    await requestPunishmentReview(database, { accountId: ana, punishmentId, statement: "a".repeat(2001) }),
+    await requestPunishmentReview(database, { accountId: ana, issuedPunishmentId, statement: "a".repeat(2001) }),
   ).toEqual({
     requested: false,
     reason: "statement",
   });
   expect(
-    (await requestPunishmentReview(database, { accountId: ana, punishmentId, statement: "a".repeat(2000) })).requested,
+    (await requestPunishmentReview(database, { accountId: ana, issuedPunishmentId, statement: "a".repeat(2000) }))
+      .requested,
   ).toBe(true);
 });

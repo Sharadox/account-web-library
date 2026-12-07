@@ -1,77 +1,94 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { ApplicationPunishmentList } from "@sharadox/account-web-library/application-punishment-list";
+import type { ApplicationPunishmentListProperties } from "@sharadox/account-web-library/application-punishment-list/type";
 
 afterEach(cleanup);
 
-const punishments = [
-  {
-    punishmentId: "p1",
-    ruleIdentifier: "spam",
-    type: "ban",
-    createdAt: "2026-07-01T12:05:00.000Z",
-    endsAt: null,
-    identifier: "ana",
-    addresses: [],
-    reviewCount: 0,
-  },
-  {
-    punishmentId: "p2",
-    ruleIdentifier: "spam",
-    type: "warning",
-    createdAt: "2026-07-01T12:05:00.000Z",
-    endsAt: "2026-07-08T12:05:00.000Z",
-    identifier: null,
-    addresses: ["bea@example.com"],
-    reviewCount: 1,
-  },
-];
+const role = (identifier: string) => ({ id: identifier, identifier, actions: [], members: [] });
 
-test("the Punishments it issued, whom and until when; issuing by Identifier and Rule; lifting asks first", async () => {
-  const issuePunishment = vi.fn(async () => null);
-  const liftPunishment = vi.fn(async () => null);
+const list = (properties: Partial<ApplicationPunishmentListProperties> = {}) =>
   render(
     <ToastProvider label="Communications" dismissLabel="Dismiss">
       <ApplicationPunishmentList
         locale="en"
         application={{ id: "app", identifier: "shop" }}
-        words={{ "shop.spam": "No Spam" }}
-        punishments={punishments}
-        rules={[{ id: "r1", identifier: "spam", punishments: [{ type: "ban", seconds: null }] }]}
-        issuePunishment={issuePunishment}
-        liftPunishment={liftPunishment}
+        words={{ "shop.muted": "Muted" }}
+        punishments={[
+          { id: "p1", identifier: "ban", roleIdentifiers: ["ban"] },
+          { id: "p2", identifier: "mute", roleIdentifiers: [] },
+        ]}
+        roles={[role("index"), role("ban"), role("muted")]}
+        createPunishment={vi.fn(async () => null)}
+        deletePunishment={vi.fn(async () => null)}
+        addPunishmentRole={vi.fn(async () => null)}
+        removePunishmentRole={vi.fn(async () => null)}
+        {...properties}
       />
     </ToastProvider>,
   );
+
+test("each Punishment with the Roles it gives (never Index); giving one shows at once, and goes back if refused", async () => {
+  let finish: (value: null | { reason: string }) => void = () => {};
+  const addPunishmentRole = vi.fn(() => new Promise<null | { reason: string }>((resolve) => (finish = resolve)));
+  const removePunishmentRole = vi.fn(async () => null);
+  list({ addPunishmentRole, removePunishmentRole });
   expect(screen.getByRole("heading", { name: "Punishments" })).toBeTruthy();
-  expect(screen.getByText("@ana · No Spam")).toBeTruthy();
-  expect(screen.getByText("bea@example.com · No Spam")).toBeTruthy();
-  expect(screen.getByText("Ban · permanent")).toBeTruthy();
-  expect(screen.getByText("warning · until Jul 8, 2026, 1:05 PM")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Issue Punishment" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Identifier of the Account" }), { target: { value: "carla" } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
-  expect(issuePunishment).toHaveBeenCalledWith({ applicationId: "app", ruleIdentifier: "spam", identifier: "carla" });
-  fireEvent.click(screen.getByRole("button", { name: "Delete @ana · No Spam" }));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Lift This Punishment?" })));
-  expect(liftPunishment).toHaveBeenCalledWith({ applicationId: "app", punishmentId: "p1" });
+  const [ban, mute] = screen.getAllByRole("group", { name: "Roles It Gives" });
+  expect(screen.getByText("Ban")).toBeTruthy();
+  expect((within(ban!).getByRole("checkbox", { name: "ban" }) as HTMLInputElement).checked).toBe(true);
+  expect(within(ban!).queryByRole("checkbox", { name: "index" })).toBeNull();
+  const muted = within(mute!).getByRole("checkbox", { name: "Muted" }) as HTMLInputElement;
+  expect(muted.checked).toBe(false);
+  fireEvent.click(muted);
+  expect(muted.checked).toBe(true);
+  expect(muted.disabled).toBe(true);
+  expect(screen.getByRole("status").textContent).toBe("Saving…");
+  expect(addPunishmentRole).toHaveBeenCalledWith({
+    applicationId: "app",
+    punishmentIdentifier: "mute",
+    roleIdentifier: "muted",
+  });
+  await act(async () => finish({ reason: "owner" }));
+  expect(muted.checked).toBe(false);
+  await act(async () => fireEvent.click(within(ban!).getByRole("checkbox", { name: "ban" })));
+  expect(removePunishmentRole).toHaveBeenCalledWith({
+    applicationId: "app",
+    punishmentIdentifier: "ban",
+    roleIdentifier: "ban",
+  });
+  expect(screen.getByText("Saved.")).toBeTruthy();
 });
 
-test("without Rules nothing is chosen, and none issued says so", () => {
-  render(
-    <ToastProvider label="Communications" dismissLabel="Dismiss">
-      <ApplicationPunishmentList
-        locale="en"
-        application={{ id: "app", identifier: "shop" }}
-        words={{}}
-        punishments={[]}
-        rules={[]}
-        issuePunishment={vi.fn()}
-        liftPunishment={vi.fn()}
-      />
-    </ToastProvider>,
+test("a new Punishment shows at once (its Roles once created); a taken or invalid identifier is refused; deleting one", async () => {
+  let finish: (value: null) => void = () => {};
+  const createPunishment = vi.fn(() => new Promise<null>((resolve) => (finish = resolve)));
+  const deletePunishment = vi.fn(async () => null);
+  list({ createPunishment, deletePunishment });
+  fireEvent.click(screen.getByRole("button", { name: "Add Punishment" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "MUTE" } });
+  expect(screen.getByRole("alert").textContent).toBe("That identifier is taken (capitals don't count). Try another.");
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "x".repeat(101) } });
+  expect(screen.getByRole("alert").textContent).toBe(
+    "An identifier is 1 to 100 characters, without spaces at either end.",
   );
-  expect(screen.getByText("No Punishments.")).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "jail" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(createPunishment).toHaveBeenCalledWith({ applicationId: "app", identifier: "jail" });
+  expect(within(screen.getByText("jail").closest("li")!).queryByRole("group")).toBeNull();
+  await act(async () => finish(null));
+  expect(within(screen.getByText("jail").closest("li")!).getByRole("group")).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete mute" })));
+  expect(deletePunishment).toHaveBeenCalledWith({ applicationId: "app", identifier: "mute" });
+  expect(screen.queryByText("mute")).toBeNull();
+});
+
+test("no Punishments yet, and no Roles to give", () => {
+  list({ punishments: [] });
+  expect(screen.getByText("No Punishments yet.")).toBeTruthy();
+  cleanup();
+  list({ roles: [role("index")] });
+  expect(screen.getAllByText("No Roles yet.")).toHaveLength(2);
 });

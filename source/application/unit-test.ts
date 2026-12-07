@@ -10,25 +10,17 @@ let context: TestServer;
 beforeEach(async () => (context = await createTestServer()));
 afterEach(() => context.close());
 
-test("creates an application with its Index Authorization Group, the owner in it", async () => {
+test("creates an Application with its Index Role, given to the owner", async () => {
   const { database } = context.server;
   const ana = await createTestAccount(database, "ana");
   const result = await createApplication(database, { ownerAccountId: ana.accountId, identifier: "shop", now: 1_000 });
   if (!result.created) throw new Error(result.reason);
-  const groups = await database
-    .selectFrom("authorization_group")
-    .innerJoin(
-      "account_authorization_group",
-      "account_authorization_group.authorization_group_id",
-      "authorization_group.id",
-    )
-    .select([
-      "authorization_group.identifier",
-      "authorization_group.application_id",
-      "account_authorization_group.account_id",
-    ])
+  const roles = await database
+    .selectFrom("role")
+    .innerJoin("account_role", "account_role.role_id", "role.id")
+    .select(["role.identifier", "role.application_id", "account_role.account_id"])
     .execute();
-  expect(groups).toEqual([{ identifier: "index", application_id: result.applicationId, account_id: ana.accountId }]);
+  expect(roles).toEqual([{ identifier: "index", application_id: result.applicationId, account_id: ana.accountId }]);
   expect(await listOwnedApplications(database, { accountId: ana.accountId })).toEqual([
     { id: result.applicationId, identifier: "shop", createdAt: new Date(1_000) },
   ]);
