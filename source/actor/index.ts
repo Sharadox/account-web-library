@@ -8,7 +8,7 @@ const ACTOR_SETTING = "index.actor";
 /**
  * Runs `work` in a transaction (the one `database` is, or a new one) acting as an account's Application Account in
  * an Application (the one the request came through, for example the account site's own): every row made or changed
- * in it records that Application Account in `create_by` / `last_update_by` (the database's `audit_row` trigger reads
+ * in it records that Application Account in `created_by` / `last_updated_by` (the database's `audit_row` trigger reads
  * the transaction-local setting `index.actor`). Outside it, rows record nobody (null), as a system job does. Throws
  * when the account has no Application Account there.
  *

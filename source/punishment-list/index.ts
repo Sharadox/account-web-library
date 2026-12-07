@@ -86,7 +86,7 @@ export async function activeIssuedPunishments(
     .leftJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
     .select((expression) => [
       "issued_punishment.id",
-      "issued_punishment.create_at",
+      "issued_punishment.created_at",
       "issued_punishment_end.ends_at",
       "punishment.identifier as punishment_identifier",
       "rule.identifier as rule_identifier",
@@ -100,7 +100,7 @@ export async function activeIssuedPunishments(
     .where((expression) => heldByAccount(expression, { accountId, now }));
   if (applicationId !== undefined) query = query.where("punishment.application_id", "=", applicationId);
   const rows = await query
-    .orderBy("issued_punishment.create_at", "desc")
+    .orderBy("issued_punishment.created_at", "desc")
     .orderBy("issued_punishment.id", "desc")
     .execute();
   const roles = await givenRoles(
@@ -113,7 +113,7 @@ export async function activeIssuedPunishments(
     punishmentIdentifier: row.punishment_identifier,
     ruleIdentifier: row.rule_identifier,
     roleIdentifiers: roles(row.id),
-    createdAt: row.create_at,
+    createdAt: row.created_at,
     endsAt: row.ends_at,
     reviewCount: Number(row.review_count),
   }));
@@ -138,7 +138,7 @@ export async function listIssuedPunishments(
     .leftJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
     .select((expression) => [
       "issued_punishment.id",
-      "issued_punishment.create_at",
+      "issued_punishment.created_at",
       "issued_punishment_end.ends_at",
       "rule.identifier as rule_identifier",
       "punishment.identifier as punishment_identifier",
@@ -156,7 +156,7 @@ export async function listIssuedPunishments(
         .as("review_count"),
     ])
     .where("punishment.application_id", "=", applicationId)
-    .orderBy("issued_punishment.create_at", "desc")
+    .orderBy("issued_punishment.created_at", "desc")
     .orderBy("issued_punishment.id", "desc")
     .execute();
   const emails = await database
@@ -170,7 +170,7 @@ export async function listIssuedPunishments(
     issuedPunishmentId: row.id,
     punishmentIdentifier: row.punishment_identifier,
     ruleIdentifier: row.rule_identifier,
-    createdAt: row.create_at,
+    createdAt: row.created_at,
     endsAt: row.ends_at,
     identifier: row.identifier ?? null,
     addresses: emails

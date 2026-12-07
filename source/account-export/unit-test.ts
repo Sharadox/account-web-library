@@ -49,7 +49,7 @@ test("everything the model keeps about the account, never a secret or a token", 
   const database = test_.server.database;
   const application = await database
     .insertInto("application")
-    .values({ identifier: "example", owner_account_id: ana.accountId, create_at: new Date(3_000) })
+    .values({ identifier: "example", owner_account_id: ana.accountId, created_at: new Date(3_000) })
     .returning("id")
     .executeTakeFirstOrThrow();
   const actionId = await createTestAction(database, {
@@ -82,7 +82,7 @@ test("everything the model keeps about the account, never a secret or a token", 
   const device = await database.transaction().execute(async (transaction) => {
     const method = await transaction
       .insertInto("authentication_method")
-      .values({ account_id: ana.accountId, create_at: new Date(Date.now() + 60_000) })
+      .values({ account_id: ana.accountId, created_at: new Date(Date.now() + 60_000) })
       .returning("id")
       .executeTakeFirstOrThrow();
     await transaction
@@ -108,13 +108,13 @@ test("everything the model keeps about the account, never a secret or a token", 
         account_id: ana.accountId,
         application_id: application.id,
         communication_id: await kindId(database, "communication", "welcome"),
-        create_at: new Date(7_000),
+        created_at: new Date(7_000),
       },
       {
         account_id: ana.accountId,
         application_id: application.id,
         communication_id: await kindId(database, "communication", "contact-added"),
-        create_at: new Date(8_000),
+        created_at: new Date(8_000),
       },
     ])
     .returning("id")
@@ -122,7 +122,7 @@ test("everything the model keeps about the account, never a secret or a token", 
   expect(unread).toBeDefined();
   await database
     .insertInto("application_communication_read")
-    .values({ application_communication_id: read!.id, create_at: new Date(8_500) })
+    .values({ application_communication_id: read!.id, created_at: new Date(8_500) })
     .execute();
   const off = { accountId: ana.accountId, identifier: "inactivity-warning" };
   await disableCommunication(database, { ...off, type: "application", applicationId: application.id });
@@ -142,13 +142,13 @@ test("everything the model keeps about the account, never a secret or a token", 
   const issuedPunishmentId = await issueTestPunishment(database, {
     rule,
     contactIds: [ana.contactId],
-    createAt: new Date(10_000),
+    createdAt: new Date(10_000),
   });
   const [first] = await database
     .insertInto("punishment_review")
     .values([
-      { issued_punishment_id: issuedPunishmentId, statement: "It wasn't me.", create_at: new Date(11_000) },
-      { issued_punishment_id: issuedPunishmentId, statement: "Really.", create_at: new Date(12_000) },
+      { issued_punishment_id: issuedPunishmentId, statement: "It wasn't me.", created_at: new Date(11_000) },
+      { issued_punishment_id: issuedPunishmentId, statement: "Really.", created_at: new Date(12_000) },
     ])
     .returning("id")
     .execute();
@@ -157,7 +157,7 @@ test("everything the model keeps about the account, never a secret or a token", 
     .values({
       punishment_review_id: first!.id,
       punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-      create_at: new Date(11_500),
+      created_at: new Date(11_500),
     })
     .execute();
 

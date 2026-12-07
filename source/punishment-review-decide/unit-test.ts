@@ -70,9 +70,9 @@ test("upheld keeps the Punishment and records the decision, once", async () => {
         "punishment_review_outcome.id",
         "punishment_review_decision.punishment_review_outcome_id",
       )
-      .select(["punishment_review_outcome.identifier as outcome", "punishment_review_decision.create_at"])
+      .select(["punishment_review_outcome.identifier as outcome", "punishment_review_decision.created_at"])
       .execute(),
-  ).toEqual([{ outcome: "upheld", create_at: new Date(5_000) }]);
+  ).toEqual([{ outcome: "upheld", created_at: new Date(5_000) }]);
   expect((await banState(database, { accountId: ana, applicationId: shopId })).banned).toBe(true);
   expect(
     await decidePunishmentReview(context.server, {

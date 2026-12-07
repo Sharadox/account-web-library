@@ -57,7 +57,7 @@ export async function decidePunishmentReview(
       .values({
         punishment_review_id: punishmentReviewId,
         punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-        create_at: new Date(now),
+        created_at: new Date(now),
       })
       .execute();
   const accountId = review.account_id;

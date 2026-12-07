@@ -18,13 +18,13 @@ test("a random token, of which only the hash is stored; no expiration unless giv
   expect(access.token).toMatch(/^[\w-]{43}$/);
   const row = await memory.database
     .selectFrom("access")
-    .select(["id", "account_id", "token_hash", "create_at", "application_id"])
+    .select(["id", "account_id", "token_hash", "created_at", "application_id"])
     .executeTakeFirstOrThrow();
   expect(row).toEqual({
     id: access.accessId,
     account_id: ana.accountId,
     token_hash: hashAccessToken(access.token),
-    create_at: new Date(1_000),
+    created_at: new Date(1_000),
     application_id: applicationId,
   });
   expect(await memory.database.selectFrom("access_expiry").selectAll().execute()).toEqual([]);

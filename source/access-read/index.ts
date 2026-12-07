@@ -34,7 +34,7 @@ export async function readAccess(
     .select([
       "access.id",
       "access.account_id",
-      "access.create_at",
+      "access.created_at",
       "access_expiry.expires_at",
       "access_authentication.authenticated_at",
       "access.application_id",
@@ -53,7 +53,7 @@ export async function readAccess(
   return {
     id: row.id,
     accountId: row.account_id,
-    createdAt: row.create_at,
+    createdAt: row.created_at,
     expiresAt: row.expires_at,
     authenticatedAt: row.authenticated_at,
     authorizations: await readAccessAuthorizations(database, row.id),

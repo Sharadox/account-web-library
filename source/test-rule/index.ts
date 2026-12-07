@@ -64,7 +64,7 @@ export async function createTestRule(
 }
 
 /**
- * For tests: an issued Punishment of a test Rule, held by Identifiers and Contacts, made at `createAt` and ending at
+ * For tests: an issued Punishment of a test Rule, held by Identifiers and Contacts, made at `createdAt` and ending at
  * `endsAt` (null, the default: permanent). Answers its id.
  *
  * @example
@@ -76,15 +76,15 @@ export async function issueTestPunishment(
     rule,
     identifierIds = [],
     contactIds = [],
-    createAt,
+    createdAt,
     endsAt = null,
-  }: { rule: TestRule; identifierIds?: string[]; contactIds?: string[]; createAt?: Date; endsAt?: Date | null },
+  }: { rule: TestRule; identifierIds?: string[]; contactIds?: string[]; createdAt?: Date; endsAt?: Date | null },
 ): Promise<string> {
   // Issued before it ends (an end comes after the issue), unless said.
-  const issuedAt = createAt ?? (endsAt ? new Date(Math.min(Date.now(), endsAt.getTime() - 1)) : undefined);
+  const issuedAt = createdAt ?? (endsAt ? new Date(Math.min(Date.now(), endsAt.getTime() - 1)) : undefined);
   const { id } = await database
     .insertInto("issued_punishment")
-    .values({ rule_id: rule.id, punishment_id: rule.punishmentId, ...(issuedAt ? { create_at: issuedAt } : {}) })
+    .values({ rule_id: rule.id, punishment_id: rule.punishmentId, ...(issuedAt ? { created_at: issuedAt } : {}) })
     .returning("id")
     .executeTakeFirstOrThrow();
   if (endsAt)

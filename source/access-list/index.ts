@@ -20,7 +20,7 @@ export async function listAccesses(
     .leftJoin("access_expiry", "access_expiry.access_id", "access.id")
     .select([
       "access.id",
-      "access.create_at",
+      "access.created_at",
       "access_expiry.expires_at",
       "application.identifier as application_identifier",
     ])
@@ -31,7 +31,7 @@ export async function listAccesses(
         expression("access_expiry.expires_at", ">", new Date(now)),
       ]),
     )
-    .orderBy("access.create_at", "desc")
+    .orderBy("access.created_at", "desc")
     .orderBy("access.id", "desc")
     .execute();
   const actions = (
@@ -64,7 +64,7 @@ export async function listAccesses(
     );
   return rows.map((row) => ({
     id: row.id,
-    createdAt: row.create_at,
+    createdAt: row.created_at,
     expiresAt: row.expires_at,
     current: row.id === currentAccessId,
     applicationIdentifier: row.application_identifier,

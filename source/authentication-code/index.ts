@@ -37,7 +37,7 @@ export function createAuthenticationCode(
       .values({
         contact_id: contactId,
         code_hash: hashOneTimeCode(code, hashing(secret, contactId)),
-        create_at: new Date(now),
+        created_at: new Date(now),
         expires_at: expiresAt,
       })
       .execute();

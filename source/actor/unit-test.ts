@@ -14,7 +14,7 @@ afterEach(() => memory.close());
 const audit = (id: string) =>
   memory.database
     .selectFrom("application")
-    .select(["create_at", "create_by", "last_update_at", "last_update_by"])
+    .select(["created_at", "created_by", "last_updated_at", "last_updated_by"])
     .where("id", "=", id)
     .executeTakeFirstOrThrow();
 
@@ -25,10 +25,10 @@ test("rows record when and by which Application Account they were made and last 
   const actor = { accountId: ana.accountId, applicationId: hosting };
   // A system job: nobody.
   expect(await audit(hosting)).toEqual({
-    create_at: expect.any(Date),
-    create_by: null,
-    last_update_at: (await audit(hosting)).create_at,
-    last_update_by: null,
+    created_at: expect.any(Date),
+    created_by: null,
+    last_updated_at: null,
+    last_updated_by: null,
   });
   const { applicationAccountId, shopId } = await asActor(memory.database, actor, async (database, actingId) => {
     expect(await readActor(database)).toBe(actingId);
@@ -42,31 +42,32 @@ test("rows record when and by which Application Account they were made and last 
   expect(await readActor(memory.database)).toBeNull();
   const made = await audit(shopId);
   expect(made).toEqual({
-    create_at: made.create_at,
-    create_by: applicationAccountId,
-    last_update_at: made.create_at,
-    last_update_by: applicationAccountId,
+    created_at: made.created_at,
+    created_by: applicationAccountId,
+    last_updated_at: null,
+    last_updated_by: null,
   });
   // A change by nobody: the time moves, the maker stays.
   await memory.database.updateTable("application").set({ identifier: "Shop" }).where("id", "=", shopId).execute();
   const changed = await audit(shopId);
-  expect(changed.create_by).toBe(applicationAccountId);
-  expect(changed.create_at).toEqual(made.create_at);
-  expect(changed.last_update_by).toBeNull();
+  expect(changed.created_by).toBe(applicationAccountId);
+  expect(changed.created_at).toEqual(made.created_at);
+  expect(changed.last_updated_by).toBeNull();
+  expect(changed.last_updated_at).toEqual(expect.any(Date));
   // An update that changes nothing is no change; a made-up maker or time is not kept.
   await asActor(memory.database, actor, (database) =>
     database
       .updateTable("application")
-      .set({ identifier: "Shop", create_at: new Date(0) })
+      .set({ identifier: "Shop", created_at: new Date(0) })
       .where("id", "=", shopId)
       .execute(),
   );
-  expect((await audit(shopId)).create_at).toEqual(made.create_at);
-  expect((await audit(shopId)).last_update_by).toBe(applicationAccountId);
+  expect((await audit(shopId)).created_at).toEqual(made.created_at);
+  expect((await audit(shopId)).last_updated_by).toBe(applicationAccountId);
   // The Application Account going leaves the rows, nobody named, without counting as a change.
   const before = await audit(shopId);
   await memory.database.deleteFrom("application_account").where("id", "=", applicationAccountId).execute();
-  expect(await audit(shopId)).toEqual({ ...before, create_by: null, last_update_by: null });
+  expect(await audit(shopId)).toEqual({ ...before, created_by: null, last_updated_by: null });
 });
 
 test("runs inside a transaction already open; an account without an Application Account there can't act", async () => {

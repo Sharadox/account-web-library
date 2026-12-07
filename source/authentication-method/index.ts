@@ -30,12 +30,12 @@ export async function listAuthenticationMethods(
     .select((expression) => [
       expression("required_authentication_method.id", "is not", null).$castTo<boolean>().as("required"),
       "authentication_method.id",
-      "authentication_method.create_at",
+      "authentication_method.created_at",
       "email.contact_id",
       "email.address",
     ])
     .where("authentication_method.account_id", "=", accountId)
-    .orderBy("authentication_method.create_at")
+    .orderBy("authentication_method.created_at")
     .orderBy("authentication_method.id")
     .execute();
   return rows.map((row): AuthenticationMethod =>
@@ -46,8 +46,8 @@ export async function listAuthenticationMethods(
           contactId: row.contact_id,
           address: row.address,
           required: row.required,
-          createdAt: row.create_at,
+          createdAt: row.created_at,
         }
-      : { id: row.id, kind: "authenticator-application", required: row.required, createdAt: row.create_at },
+      : { id: row.id, kind: "authenticator-application", required: row.required, createdAt: row.created_at },
   );
 }

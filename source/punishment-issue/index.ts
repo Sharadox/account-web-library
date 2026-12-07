@@ -60,7 +60,7 @@ export async function issuePunishment(
       const endsAt = seconds === null ? null : new Date(now + seconds * 1000);
       const issued = await transaction
         .insertInto("issued_punishment")
-        .values({ rule_id: ruleId, punishment_id, create_at: new Date(now) })
+        .values({ rule_id: ruleId, punishment_id, created_at: new Date(now) })
         .returning("id")
         .executeTakeFirstOrThrow();
       if (endsAt)

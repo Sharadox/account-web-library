@@ -28,7 +28,7 @@ export function createApplication(
   return inTransaction(database, async (transaction): Promise<ApplicationCreate> => {
     const application = await transaction
       .insertInto("application")
-      .values({ identifier, owner_account_id: ownerAccountId, create_at: new Date(now) })
+      .values({ identifier, owner_account_id: ownerAccountId, created_at: new Date(now) })
       .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
       .returning("id")
       .executeTakeFirst();
@@ -55,11 +55,11 @@ export async function listOwnedApplications(
 ): Promise<OwnedApplication[]> {
   const rows = await database
     .selectFrom("application")
-    .select(["id", "identifier", "create_at"])
+    .select(["id", "identifier", "created_at"])
     .where("owner_account_id", "=", accountId)
     .orderBy("identifier")
     .execute();
-  return rows.map(({ id, identifier, create_at }) => ({ id, identifier, createdAt: create_at }));
+  return rows.map(({ id, identifier, created_at }) => ({ id, identifier, createdAt: created_at }));
 }
 
 /**
