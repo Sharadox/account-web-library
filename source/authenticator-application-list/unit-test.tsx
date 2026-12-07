@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { AuthenticatorApplicationList } from "@sharadox/account-web-library/authenticator-application-list";
 import type {
@@ -9,7 +10,10 @@ import type {
 } from "@sharadox/account-web-library/authenticator-application-list/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -30,11 +34,12 @@ const list = (properties: Partial<AuthenticatorApplicationListProperties>) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AuthenticatorApplicationList
       locale="en"
-      authenticatorApplications={Promise.resolve([phone])}
+      authenticatorApplications={Promise.resolve({ items: [phone], nextCursor: null })}
       startAuthenticatorApplication={vi.fn(async () => setup)}
       confirmAuthenticatorApplication={vi.fn(async () => null)}
       removeAuthenticatorApplication={vi.fn(async () => null)}
       setRequired={vi.fn(async () => null)}
+      readAuthenticatorApplicationPage={vi.fn()}
       {...properties}
     />
   </ToastProvider>
@@ -56,7 +61,7 @@ test("while they are on their way: a card of skeletons, its switch and buttons d
 });
 
 test("none yet: says so", async () => {
-  await act(async () => render(list({ authenticatorApplications: Promise.resolve([]) })));
+  await act(async () => render(list({ authenticatorApplications: Promise.resolve({ items: [], nextCursor: null }) })));
   expect(screen.getByText("No Authenticator Application yet.")).toBeTruthy();
 });
 
@@ -114,4 +119,31 @@ test("a refused setup is notified; closing the dialog leaves things as they were
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("img", { name: "QR Code" })).toBeNull();
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: { items: ListedAuthenticatorApplication[]; nextCursor: null }) => void = () => {};
+  const readAuthenticatorApplicationPage = vi.fn(
+    () => new Promise<{ items: ListedAuthenticatorApplication[]; nextCursor: null }>((resolve) => (finish = resolve)),
+  );
+  await act(async () =>
+    render(
+      list({
+        readAuthenticatorApplicationPage,
+        authenticatorApplications: Promise.resolve({ items: [phone], nextCursor: "2" }),
+      }),
+    ),
+  );
+  act(() => scroll.reveal());
+  expect(readAuthenticatorApplicationPage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () =>
+    finish({
+      items: [{ ...phone, authenticationMethodId: "m2", createdAt: "2026-08-01T12:05:00.000Z" }],
+      nextCursor: null,
+    }),
+  );
+  expect(screen.getByText("Aug 1, 2026, 1:05 PM", { exact: false })).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

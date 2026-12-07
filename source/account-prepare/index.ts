@@ -7,6 +7,7 @@ import { createAccount } from "@sharadox/account-web-library/account-create";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { defineRule, deleteRule, listRules } from "@sharadox/account-web-library/rule";
+import { readEveryPage } from "@sharadox/account-web-library/page";
 
 /** The account whose Contact is the Email, made when missing; throws with `what` when it can't be. */
 const accountByEmail = async (
@@ -53,7 +54,7 @@ export async function prepareAccountSystem(
     if (!defined.defined) throw new Error(`the Rule "${identifier}" can't be defined: ${defined.reason}`);
   }
   const kept = new Set(rules.map(({ identifier }) => identifier.toLowerCase()));
-  for (const { identifier } of await listRules(database, { applicationId }))
+  for (const { identifier } of await readEveryPage((page) => listRules(database, { applicationId, ...page })))
     if (!kept.has(identifier.toLowerCase())) await deleteRule(database, { ...actor, identifier });
   if (server.application.branch !== "index")
     for (const account of previewAccounts)

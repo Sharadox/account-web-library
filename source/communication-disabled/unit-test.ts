@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import {
   AUTHENTICATION_CODE_COMMUNICATION,
   CONTACT_ADDED_COMMUNICATION,
@@ -142,7 +143,7 @@ test("every Communication, required or not, on or off in the Application and for
     { contactId: expect.any(String), address: "ana@example.com", enabled: true },
     { contactId: work, address: "ana@work.example", enabled: workEnabled },
   ];
-  expect(await listCommunicationSettings(database, { accountId, applicationId })).toEqual([
+  expect((await listCommunicationSettings(database, { accountId, applicationId })).items).toEqual([
     { identifier: "authentication-code", required: true, application: null, contacts: contacts(true) },
     { identifier: "contact-added", required: false, application: true, contacts: contacts(false) },
     { identifier: "inactivity-warning", required: false, application: false, contacts: contacts(true) },
@@ -151,6 +152,9 @@ test("every Communication, required or not, on or off in the Application and for
     { identifier: "punishment-lifted", required: false, application: true, contacts: contacts(true) },
     { identifier: "punishment-review-decided", required: false, application: true, contacts: contacts(true) },
   ]);
+  expect(
+    await readPagesOfOne((page) => listCommunicationSettings(database, { accountId, applicationId, ...page })),
+  ).toEqual((await listCommunicationSettings(database, { accountId, applicationId })).items);
   // A Communication only in the Application has no Contacts to list, and none gets it.
   await database
     .deleteFrom("communication_communication_type")
@@ -162,7 +166,7 @@ test("every Communication, required or not, on or off in the Application and for
     )
     .execute();
   expect(
-    (await listCommunicationSettings(database, { accountId, applicationId })).find(
+    (await listCommunicationSettings(database, { accountId, applicationId })).items.find(
       ({ identifier }) => identifier === "newsletter",
     ),
   ).toEqual({ identifier: "newsletter", required: false, application: true, contacts: null });

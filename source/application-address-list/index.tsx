@@ -19,6 +19,7 @@ export function ApplicationAddressList({
   returnAddresses,
   addReturnAddress,
   removeReturnAddress,
+  more,
 }: ApplicationAddressListProperties) {
   const list = useOptimisticList(returnAddresses, (address) => address);
   const run = useScreenAction(locale);
@@ -28,6 +29,7 @@ export function ApplicationAddressList({
   return (
     <IdentifierList
       locale={locale}
+      more={more}
       title={say(text.returnAddresses, locale)}
       addLabel={say(text.addReturnAddress, locale)}
       fieldLabel={say(text.returnAddress, locale)}

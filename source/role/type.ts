@@ -49,3 +49,10 @@ export interface ApplicationRole {
   actions: RoleAction[];
   memberCount: number;
 }
+
+/** An account given a Role by hand: its id, Name and Identifier (without the `@`). */
+export interface RoleMember {
+  accountId: string;
+  name: string;
+  identifier: string;
+}

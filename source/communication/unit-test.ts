@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import {
   communicate,
+  countUnreadApplicationCommunications,
   createApplicationCommunication,
   deleteApplicationCommunication,
   listApplicationCommunications,
@@ -43,7 +45,7 @@ test("the bell's Communications are unread, then read, then really deleted; newe
     now: 2_000,
   });
   if (!first.created || !second.created) throw new Error("not created");
-  expect(await listApplicationCommunications(database, { accountId, applicationId })).toEqual([
+  expect((await listApplicationCommunications(database, { accountId, applicationId })).items).toEqual([
     {
       id: second.applicationCommunicationId,
       identifier: "punishment-issued",
@@ -52,16 +54,23 @@ test("the bell's Communications are unread, then read, then really deleted; newe
     },
     { id: first.applicationCommunicationId, identifier: "contact-added", createdAt: new Date(1_000), readAt: null },
   ]);
+  expect(
+    await readPagesOfOne((page) => listApplicationCommunications(database, { accountId, applicationId, ...page })),
+  ).toEqual((await listApplicationCommunications(database, { accountId, applicationId })).items);
   const entry = { accountId, applicationCommunicationId: first.applicationCommunicationId };
+  expect(await countUnreadApplicationCommunications(database, { accountId, applicationId })).toBe(2);
   expect(await markApplicationCommunicationRead(database, { ...entry, now: 3_000 })).toEqual({ read: true });
   expect(await markApplicationCommunicationRead(database, { ...entry, now: 4_000 })).toEqual({ read: true });
-  expect((await listApplicationCommunications(database, { accountId, applicationId }))[1]!.readAt).toEqual(
+  expect(await countUnreadApplicationCommunications(database, { accountId, applicationId })).toBe(1);
+  expect((await listApplicationCommunications(database, { accountId, applicationId })).items[1]!.readAt).toEqual(
     new Date(3_000),
   );
   expect(await deleteApplicationCommunication(database, entry)).toEqual({ deleted: true });
   expect(await database.selectFrom("application_communication_read").selectAll().execute()).toEqual([]);
   expect(
-    (await listApplicationCommunications(database, { accountId, applicationId })).map(({ identifier }) => identifier),
+    (await listApplicationCommunications(database, { accountId, applicationId })).items.map(
+      ({ identifier }) => identifier,
+    ),
   ).toEqual(["punishment-issued"]);
   expect(
     (await createApplicationCommunication(database, { accountId, applicationId, identifier: "welcome" })).created,
@@ -141,7 +150,7 @@ test("a Communication goes in the bell and to each Contact that has it on, in th
     { address: "ana@example.com", language: "pt", sent: content },
     { address: "ana@work.example", language: "pt", sent: content },
   ]);
-  expect(await listApplicationCommunications(database, { accountId, applicationId })).toEqual([
+  expect((await listApplicationCommunications(database, { accountId, applicationId })).items).toEqual([
     expect.objectContaining({ identifier: "inactivity-warning", createdAt: new Date(5_000) }),
   ]);
   // Each Email's link turns it off for that Contact only.
@@ -223,7 +232,7 @@ test("the bell comes first, so it shows a Communication without waiting on the E
     emailChannel: {
       ...server.emailChannel,
       communicate: async () => {
-        inBell.push((await listApplicationCommunications(database, { accountId, applicationId })).length);
+        inBell.push((await listApplicationCommunications(database, { accountId, applicationId })).items.length);
         await down();
       },
     },
@@ -231,5 +240,5 @@ test("the bell comes first, so it shows a Communication without waiting on the E
   await expect(communicate(failing, { accountId, content })).rejects.toThrow("the email service is down");
   expect(inBell).toEqual([1]);
   // Sending again puts it back: one entry, not one per try.
-  expect(await listApplicationCommunications(database, { accountId, applicationId })).toEqual([]);
+  expect((await listApplicationCommunications(database, { accountId, applicationId })).items).toEqual([]);
 });

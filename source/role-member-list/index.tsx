@@ -3,6 +3,7 @@ import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-librar
 import { checkIdentifier, identifierKey } from "@sharadox/account-web-library/identifier";
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { RoleMemberListProperties } from "@sharadox/account-web-library/role-member-list/type";
 
@@ -24,8 +25,14 @@ export function RoleMemberList({
   members,
   addAccountRole,
   removeAccountRole,
+  readRoleMemberPage,
 }: RoleMemberListProperties) {
-  const list = useOptimisticList(members, (member) => identifierKey(member.identifier));
+  const paged = usePagedList(
+    members,
+    readRoleMemberPage && ((cursor) => readRoleMemberPage({ applicationId: application.id, roleIdentifier, cursor })),
+    (member) => identifierKey(member.identifier),
+  );
+  const list = useOptimisticList(paged.items!, (member) => identifierKey(member.identifier));
   const run = useScreenAction(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
@@ -33,6 +40,7 @@ export function RoleMemberList({
   return (
     <IdentifierList
       locale={locale}
+      more={paged}
       title={say(text.members, locale)}
       addLabel={say(text.addMember, locale)}
       fieldLabel={say(text.memberIdentifier, locale)}

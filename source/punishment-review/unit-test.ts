@@ -1,4 +1,5 @@
 import { findKindId } from "@sharadox/account-web-library/kind";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { issuePunishment } from "@sharadox/account-web-library/punishment-issue";
@@ -69,7 +70,7 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
     requested: false,
     reason: "limit",
   });
-  expect(await listPunishmentReviews(database, { actorAccountId: owner })).toEqual([
+  expect((await listPunishmentReviews(database, { actorAccountId: owner })).items).toEqual([
     {
       id: second.punishmentReviewId,
       issuedPunishmentId,
@@ -93,7 +94,10 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
       decision: { outcome: "upheld", decidedAt: new Date(1_500) },
     },
   ]);
-  expect(await listPunishmentReviews(database, { actorAccountId: ana })).toEqual([]);
+  expect(await readPagesOfOne((page) => listPunishmentReviews(database, { actorAccountId: owner, ...page }))).toEqual(
+    (await listPunishmentReviews(database, { actorAccountId: owner })).items,
+  );
+  expect((await listPunishmentReviews(database, { actorAccountId: ana })).items).toEqual([]);
 });
 
 test("only for the account's own active Punishment, with a statement of 1 to 2000 characters", async () => {

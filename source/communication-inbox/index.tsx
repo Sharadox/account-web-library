@@ -14,11 +14,16 @@ import type {
   CommunicationInboxProperties,
   ApplicationCommunicationView,
 } from "@sharadox/account-web-library/communication-inbox/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
+import type { Page } from "@sharadox/account-web-library/page/type";
 
-type Shown = Omit<CommunicationInboxProperties, "communications"> & { communications?: ApplicationCommunicationView[] };
+type Shown = Omit<CommunicationInboxProperties, "communications"> & {
+  communications?: Page<ApplicationCommunicationView>;
+};
 
 /** The inbox, with its Communications or (still on their way) one card of skeletons with its buttons disabled. */
-function InboxView({ locale, communications, words, markRead, deleteCommunication }: Shown) {
+function InboxView({ locale, communications, words, markRead, deleteCommunication, readCommunicationPage }: Shown) {
+  const pages = usePagedList(communications, readCommunicationPage, ({ id }) => id);
   const run = useScreenAction(locale);
   const [reading, setReading] = useState<string[]>([]);
   const [read, setRead] = useState<string[]>([]);
@@ -42,14 +47,14 @@ function InboxView({ locale, communications, words, markRead, deleteCommunicatio
     if (done) setDeleted((ids) => [...ids, id]);
   };
 
-  const card = (communication: ApplicationCommunicationView | undefined) => {
+  const card = (communication: ApplicationCommunicationView | undefined, key: string = "loading") => {
     const id = communication?.id;
     const isRead =
       communication !== undefined && (communication.readAt !== null || read.includes(id!) || reading.includes(id!));
     const busy = id !== undefined && deleting.includes(id);
     return (
       <article
-        key={id ?? "loading"}
+        key={id ?? key}
         className={classNames(styles.item, communication && !isRead && styles.unread)}
         aria-busy={busy || undefined}
       >
@@ -93,7 +98,7 @@ function InboxView({ locale, communications, words, markRead, deleteCommunicatio
     );
   };
 
-  const shown = communications?.filter(({ id }) => !deleted.includes(id));
+  const shown = pages.items?.filter(({ id }) => !deleted.includes(id));
   return (
     <div className={styles.inbox}>
       {!shown ? (
@@ -101,8 +106,10 @@ function InboxView({ locale, communications, words, markRead, deleteCommunicatio
       ) : shown.length === 0 ? (
         <p className={styles.empty}>{say(text.empty, locale)}</p>
       ) : (
-        shown.map(card)
+        shown.map((communication) => card(communication))
       )}
+      {pages.loading && card(undefined, "next")}
+      {pages.sentinel}
     </div>
   );
 }
@@ -115,7 +122,8 @@ function LoadedInbox({ communications, ...properties }: CommunicationInboxProper
 /**
  * The account's Communications, one card each, worded by identifier, with when it came and whether it is read (unread ones
  * marked). Mark as Read shows at once with a loader and goes back if refused; Delete shows a loader on the card and
- * takes it away for good once done. The cards show at once; the Communications stream in.
+ * takes it away for good once done. The cards show at once; the Communications stream in, a page at a time (the next
+ * as the list's end scrolls near).
  *
  * @example
  * <CommunicationInbox locale="en" communications={readCommunications()} words={words} markRead={markRead} deleteCommunication={deleteCommunication} />

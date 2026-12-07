@@ -16,6 +16,7 @@ import type {
   PunishmentReviewListProperties,
   PunishmentReviewView,
 } from "@sharadox/account-web-library/punishment-review-list/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
 
 /** What a review card shows, value by value. */
 interface ReviewCardProperties {
@@ -76,9 +77,29 @@ function DecideButtons({
   );
 }
 
-/** The reviews once they are there. */
-function LoadedReviews({ locale, punishmentReviews, words, decidePunishmentReview }: PunishmentReviewListProperties) {
-  const list = useOptimisticList<PunishmentReviewView>(use(punishmentReviews), (review) => review.id);
+/** A review's card of skeletons, its buttons waiting. */
+const skeletonCard = (locale: PunishmentReviewListProperties["locale"]) => (
+  <ReviewCard
+    locale={locale}
+    rule={<SkeletonValue width="14ch" label={say(ACCOUNT_WORDS.common.loading, locale)} />}
+    application={<SkeletonValue width="12ch" />}
+    identifier={<SkeletonValue width="10ch" />}
+    createdAt={<SkeletonValue width="16ch" />}
+    statement={<SkeletonValue width="30ch" />}
+    action={<DecideButtons locale={locale} disabled />}
+  />
+);
+
+/** The reviews once they are there, a page at a time. */
+function LoadedReviews({
+  locale,
+  punishmentReviews,
+  words,
+  decidePunishmentReview,
+  readPunishmentReviewPage,
+}: PunishmentReviewListProperties) {
+  const pages = usePagedList(use(punishmentReviews), readPunishmentReviewPage, ({ id }) => id);
+  const list = useOptimisticList<PunishmentReviewView>(pages.items!, (review) => review.id);
   const [upholding, setUpholding] = useState<ReadonlyMap<string, boolean>>(new Map());
   const run = useScreenAction(locale);
   const text = ACCOUNT_WORDS.applications;
@@ -134,6 +155,8 @@ function LoadedReviews({ locale, punishmentReviews, words, decidePunishmentRevie
           </li>
         );
       })}
+      {pages.loading && <li>{skeletonCard(locale)}</li>}
+      {pages.sentinel}
     </ul>
   );
 }
@@ -150,24 +173,13 @@ function LoadedReviews({ locale, punishmentReviews, words, decidePunishmentRevie
  */
 export function PunishmentReviewList(properties: PunishmentReviewListProperties) {
   const { locale } = properties;
-  const loading = say(ACCOUNT_WORDS.common.loading, locale);
   return (
     <div className={styles.reviews}>
       <p className={styles.text}>{say(ACCOUNT_WORDS.applications.punishmentReviewsText, locale)}</p>
       <Suspense
         fallback={
           <ul className={styles.list} aria-busy="true">
-            <li>
-              <ReviewCard
-                locale={locale}
-                rule={<SkeletonValue width="14ch" label={loading} />}
-                application={<SkeletonValue width="12ch" />}
-                identifier={<SkeletonValue width="10ch" />}
-                createdAt={<SkeletonValue width="16ch" />}
-                statement={<SkeletonValue width="30ch" />}
-                action={<DecideButtons locale={locale} disabled />}
-              />
-            </li>
+            <li>{skeletonCard(locale)}</li>
           </ul>
         }
       >

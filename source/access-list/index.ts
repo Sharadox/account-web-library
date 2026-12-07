@@ -1,20 +1,31 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { ListedAccess } from "@sharadox/account-web-library/access-list/type";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 import { WAYS, wayTables } from "@sharadox/account-web-library/way";
+
+/** No id: a list that must not be empty for `in`. */
+const NO_ID = "00000000-0000-7000-8000-000000000000";
 
 /**
  * An account's Accesses in force, newest first: when each was created, when it expires, which one is current, the
  * Application it was given to and its specific Authorizations (ways of Actions).
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const accesses = await listAccesses(database, { accountId, currentAccessId: access.id });
  */
 export async function listAccesses(
   database: Kysely<AccountDatabase>,
-  { accountId, currentAccessId, now = Date.now() }: { accountId: string; currentAccessId?: string; now?: number },
-): Promise<ListedAccess[]> {
-  const rows = await database
+  {
+    accountId,
+    currentAccessId,
+    now = Date.now(),
+    ...page
+  }: { accountId: string; currentAccessId?: string; now?: number } & PageInput,
+): Promise<Page<ListedAccess>> {
+  const query = database
     .selectFrom("access")
     .innerJoin("application", "application.id", "access.application_id")
     .leftJoin("access_expiry", "access_expiry.access_id", "access.id")
@@ -30,10 +41,15 @@ export async function listAccesses(
         expression("access_expiry.expires_at", "is", null),
         expression("access_expiry.expires_at", ">", new Date(now)),
       ]),
-    )
-    .orderBy("access.created_at", "desc")
-    .orderBy("access.id", "desc")
-    .execute();
+    );
+  const { items: rows, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql.ref("access.created_at"), direction: "desc", type: "timestamp" },
+      { expression: sql.ref("access.id"), direction: "desc", type: "uuid" },
+    ],
+    page,
+  );
   const actions = (
     await Promise.all(
       WAYS.map(async (way) => {
@@ -50,6 +66,7 @@ export async function listAccesses(
             "action.identifier as action_identifier",
           ])
           .where("access.account_id", "=", accountId)
+          .where("access.id", "in", [...rows.map(({ id }) => id), NO_ID])
           .execute();
         return found.map((row) => ({ ...row, way }));
       }),
@@ -62,7 +79,7 @@ export async function listAccesses(
         first.action_identifier.localeCompare(second.action_identifier) ||
         WAYS.indexOf(first.way) - WAYS.indexOf(second.way),
     );
-  return rows.map((row) => ({
+  const items = rows.map((row) => ({
     id: row.id,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
@@ -76,4 +93,5 @@ export async function listAccesses(
         way,
       })),
   }));
+  return { items, nextCursor };
 }

@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
@@ -16,9 +16,15 @@ import type {
   RoleActionSet,
   RoleCreate,
   RoleDelete,
+  RoleMember,
 } from "@sharadox/account-web-library/role/type";
 import { WAYS, wayTables } from "@sharadox/account-web-library/way";
 import type { Way } from "@sharadox/account-web-library/way/type";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
+
+/** No id: a list that must not be empty for `in`. */
+const NO_ID = "00000000-0000-7000-8000-000000000000";
 
 /** The identifier of every Application's Index Role, which every account using it is given. */
 export const INDEX_ROLE = "index";
@@ -229,14 +235,15 @@ export async function removeAccountRole(
 
 /**
  * The Roles an account was given by hand, for the avatar menu: without the Index Roles unless `includeIndex`.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const roles = await listAccountRoles(database, { accountId }); // [{ applicationIdentifier, roleIdentifier }]
  */
 export async function listAccountRoles(
   database: Kysely<AccountDatabase>,
-  { accountId, includeIndex = false }: { accountId: string; includeIndex?: boolean },
-): Promise<AccountRole[]> {
+  { accountId, includeIndex = false, ...page }: { accountId: string; includeIndex?: boolean } & PageInput,
+): Promise<Page<AccountRole>> {
   let query = database
     .selectFrom("account_role")
     .innerJoin("role", "role.id", "account_role.role_id")
@@ -244,25 +251,37 @@ export async function listAccountRoles(
     .select(["application.identifier as application_identifier", "role.identifier as role_identifier"])
     .where("account_role.account_id", "=", accountId);
   if (!includeIndex) query = query.where(({ not }) => not(identifierIs("role.identifier", INDEX_ROLE)));
-  const rows = await query.orderBy("application.identifier").orderBy("role.identifier").execute();
-  return rows.map(({ application_identifier, role_identifier }) => ({
-    applicationIdentifier: application_identifier,
-    roleIdentifier: role_identifier,
-  }));
+  const { items, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql.ref("application.identifier"), direction: "asc", type: "text" },
+      { expression: sql.ref("role.identifier"), direction: "asc", type: "text" },
+      { expression: sql.ref("account_role.id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
+  return {
+    items: items.map(({ application_identifier, role_identifier }) => ({
+      applicationIdentifier: application_identifier,
+      roleIdentifier: role_identifier,
+    })),
+    nextCursor,
+  };
 }
 
 /**
  * An Application's Roles, each with its links to ways (Permission or Prohibition) and the number of accounts given
  * it by hand.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const roles = await listApplicationRoles(database, { applicationId });
  */
 export async function listApplicationRoles(
   database: Kysely<AccountDatabase>,
-  { applicationId }: { applicationId: string },
-): Promise<ApplicationRole[]> {
-  const roles = await database
+  { applicationId, ...page }: { applicationId: string } & PageInput,
+): Promise<Page<ApplicationRole>> {
+  const query = database
     .selectFrom("role")
     .select((expression) => [
       "role.id",
@@ -273,9 +292,16 @@ export async function listApplicationRoles(
         .whereRef("account_role.role_id", "=", "role.id")
         .as("member_count"),
     ])
-    .where("application_id", "=", applicationId)
-    .orderBy((expression) => expression.fn("lower", ["identifier"]))
-    .execute();
+    .where("application_id", "=", applicationId);
+  const { items: roles, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql`lower(role.identifier)`, direction: "asc", type: "text" },
+      { expression: sql.ref("role.id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
+  const roleIds = [...roles.map(({ id }) => id), NO_ID];
   const links = (
     await Promise.all(
       WAYS.map(async (way) => {
@@ -298,12 +324,13 @@ export async function listApplicationRoles(
               .as("prohibited"),
           ])
           .where("action.application_id", "=", applicationId)
+          .where(`${tables.roleAction}.role_id`, "in", roleIds)
           .execute();
         return rows.map((row) => ({ ...row, way }));
       }),
     )
   ).flat();
-  return roles.map(({ id, identifier, member_count }) => ({
+  const items = roles.map(({ id, identifier, member_count }) => ({
     id,
     identifier,
     actions: links
@@ -320,4 +347,37 @@ export async function listApplicationRoles(
       ),
     memberCount: Number(member_count),
   }));
+  return { items, nextCursor };
+}
+
+/**
+ * A page of the accounts given one of an Application's Roles by hand, in the order they were given it, each with its
+ * Name and Identifier: for the Application's owner only (undefined for anyone else; an unknown Role has none).
+ *
+ * @example
+ * const members = await listRoleMembers(database, { actorAccountId, applicationId, roleIdentifier: "staff" });
+ */
+export async function listRoleMembers(
+  database: Kysely<AccountDatabase>,
+  { roleIdentifier, cursor, limit, ...actor }: ApplicationActor & { roleIdentifier: string } & PageInput,
+): Promise<Page<RoleMember> | undefined> {
+  if (!(await owns(database, actor))) return undefined;
+  const query = database
+    .selectFrom("account_role")
+    .innerJoin("role", "role.id", "account_role.role_id")
+    .innerJoin("account", "account.id", "account_role.account_id")
+    .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
+    .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
+    .select(["account.id as account_id", "account.name", "identifier.value as identifier"])
+    .where("role.application_id", "=", actor.applicationId)
+    .where(identifierIs("role.identifier", roleIdentifier));
+  const { items, nextCursor } = await readPage(
+    query,
+    [{ expression: sql.ref("account_role.id"), direction: "asc", type: "uuid" }],
+    { cursor, limit },
+  );
+  return {
+    items: items.map(({ account_id, name, identifier }) => ({ accountId: account_id, name, identifier })),
+    nextCursor,
+  };
 }

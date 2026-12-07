@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { EmailList } from "@sharadox/account-web-library/email-list";
 import type { EmailListProperties, ListedEmail } from "@sharadox/account-web-library/email-list/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -43,7 +47,7 @@ const list = (properties: Partial<EmailListProperties>) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <EmailList
       locale="en"
-      emails={Promise.resolve([ana, work])}
+      emails={Promise.resolve({ items: [ana, work], nextCursor: null })}
       challenge={challenge}
       requestEmail={vi.fn(async () => ({
         status: "sent" as const,
@@ -54,6 +58,7 @@ const list = (properties: Partial<EmailListProperties>) => (
       confirmEmail={vi.fn(async () => null)}
       removeEmail={vi.fn(async () => null)}
       setRequired={vi.fn(async () => null)}
+      readEmailPage={vi.fn()}
       {...properties}
     />
   </ToastProvider>
@@ -118,7 +123,9 @@ test("Add Email: the address, then its code in the dialog with its countdowns; t
   const confirmEmail = vi.fn(async ({ code }: { code: string }): Promise<ScreenAnswer> =>
     code === "111111" ? { reason: "incorrect" } : null,
   );
-  await act(async () => render(list({ requestEmail, confirmEmail, emails: Promise.resolve([ana]) })));
+  await act(async () =>
+    render(list({ requestEmail, confirmEmail, emails: Promise.resolve({ items: [ana], nextCursor: null }) })),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Add Email" }));
   const field = screen.getByRole("textbox", { name: "Email" });
   fireEvent.change(field, { target: { value: "taken@example.com" } });
@@ -172,4 +179,19 @@ test("a refused new code says why in the dialog; Cancel closes the form; closing
   fireEvent.click(screen.getByRole("button", { name: "Add Email" }));
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Email" }), { key: "Escape" });
   expect(screen.queryByRole("textbox", { name: "Email" })).toBeNull();
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: { items: ListedEmail[]; nextCursor: null }) => void = () => {};
+  const readEmailPage = vi.fn(
+    () => new Promise<{ items: ListedEmail[]; nextCursor: null }>((resolve) => (finish = resolve)),
+  );
+  await act(async () => render(list({ readEmailPage, emails: Promise.resolve({ items: [ana], nextCursor: "2" }) })));
+  act(() => scroll.reveal());
+  expect(readEmailPage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () => finish({ items: [work], nextCursor: null }));
+  expect(screen.getByText("ana@work.example")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

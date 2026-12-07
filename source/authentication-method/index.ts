@@ -1,19 +1,22 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AuthenticationMethod } from "@sharadox/account-web-library/authentication-method/type";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
  * An account's Authentication Methods, oldest first: its Emails (Contacts) and its Authenticator Applications
  * (Devices), each with whether it is Required.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const methods = await listAuthenticationMethods(database, { accountId });
  */
 export async function listAuthenticationMethods(
   database: Kysely<AccountDatabase>,
-  { accountId }: { accountId: string },
-): Promise<AuthenticationMethod[]> {
-  const rows = await database
+  { accountId, kind, ...page }: { accountId: string; kind?: AuthenticationMethod["kind"] } & PageInput,
+): Promise<Page<AuthenticationMethod>> {
+  let query = database
     .selectFrom("authentication_method")
     .leftJoin(
       "contact_authentication_method",
@@ -34,11 +37,17 @@ export async function listAuthenticationMethods(
       "email.contact_id",
       "email.address",
     ])
-    .where("authentication_method.account_id", "=", accountId)
-    .orderBy("authentication_method.created_at")
-    .orderBy("authentication_method.id")
-    .execute();
-  return rows.map((row): AuthenticationMethod =>
+    .where("authentication_method.account_id", "=", accountId);
+  if (kind !== undefined) query = query.where("email.address", kind === "email" ? "is not" : "is", null);
+  const { items: rows, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql.ref("authentication_method.created_at"), direction: "asc", type: "timestamp" },
+      { expression: sql.ref("authentication_method.id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
+  const items = rows.map((row): AuthenticationMethod =>
     row.contact_id !== null && row.address !== null
       ? {
           id: row.id,
@@ -50,4 +59,5 @@ export async function listAuthenticationMethods(
         }
       : { id: row.id, kind: "authenticator-application", required: row.required, createdAt: row.created_at },
   );
+  return { items, nextCursor };
 }

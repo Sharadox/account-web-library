@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { createPunishment } from "@sharadox/account-web-library/punishment";
 import {
@@ -38,7 +39,7 @@ test("public Rules carry Punishments, each for a time or permanently; defining a
     { identifier: "ban", seconds: null },
   ]);
   await define("Rudeness");
-  expect(await listRules(database, { applicationId })).toEqual([
+  expect((await listRules(database, { applicationId })).items).toEqual([
     {
       id: expect.any(String),
       identifier: "fraud",
@@ -55,12 +56,18 @@ test("public Rules carry Punishments, each for a time or permanently; defining a
   await define("fraud", [{ identifier: "ban", seconds: 120 }]);
   await define("rudeness", []);
   expect(
-    (await listRules(database, { applicationId })).map(({ identifier, punishments }) => [identifier, punishments]),
+    (await listRules(database, { applicationId })).items.map(({ identifier, punishments }) => [
+      identifier,
+      punishments,
+    ]),
   ).toEqual([
     ["fraud", [{ identifier: "ban", seconds: 120 }]],
     ["rudeness", []],
     ["SPAM", [{ identifier: "ban", seconds: 86_400 }]],
   ]);
+  expect(await readPagesOfOne((page) => listRules(database, { applicationId, ...page }))).toEqual(
+    (await listRules(database, { applicationId })).items,
+  );
   expect(await deleteRule(database, { actorAccountId: owner, applicationId, identifier: "Spam" })).toEqual({
     deleted: true,
   });
@@ -76,14 +83,16 @@ test("one link at a time: carry a Punishment, change its duration, stop carrying
   await defineRule(database, { ...actor, identifier: "spam" });
   const link = { ...actor, ruleIdentifier: "spam", punishmentIdentifier: "mute" };
   expect(await setRulePunishment(database, { ...link, seconds: null })).toEqual({ set: true });
-  expect((await listRules(database, { applicationId }))[0]!.punishments).toEqual([
+  expect((await listRules(database, { applicationId })).items[0]!.punishments).toEqual([
     { identifier: "mute", seconds: null },
   ]);
   await setRulePunishment(database, { ...link, seconds: 30 });
   await setRulePunishment(database, { ...link, seconds: 90 });
-  expect((await listRules(database, { applicationId }))[0]!.punishments).toEqual([{ identifier: "mute", seconds: 90 }]);
+  expect((await listRules(database, { applicationId })).items[0]!.punishments).toEqual([
+    { identifier: "mute", seconds: 90 },
+  ]);
   await setRulePunishment(database, { ...link, seconds: null });
-  expect((await listRules(database, { applicationId }))[0]!.punishments).toEqual([
+  expect((await listRules(database, { applicationId })).items[0]!.punishments).toEqual([
     { identifier: "mute", seconds: null },
   ]);
   expect(await setRulePunishment(database, { ...link, seconds: 0 })).toEqual({

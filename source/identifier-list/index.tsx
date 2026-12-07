@@ -33,11 +33,19 @@ export function IdentifierList({
   onAdd,
   onDelete,
   confirmDelete,
+  more,
 }: IdentifierListProperties) {
   const [confirming, setConfirming] = useState<IdentifierListItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [value, setValue] = useState("");
   const common = ACCOUNT_WORDS.common;
+  const skeletonRow = (
+    <li className={styles.item}>
+      <span className={styles.text}>
+        <SkeletonValue width="16ch" label={say(common.loading, locale)} />
+      </span>
+    </li>
+  );
   const error = value.trim() && validate ? validate(value.trim()) : null;
 
   const close = () => {
@@ -94,16 +102,12 @@ export function IdentifierList({
       )}
       {!items ? (
         <ul className={styles.items} aria-busy="true">
-          <li className={styles.item}>
-            <span className={styles.text}>
-              <SkeletonValue width="16ch" label={say(common.loading, locale)} />
-            </span>
-          </li>
+          {skeletonRow}
         </ul>
       ) : items.length === 0 ? (
         <p className={styles.empty}>{emptyLabel}</p>
       ) : (
-        <ul className={styles.items}>
+        <ul className={styles.items} aria-busy={more?.loading || undefined}>
           {items.map((item) => (
             <li key={item.id} className={styles.item} data-pending={item.pending || undefined}>
               <div className={styles.row}>
@@ -127,8 +131,10 @@ export function IdentifierList({
               {item.children}
             </li>
           ))}
+          {more?.loading && skeletonRow}
         </ul>
       )}
+      {more?.sentinel}
       {confirmDelete && (
         <Dialog
           open={confirming !== null}

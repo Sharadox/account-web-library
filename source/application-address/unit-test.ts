@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { createApplication } from "@sharadox/account-web-library/application";
 import {
   addApplicationAddress,
@@ -44,7 +45,11 @@ test("the owner adds and removes return addresses; adding one twice keeps one", 
     applicationId,
     address: "http://localhost:3000/back",
   });
-  expect(await listApplicationAddresses(database, { applicationId })).toEqual([
+  expect((await listApplicationAddresses(database, { applicationId })).items).toEqual([
+    "http://localhost:3000/back",
+    "https://shop.example.com/back",
+  ]);
+  expect(await readPagesOfOne((page) => listApplicationAddresses(database, { applicationId, ...page }))).toEqual([
     "http://localhost:3000/back",
     "https://shop.example.com/back",
   ]);
@@ -57,7 +62,9 @@ test("the owner adds and removes return addresses; adding one twice keeps one", 
   ).toEqual({
     removed: true,
   });
-  expect(await listApplicationAddresses(database, { applicationId })).toEqual(["https://shop.example.com/back"]);
+  expect((await listApplicationAddresses(database, { applicationId })).items).toEqual([
+    "https://shop.example.com/back",
+  ]);
 });
 
 test("refuses anyone but the owner, and addresses that aren't https (or http on localhost) without a fragment", async () => {

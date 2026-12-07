@@ -105,7 +105,9 @@ test("an Application's owner lists every Punishment it issued, ended ones too, w
     .insertInto("punishment_review")
     .values({ issued_punishment_id: lasting, statement: "Sorry." })
     .execute();
-  expect(await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId })).toEqual([
+  expect(
+    (await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId }))!.items,
+  ).toEqual([
     {
       issuedPunishmentId: lasting,
       punishmentIdentifier: "ban",
@@ -127,6 +129,21 @@ test("an Application's owner lists every Punishment it issued, ended ones too, w
       reviewCount: 0,
     },
   ]);
+  const ofOne = await listIssuedPunishments(memory.database, {
+    actorAccountId: owner.accountId,
+    applicationId,
+    limit: 1,
+  });
+  expect(ofOne!.items.map(({ issuedPunishmentId, addresses }) => [issuedPunishmentId, addresses])).toEqual([
+    [lasting, ["ana@example.com"]],
+  ]);
+  expect(
+    await listIssuedPunishments(memory.database, {
+      actorAccountId: owner.accountId,
+      applicationId,
+      cursor: ofOne!.nextCursor,
+    }),
+  ).toEqual({ items: [expect.objectContaining({ issuedPunishmentId: ended })], nextCursor: null });
   expect(
     await listIssuedPunishments(memory.database, { actorAccountId: ana.accountId, applicationId }),
   ).toBeUndefined();
@@ -134,5 +151,8 @@ test("an Application's owner lists every Punishment it issued, ended ones too, w
     await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId: "junk" }),
   ).toBeUndefined();
   await memory.database.deleteFrom("issued_punishment").execute();
-  expect(await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId })).toEqual([]);
+  expect(await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId })).toEqual({
+    items: [],
+    nextCursor: null,
+  });
 });

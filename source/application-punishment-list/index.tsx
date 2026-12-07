@@ -84,6 +84,7 @@ export function ApplicationPunishmentList({
   punishments,
   createPunishment,
   deletePunishment,
+  more,
   ...part
 }: ApplicationPunishmentListProperties) {
   const { locale, application, words } = part;
@@ -95,6 +96,7 @@ export function ApplicationPunishmentList({
   return (
     <IdentifierList
       locale={locale}
+      more={more}
       title={say(text.punishments, locale)}
       description={say(text.punishmentsText, locale)}
       addLabel={say(text.addPunishment, locale)}

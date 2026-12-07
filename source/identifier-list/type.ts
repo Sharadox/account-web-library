@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
+import type { PageMore } from "@sharadox/account-web-library/paged-list/type";
 
 /** One item of a list: a thing with a name, its Delete button and anything about it. */
 export interface IdentifierListItem {
@@ -39,6 +40,8 @@ export interface IdentifierListProperties {
   /** The new item, trimmed and checked, with the whole form; the form closes at once. */
   onAdd: (value: string, form: FormData) => void;
   onDelete: (id: string) => void;
+  /** A paged list's end (`usePagedList`): a skeleton row while the next page is on its way, then its mark. */
+  more?: PageMore;
   /** For what can't be undone: Delete asks first, in a dialog with this title and text. */
   confirmDelete?: { title: string; text: string };
 }

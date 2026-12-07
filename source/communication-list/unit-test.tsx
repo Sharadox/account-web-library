@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { CommunicationList } from "@sharadox/account-web-library/communication-list";
 import type { CommunicationListProperties } from "@sharadox/account-web-library/communication-list/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const contacts = (work: boolean) => [
   { contactId: "home", address: "ana@example.com", enabled: true },
@@ -21,9 +25,10 @@ const list = (properties: Partial<CommunicationListProperties> = {}) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <CommunicationList
       locale="en"
-      communications={Promise.resolve(communications)}
+      communications={Promise.resolve({ items: communications, nextCursor: null })}
       words={{ "authentication-code": "Authentication Codes", "inactivity-warning": "Inactivity Warnings" }}
       setCommunication={vi.fn(async () => null)}
+      readCommunicationSettingPage={vi.fn()}
       {...properties}
     />
   </ToastProvider>
@@ -77,4 +82,26 @@ test("flipping one shows at once and saves for its type or Email; a refusal flip
   });
   expect(inApplication.getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText("This Communication can't be turned off.")).toBeTruthy();
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: { items: (typeof communications)[number][]; nextCursor: null }) => void = () => {};
+  const readCommunicationSettingPage = vi.fn(
+    () => new Promise<{ items: (typeof communications)[number][]; nextCursor: null }>((resolve) => (finish = resolve)),
+  );
+  await act(async () =>
+    render(
+      list({
+        readCommunicationSettingPage,
+        communications: Promise.resolve({ items: [communications[0]!], nextCursor: "2" }),
+      }),
+    ),
+  );
+  act(() => scroll.reveal());
+  expect(readCommunicationSettingPage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () => finish({ items: [communications[2]!], nextCursor: null }));
+  expect(screen.getByText("order-shipped")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

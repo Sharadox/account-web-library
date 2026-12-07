@@ -1,14 +1,26 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { RuleList } from "@sharadox/account-web-library/rule-list";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const words = { "shop.spam": "No Spam", insults: "No Insults", "shop.mute": "Silence" };
 
 test("while the Rules are on their way: the heading at once, a skeleton for each value", () => {
-  render(<RuleList locale="en" applicationIdentifier="shop" rules={new Promise(() => {})} words={words} />);
+  render(
+    <RuleList
+      locale="en"
+      applicationIdentifier="shop"
+      rules={new Promise(() => {})}
+      words={words}
+      readRulePage={vi.fn()}
+    />,
+  );
   expect(screen.getByRole("heading", { name: "Rules" })).toBeTruthy();
   expect(screen.getAllByRole("status", { name: "Loading…" })).toHaveLength(1);
   expect(document.querySelectorAll("[aria-busy='true'] li")).toHaveLength(3);
@@ -20,13 +32,17 @@ test("each Rule in the Application's words, with its Punishments in the Applicat
       <RuleList
         locale="en"
         applicationIdentifier="shop"
-        rules={Promise.resolve([
-          { id: "1", identifier: "spam", punishments: [{ identifier: "ban", seconds: 7 * 86_400 }] },
-          { id: "2", identifier: "insults", punishments: [{ identifier: "ban", seconds: null }] },
-          { id: "3", identifier: "late-payment", punishments: [] },
-          { id: "4", identifier: "noise", punishments: [{ identifier: "mute", seconds: 3_600 }] },
-        ])}
+        rules={Promise.resolve({
+          items: [
+            { id: "1", identifier: "spam", punishments: [{ identifier: "ban", seconds: 7 * 86_400 }] },
+            { id: "2", identifier: "insults", punishments: [{ identifier: "ban", seconds: null }] },
+            { id: "3", identifier: "late-payment", punishments: [] },
+            { id: "4", identifier: "noise", punishments: [{ identifier: "mute", seconds: 3_600 }] },
+          ],
+          nextCursor: null,
+        })}
         words={words}
+        readRulePage={vi.fn()}
       />,
     ),
   );
@@ -41,7 +57,46 @@ test("each Rule in the Application's words, with its Punishments in the Applicat
 
 test("no Rules", async () => {
   await act(async () =>
-    render(<RuleList locale="pt" applicationIdentifier="shop" rules={Promise.resolve([])} words={{}} />),
+    render(
+      <RuleList
+        locale="pt"
+        applicationIdentifier="shop"
+        rules={Promise.resolve({ items: [], nextCursor: null })}
+        words={{}}
+        readRulePage={vi.fn()}
+      />,
+    ),
   );
   expect(screen.getByText("Nenhuma Regra.")).toBeTruthy();
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: {
+    items: { id: string; identifier: string; punishments: [] }[];
+    nextCursor: null;
+  }) => void = () => {};
+  const readRulePage = vi.fn(
+    () =>
+      new Promise<{ items: { id: string; identifier: string; punishments: [] }[]; nextCursor: null }>(
+        (resolve) => (finish = resolve),
+      ),
+  );
+  await act(async () =>
+    render(
+      <RuleList
+        locale="en"
+        applicationIdentifier="shop"
+        rules={Promise.resolve({ items: [{ id: "1", identifier: "spam", punishments: [] }], nextCursor: "2" })}
+        readRulePage={readRulePage}
+        words={words}
+      />,
+    ),
+  );
+  act(() => scroll.reveal());
+  expect(readRulePage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () => finish({ items: [{ id: "2", identifier: "noise", punishments: [] }], nextCursor: null }));
+  expect(screen.getByText("noise")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

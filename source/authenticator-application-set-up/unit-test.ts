@@ -41,7 +41,7 @@ test("a new secret to scan or type, kept nowhere until a right code turns it on"
     now: 0,
   });
   expect(added).toEqual({ added: true, authenticationMethodId: expect.any(String) });
-  const methods = await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId });
+  const methods = (await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId })).items;
   expect(methods.find(({ kind }) => kind === "authenticator-application")).toMatchObject({
     kind: "authenticator-application",
     required: true,

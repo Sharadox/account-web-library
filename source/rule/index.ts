@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
@@ -13,6 +13,11 @@ import type {
   RulePunishmentDelete,
   RulePunishmentSet,
 } from "@sharadox/account-web-library/rule/type";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
+
+/** No id: a list that must not be empty for `in`. */
+const NO_ID = "00000000-0000-7000-8000-000000000000";
 
 /** The longest Punishment, in seconds (the column is a 32-bit integer: about 68 years). */
 const LONGEST_PUNISHMENT = 2 ** 31 - 1;
@@ -187,20 +192,23 @@ export async function deleteRule(
 
 /**
  * An Application's public Rules and the Punishments they carry, by identifier, each with its duration.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const rules = await listRules(database, { applicationId }); // [{ id, identifier: "spam", punishments: [{ identifier: "ban", seconds: 86400 }] }]
  */
 export async function listRules(
   database: Kysely<AccountDatabase>,
-  { applicationId }: { applicationId: string },
-): Promise<DefinedRule[]> {
-  const rules = await database
-    .selectFrom("rule")
-    .select(["id", "identifier"])
-    .where("application_id", "=", applicationId)
-    .orderBy((expression) => expression.fn("lower", ["identifier"]))
-    .execute();
+  { applicationId, ...page }: { applicationId: string } & PageInput,
+): Promise<Page<DefinedRule>> {
+  const { items: rules, nextCursor } = await readPage(
+    database.selectFrom("rule").select(["id", "identifier"]).where("application_id", "=", applicationId),
+    [
+      { expression: sql`lower(identifier)`, direction: "asc", type: "text" },
+      { expression: sql.ref("id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
   const punishments = await database
     .selectFrom("rule_punishment")
     .innerJoin("rule", "rule.id", "rule_punishment.rule_id")
@@ -208,13 +216,15 @@ export async function listRules(
     .leftJoin("rule_punishment_duration", "rule_punishment_duration.rule_punishment_id", "rule_punishment.id")
     .select(["rule_punishment.rule_id", "punishment.identifier", "rule_punishment_duration.seconds"])
     .where("rule.application_id", "=", applicationId)
+    .where("rule.id", "in", [...rules.map(({ id }) => id), NO_ID])
     .orderBy((expression) => expression.fn("lower", ["punishment.identifier"]))
     .execute();
-  return rules.map(({ id, identifier }) => ({
+  const items = rules.map(({ id, identifier }) => ({
     id,
     identifier,
     punishments: punishments
       .filter(({ rule_id }) => rule_id === id)
       .map((punishment) => ({ identifier: punishment.identifier, seconds: punishment.seconds })),
   }));
+  return { items, nextCursor };
 }

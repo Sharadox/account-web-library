@@ -54,27 +54,47 @@ test("an account's Accesses in force, newest first, with which is current, their
   });
   expect(
     await listAccesses(memory.database, { accountId: ana.accountId, currentAccessId: current.accessId, now: 5_000 }),
-  ).toEqual([
-    {
-      id: key.accessId,
-      createdAt: new Date(2_000),
-      expiresAt: null,
-      current: false,
-      applicationIdentifier: "shop",
-      actions: [
-        { applicationIdentifier: "shop", actionIdentifier: "browse", way: "write" },
-        { applicationIdentifier: "shop", actionIdentifier: "order", way: "read" },
-        { applicationIdentifier: "shop", actionIdentifier: "order", way: "delete" },
-      ],
-    },
-    {
-      id: current.accessId,
-      createdAt: new Date(1_000),
-      expiresAt: new Date(100_000),
-      current: true,
-      applicationIdentifier: "shop",
-      actions: [],
-    },
-  ]);
-  expect(await listAccesses(memory.database, { accountId: bea.accountId })).toHaveLength(1);
+  ).toEqual({
+    nextCursor: null,
+    items: [
+      {
+        id: key.accessId,
+        createdAt: new Date(2_000),
+        expiresAt: null,
+        current: false,
+        applicationIdentifier: "shop",
+        actions: [
+          { applicationIdentifier: "shop", actionIdentifier: "browse", way: "write" },
+          { applicationIdentifier: "shop", actionIdentifier: "order", way: "read" },
+          { applicationIdentifier: "shop", actionIdentifier: "order", way: "delete" },
+        ],
+      },
+      {
+        id: current.accessId,
+        createdAt: new Date(1_000),
+        expiresAt: new Date(100_000),
+        current: true,
+        applicationIdentifier: "shop",
+        actions: [],
+      },
+    ],
+  });
+  expect((await listAccesses(memory.database, { accountId: bea.accountId })).items).toHaveLength(1);
+});
+
+test("Accesses come a page at a time, newest first, each with only its own Actions", async () => {
+  const ana = await createTestAccount(memory.database, "ana");
+  const applicationId = await createTestApplication(memory.database, ana.accountId);
+  const browse = await createTestAction(memory.database, { applicationId, identifier: "browse" });
+  const older = await createAccess(memory.database, { accountId: ana.accountId, applicationId, now: 1_000 });
+  const newer = await createAccess(memory.database, {
+    accountId: ana.accountId,
+    applicationId,
+    now: 2_000,
+    authorizations: [{ actionId: browse, way: "write" }],
+  });
+  const first = await listAccesses(memory.database, { accountId: ana.accountId, limit: 1 });
+  expect(first.items.map(({ id, actions }) => [id, actions.length])).toEqual([[newer.accessId, 1]]);
+  const second = await listAccesses(memory.database, { accountId: ana.accountId, cursor: first.nextCursor });
+  expect(second).toEqual({ items: [expect.objectContaining({ id: older.accessId, actions: [] })], nextCursor: null });
 });

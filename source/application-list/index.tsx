@@ -8,9 +8,14 @@ import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
+import type { Page } from "@sharadox/account-web-library/page/type";
 import type { ApplicationDetail, ApplicationListProperties } from "@sharadox/account-web-library/application-list/type";
 
-type ViewProperties = Omit<ApplicationListProperties, "applications"> & { applications?: ApplicationDetail[] };
+type ViewProperties = Omit<ApplicationListProperties, "applications"> & { applications?: Page<ApplicationDetail> };
+
+/** An empty page: a new Application's lists, until the page has them. */
+const NONE = { items: [], nextCursor: null };
 
 /** The list, with its Applications or (still on their way) a skeleton and Create Application waiting. */
 function ApplicationListView({
@@ -19,15 +24,18 @@ function ApplicationListView({
   words,
   createApplication,
   deleteApplication,
+  readApplicationPage,
   ...actions
 }: ViewProperties) {
-  const list = useOptimisticList(applications ?? [], (application) => application.identifier);
+  const pages = usePagedList(applications, readApplicationPage, (application) => application.identifier);
+  const list = useOptimisticList(pages.items ?? [], (application) => application.identifier);
   const run = useScreenAction(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   return (
     <IdentifierList
       locale={locale}
+      more={pages}
       description={say(text.applicationsText, locale)}
       addLabel={say(text.createApplication, locale)}
       fieldLabel={say(text.identifier, locale)}
@@ -59,14 +67,14 @@ function ApplicationListView({
             id: "",
             identifier,
             createdAt: new Date().toISOString(),
-            actions: [],
-            roles: [],
-            rules: [],
-            returnAddresses: [],
+            actions: NONE,
+            roles: NONE,
+            rules: NONE,
+            returnAddresses: NONE,
             hasSecret: false,
             languages: ["en"],
-            punishments: [],
-            issuedPunishments: [],
+            punishments: NONE,
+            issuedPunishments: NONE,
           },
           () => run(() => createApplication(identifier), common.created),
         )

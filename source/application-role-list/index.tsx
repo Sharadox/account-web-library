@@ -30,6 +30,8 @@ export function ApplicationRoleList({
   deleteRoleAction,
   addAccountRole,
   removeAccountRole,
+  readRoleMemberPage,
+  more,
 }: ApplicationRoleListProperties) {
   const list = useOptimisticList(roles, (role) => role.identifier);
   const run = useScreenAction(locale);
@@ -40,6 +42,7 @@ export function ApplicationRoleList({
   return (
     <IdentifierList
       locale={locale}
+      more={more}
       title={say(text.roles, locale)}
       addLabel={say(text.addRole, locale)}
       fieldLabel={say(text.identifier, locale)}
@@ -78,6 +81,7 @@ export function ApplicationRoleList({
                   {...part}
                   roleIdentifier={item.identifier}
                   members={item.members}
+                  readRoleMemberPage={readRoleMemberPage}
                   addAccountRole={addAccountRole}
                   removeAccountRole={removeAccountRole}
                 />
@@ -87,7 +91,7 @@ export function ApplicationRoleList({
         };
       })}
       onAdd={(identifier) =>
-        void list.add({ id: identifier, identifier, actions: [], members: [] }, () =>
+        void list.add({ id: identifier, identifier, actions: [], members: { items: [], nextCursor: null } }, () =>
           run(() => createRole({ applicationId, identifier }), common.added),
         )
       }

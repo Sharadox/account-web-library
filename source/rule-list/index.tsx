@@ -6,10 +6,20 @@ import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { describePunishments, punishmentWord } from "@sharadox/account-web-library/punishment-description";
 import styles from "./index.module.scss";
 import type { RuleListProperties } from "@sharadox/account-web-library/rule-list/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
 
-/** The Rules once they are there. */
-function LoadedRules({ locale, applicationIdentifier, rules, words }: RuleListProperties) {
-  const list = use(rules);
+/** A row of skeletons (the first said to be loading). */
+const skeletonRow = (locale: RuleListProperties["locale"], row: number) => (
+  <li key={`skeleton-${row}`} className={styles.rule}>
+    <SkeletonValue width="18ch" {...(row === 0 ? { label: say(ACCOUNT_WORDS.common.loading, locale) } : {})} />
+    <SkeletonValue width="12ch" />
+  </li>
+);
+
+/** The Rules once they are there, a page at a time. */
+function LoadedRules({ locale, applicationIdentifier, rules, words, readRulePage }: RuleListProperties) {
+  const pages = usePagedList(use(rules), readRulePage, ({ id }) => id);
+  const list = pages.items!;
   if (list.length === 0) return <p className={styles.empty}>{say(ACCOUNT_WORDS.rules.empty, locale)}</p>;
   return (
     <ul className={styles.list}>
@@ -23,6 +33,8 @@ function LoadedRules({ locale, applicationIdentifier, rules, words }: RuleListPr
           </span>
         </li>
       ))}
+      {pages.loading && skeletonRow(locale, 0)}
+      {pages.sentinel}
     </ul>
   );
 }
@@ -45,15 +57,7 @@ export function RuleList(properties: RuleListProperties) {
       <Suspense
         fallback={
           <ul className={styles.list} aria-busy="true">
-            {[0, 1, 2].map((row) => (
-              <li key={row} className={styles.rule}>
-                <SkeletonValue
-                  width="18ch"
-                  {...(row === 0 ? { label: say(ACCOUNT_WORDS.common.loading, locale) } : {})}
-                />
-                <SkeletonValue width="12ch" />
-              </li>
-            ))}
+            {[0, 1, 2].map((row) => skeletonRow(locale, row))}
           </ul>
         }
       >

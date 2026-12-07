@@ -65,12 +65,14 @@ test("an Email joins the account once its code is proven, and the account's othe
     },
   ]);
   expect(
-    await listApplicationCommunications(test_.server.database, {
-      accountId: ana.accountId,
-      applicationId: ana.applicationId,
-    }),
+    (
+      await listApplicationCommunications(test_.server.database, {
+        accountId: ana.accountId,
+        applicationId: ana.applicationId,
+      })
+    ).items,
   ).toEqual([expect.objectContaining({ identifier: "contact-added" })]);
-  const methods = await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId });
+  const methods = (await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId })).items;
   expect(methods.map((method) => (method.kind === "email" ? [method.address, method.required] : []))).toEqual([
     ["ana@example.com", false],
     ["new@example.com", true],
@@ -165,9 +167,11 @@ test("an account that turned it off for its Contact and in the Application isn't
   await added.deliver();
   expect(test_.communications).toEqual([]);
   expect(
-    await listApplicationCommunications(test_.server.database, {
-      accountId: ana.accountId,
-      applicationId: ana.applicationId,
-    }),
+    (
+      await listApplicationCommunications(test_.server.database, {
+        accountId: ana.accountId,
+        applicationId: ana.applicationId,
+      })
+    ).items,
   ).toEqual([]);
 });

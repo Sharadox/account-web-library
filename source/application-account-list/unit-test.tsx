@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { ApplicationAccountList } from "@sharadox/account-web-library/application-account-list";
 import type { ApplicationAccountListProperties } from "@sharadox/account-web-library/application-account-list/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 /** The Delete of the shop's card. */
 const cardDelete = () => within(screen.getAllByRole("listitem")[1]!).getByRole("button", { name: "Delete" });
@@ -25,8 +29,9 @@ const list = (properties: Partial<ApplicationAccountListProperties> = {}) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <ApplicationAccountList
       locale="en"
-      applicationAccounts={Promise.resolve(applicationAccounts)}
+      applicationAccounts={Promise.resolve({ items: applicationAccounts, nextCursor: null })}
       deleteApplicationAccount={vi.fn(async () => null)}
+      readApplicationAccountPage={vi.fn()}
       {...properties}
     />
   </ToastProvider>
@@ -73,7 +78,9 @@ test("Delete asks first; confirming takes it away at once, and a refusal brings 
 
 test("Cancel closes the question and keeps it", async () => {
   const deleteApplicationAccount = vi.fn();
-  await act(async () => render(list({ deleteApplicationAccount, applicationAccounts: Promise.resolve([]) })));
+  await act(async () =>
+    render(list({ deleteApplicationAccount, applicationAccounts: Promise.resolve({ items: [], nextCursor: null }) })),
+  );
   expect(screen.getByText("No Application Accounts.")).toBeTruthy();
   cleanup();
   await act(async () => render(list({ deleteApplicationAccount })));
@@ -83,4 +90,29 @@ test("Cancel closes the question and keeps it", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(deleteApplicationAccount).not.toHaveBeenCalled();
   expect(screen.getByText("shop")).toBeTruthy();
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: { items: (typeof applicationAccounts)[number][]; nextCursor: null }) => void = () => {};
+  const readApplicationAccountPage = vi.fn(
+    () =>
+      new Promise<{ items: (typeof applicationAccounts)[number][]; nextCursor: null }>((resolve) => (finish = resolve)),
+  );
+  await act(async () =>
+    render(
+      list({
+        readApplicationAccountPage,
+        applicationAccounts: Promise.resolve({ items: applicationAccounts, nextCursor: "2" }),
+      }),
+    ),
+  );
+  act(() => scroll.reveal());
+  expect(readApplicationAccountPage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () =>
+    finish({ items: [{ ...applicationAccounts[1]!, applicationId: "3", identifier: "blog" }], nextCursor: null }),
+  );
+  expect(screen.getByText("blog")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

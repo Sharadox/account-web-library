@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type {
   ApplicationAccountDelete,
@@ -5,6 +6,8 @@ import type {
 } from "@sharadox/account-web-library/application-account/type";
 import { removeFiles } from "@sharadox/account-web-library/file-delete";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 const isHosting = (server: AccountServer, identifier: string) =>
   identifier.toLowerCase() === server.application.identifier.toLowerCase();
@@ -12,15 +15,16 @@ const isHosting = (server: AccountServer, identifier: string) =>
 /**
  * An account's Application Accounts (the Applications it uses, by identifier), each marked when it is the hosting
  * Application's or the account owns the Application.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const applicationAccounts = await listApplicationAccounts(server, { accountId });
  */
 export async function listApplicationAccounts(
   server: AccountServer,
-  { accountId }: { accountId: string },
-): Promise<ApplicationAccountView[]> {
-  const rows = await server.database
+  { accountId, ...page }: { accountId: string } & PageInput,
+): Promise<Page<ApplicationAccountView>> {
+  const query = server.database
     .selectFrom("application_account")
     .innerJoin("application", "application.id", "application_account.application_id")
     .select([
@@ -29,16 +33,25 @@ export async function listApplicationAccounts(
       "application.owner_account_id",
       "application_account.created_at",
     ])
-    .where("application_account.account_id", "=", accountId)
-    .orderBy("application.identifier")
-    .execute();
-  return rows.map((row) => ({
-    applicationId: row.id,
-    identifier: row.identifier,
-    createdAt: row.created_at,
-    hosting: isHosting(server, row.identifier),
-    owned: row.owner_account_id === accountId,
-  }));
+    .where("application_account.account_id", "=", accountId);
+  const { items, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql.ref("application.identifier"), direction: "asc", type: "text" },
+      { expression: sql.ref("application.id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
+  return {
+    nextCursor,
+    items: items.map((row) => ({
+      applicationId: row.id,
+      identifier: row.identifier,
+      createdAt: row.created_at,
+      hosting: isHosting(server, row.identifier),
+      owned: row.owner_account_id === accountId,
+    })),
+  };
 }
 
 /**

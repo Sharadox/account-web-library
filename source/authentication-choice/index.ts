@@ -17,6 +17,7 @@ import type { AuthenticationState } from "@sharadox/account-web-library/authenti
 import { hintEmail } from "@sharadox/account-web-library/email-hint";
 import { identifierKey } from "@sharadox/account-web-library/identifier";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
+import { readEveryPage } from "@sharadox/account-web-library/page";
 
 /** Common providers, for an unknown Identifier's made-up Email. */
 const DECOY_DOMAINS = ["gmail.com", "outlook.com", "icloud.com", "proton.me", "yahoo.com", "hotmail.com"];
@@ -103,7 +104,9 @@ export async function authenticationChoices(
       ],
     };
   }
-  const methods = await listAuthenticationMethods(server.database, { accountId: state.accountId });
+  // Every method at once: confirming it's you lists them all.
+  const { accountId } = state;
+  const methods = await readEveryPage((page) => listAuthenticationMethods(server.database, { accountId, ...page }));
   const signedIn = state.purpose === "action";
   const identifying = identification.kind === "email" ? identification.address : undefined;
   const choices = methods.map((method) => {

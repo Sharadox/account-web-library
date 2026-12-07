@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { defineAction, deleteAction, listActions, setActionWays } from "@sharadox/account-web-library/action";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
@@ -34,7 +35,7 @@ test("the owner defines Actions with their ways (defining again sets them exactl
   });
   expect(again).toEqual({ defined: true, actionId: order.actionId });
   await defineAction(database, { ...actor, identifier: "browse", ways: { read: { requiresAuthentication: false } } });
-  expect(await listActions(database, { applicationId })).toEqual([
+  expect((await listActions(database, { applicationId })).items).toEqual([
     { id: expect.any(String), identifier: "browse", ways: [{ way: "read", requiresAuthentication: false }] },
     {
       id: order.actionId,
@@ -45,9 +46,14 @@ test("the owner defines Actions with their ways (defining again sets them exactl
       ],
     },
   ]);
+  expect(await readPagesOfOne((page) => listActions(database, { applicationId, ...page }))).toEqual(
+    (await listActions(database, { applicationId })).items,
+  );
   expect(await deleteAction(database, { ...actor, identifier: "ORDER" })).toEqual({ deleted: true });
   expect(await deleteAction(database, { ...actor, identifier: "order" })).toEqual({ deleted: false, reason: "none" });
-  expect((await listActions(database, { applicationId })).map(({ identifier }) => identifier)).toEqual(["browse"]);
+  expect((await listActions(database, { applicationId })).items.map(({ identifier }) => identifier)).toEqual([
+    "browse",
+  ]);
 });
 
 test("refuses anyone but the owner, identifiers that aren't identifiers, and an Action without a way", async () => {
@@ -94,7 +100,7 @@ test("the database refuses an Action left without a way", async () => {
   await inTransaction(database, (transaction) =>
     setActionWays(transaction, defined.actionId, { write: { requiresAuthentication: true } }),
   );
-  expect((await listActions(database, { applicationId }))[0]!.ways).toEqual([
+  expect((await listActions(database, { applicationId })).items[0]!.ways).toEqual([
     { way: "write", requiresAuthentication: true },
   ]);
 });
