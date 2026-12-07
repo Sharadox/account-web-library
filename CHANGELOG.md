@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.13.1
+
+Words for the refusal prohibition (one of the account's Roles prohibits it); AGENTS.md on 0008
+
 ## 0.13.0
 
 Audit columns on every table, the migration and protection libraries' too; an issued Punishment's end and an Access's expiry come after their creation (0008-audit-everywhere)

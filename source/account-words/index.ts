@@ -582,6 +582,7 @@ export const ACCOUNT_WORDS = {
     method: { en: "That method can't be used here.", pt: "Esse método não pode ser usado aqui." },
     confirmation: { en: "That isn't your identifier.", pt: "Esse não é o seu identificador." },
     notAllowed: { en: "Your Access isn't allowed to do that.", pt: "O seu Acesso não tem autorização para isso." },
+    prohibited: { en: "One of your Roles prohibits that.", pt: "Uma das suas Funções proíbe isso." },
     none: { en: "No code is waiting. Send a new one.", pt: "Nenhum código à espera. Envie um novo." },
     tooSoon: {
       en: "A code was just sent. Wait a minute before sending another.",
@@ -714,6 +715,7 @@ const REASONS: Record<string, Words> = {
   method: ACCOUNT_WORDS.error.method,
   confirmation: ACCOUNT_WORDS.error.confirmation,
   authorization: ACCOUNT_WORDS.error.notAllowed,
+  prohibition: ACCOUNT_WORDS.error.prohibited,
   action: ACCOUNT_WORDS.error.notAllowed,
   limit: ACCOUNT_WORDS.error.reviewLimit,
   required: ACCOUNT_WORDS.error.requiredCommunication,
