@@ -56,13 +56,16 @@ export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
 
 /**
  * The ways the Ban Role doesn't prohibit: an account under a Ban still sees its Ban, asks for a Punishment Review,
- * signs out and deletes its account (its one screen).
+ * downloads its data, reads and changes its Communication settings, signs out and deletes its account.
  */
 export const BAN_EXCEPTIONS: readonly AccountActionWay[] = [
   { actionIdentifier: "account-punishment", way: "read" },
   { actionIdentifier: "punishment-review", way: "create" },
   { actionIdentifier: "sign-in", way: "delete" },
   { actionIdentifier: "account", way: "delete" },
+  { actionIdentifier: "account-export", way: "read" },
+  { actionIdentifier: "communication-setting", way: "read" },
+  { actionIdentifier: "communication-setting", way: "write" },
 ];
 
 /** Actions of earlier versions of the server's Application that setting it up deletes when it finds them. */

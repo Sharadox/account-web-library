@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.15.1
+
+A banned account can download its data and read and change its Communication settings: BAN_EXCEPTIONS adds account-export:read, communication-setting:read and communication-setting:write, and migration 0011-ban-exception-add removes the Ban Role's Prohibitions of them in the account system's Application. BanScreen takes children: what else a banned account can still do (Download Data, its Communication settings), below.
+
 ## 0.15.0
 
 The audit columns are created_at, created_by, last_updated_at and last_updated_by (only actions are verbs; migration 0010-audit-column-rename renames them with their constraints, index and functions). last_updated_at and last_updated_by stay empty until a row's first update, whatever an insert says, and every update sets them; 0010 empties them on rows never changed. The test helper issueTestPunishment takes createdAt (was createAt).

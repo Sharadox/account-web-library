@@ -227,7 +227,8 @@ identifier, actions: { actionIdentifier, way, effect }[], memberCount }[]`, `fin
   Application, given by hand and by its issued Punishments in force.
 - `/account-application`: `ACCOUNT_ACTIONS` (the account system's own Actions, nouns with their ways, as `account`
   `{ read, delete }`), `BAN_EXCEPTIONS` (the ways the Ban Role doesn't prohibit: `account-punishment:read`,
-  `punishment-review:create`, `sign-in:delete`, `account:delete`), `OBSOLETE_ACCOUNT_ACTIONS` (deleted when found),
+  `punishment-review:create`, `sign-in:delete`, `account:delete`, `account-export:read`, `communication-setting:read` and
+  `:write`; migration 0011 removes the last three from an existing Ban Role), `OBSOLETE_ACCOUNT_ACTIONS` (deleted when found),
   `setUpAccountApplication(server, { ownerAccountId })` (idempotent: the account system's own Application, its Actions
   and ways, the Index Role permitting every way and given to every account, the Ban Role prohibiting every way but
   `BAN_EXCEPTIONS`, the Ban Punishment giving it, and its languages), `serverApplicationId(server)`. Migration 0007
@@ -498,8 +499,9 @@ locale)`, `AccountTheme({ theme })`.
 
 - `BanScreen({ locale, ban: Promise<{ endsAt, punishments: { issuedPunishmentId, applicationIdentifier,
 punishmentIdentifier, ruleIdentifier, endsAt, reviewCount }[] }>, words, requestPunishmentReview({ issuedPunishmentId,
-statement }), deleteAccount(), signOut(form), addAccountHref })`:
-  the only screen of a banned account (the countdown or "Permanent Ban", Punishment Reviews left of two).
+statement }), deleteAccount(), signOut(form), addAccountHref, children? })`:
+  the only screen of a banned account (the countdown or "Permanent Ban", Punishment Reviews left of two), with
+  `children` below for what else it can still do (Download Data, its Communication settings).
 - `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
   only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening

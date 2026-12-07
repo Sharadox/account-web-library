@@ -1749,6 +1749,25 @@ export const accountMigrations: Migration[] = [
       end $$;
     `,
   },
+  {
+    // A banned account can still download its data and read and change its Communication settings: the Ban Role of the
+    // account system's Application (the one with issued-punishment) prohibits those ways no more.
+    name: "0011-ban-exception-add",
+    sql: `
+      delete from role_action_read where id in (select link.id from role_action_read link
+        join role on role.id = link.role_id and role.identifier = 'ban'
+        join action_read way on way.id = link.action_read_id
+        join action on action.id = way.action_id and action.application_id = role.application_id
+        where action.identifier in ('account-export', 'communication-setting')
+          and role.application_id in (select application_id from action where identifier = 'issued-punishment'));
+      delete from role_action_write where id in (select link.id from role_action_write link
+        join role on role.id = link.role_id and role.identifier = 'ban'
+        join action_write way on way.id = link.action_write_id
+        join action on action.id = way.action_id and action.application_id = role.application_id
+        where action.identifier = 'communication-setting'
+          and role.application_id in (select application_id from action where identifier = 'issued-punishment'));
+    `,
+  },
 ];
 
 /**

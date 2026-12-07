@@ -143,3 +143,13 @@ test("Delete Account asks first; Sign Out sends its form", async () => {
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign Out" })));
   expect(signOut).toHaveBeenCalledOnce();
 });
+
+test("what a banned Account can still do besides (its data, its Communication settings) shows below, at once", () => {
+  render(
+    banScreen({
+      ban: new Promise(() => {}),
+      children: <section aria-label="Download Data">Download</section>,
+    }),
+  );
+  expect(screen.getByRole("region", { name: "Download Data" }).textContent).toBe("Download");
+});

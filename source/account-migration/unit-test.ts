@@ -87,6 +87,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0008-audit-everywhere",
     "0009-granular-punishment-actions",
     "0010-audit-column-rename",
+    "0011-ban-exception-add",
   ]);
   const tables = await sql<{
     name: string;
@@ -1460,6 +1461,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0008-audit-everywhere",
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
+      "0011-ban-exception-add",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1639,6 +1641,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0008-audit-everywhere",
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
+      "0011-ban-exception-add",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1883,6 +1886,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0008-audit-everywhere",
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
+      "0011-ban-exception-add",
     ]);
     for (const table of [
       "account_migration",
@@ -2046,6 +2050,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
     expect(await migrateAccount(old.database)).toEqual([
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
+      "0011-ban-exception-add",
     ]);
     const ways = async (application: string) =>
       (
@@ -2143,7 +2148,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       old.database,
     );
 
-    expect(await migrateAccount(old.database)).toEqual(["0010-audit-column-rename"]);
+    expect(await migrateAccount(old.database)).toEqual(["0010-audit-column-rename", "0011-ban-exception-add"]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
       await rows(sql`select identifier, created_at, created_by, last_updated_at, last_updated_by from rule order by 1`),
@@ -2236,6 +2241,108 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       await rows(sql`select string_agg(column_name || ':' || is_nullable, ',' order by column_name) as names
         from information_schema.columns where table_schema = 'index' and table_name = 'note'`),
     ).toEqual([{ names: "created_at:NO,created_by:YES,id:NO,last_updated_at:YES,last_updated_by:YES" }]);
+    expect(await migrateAccount(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0011 lets a banned account download its data and read and change its Communication settings in the account system's Application", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 10), { table: ACCOUNT_MIGRATION_TABLE });
+    const id = async (database: Kysely<AccountServerDatabase>, query: ReturnType<typeof sql<{ id: string }>>) =>
+      (await query.execute(database)).rows[0]!.id;
+    const owner = await old.database.transaction().execute(async (transaction) => {
+      const created = await id(transaction, sql`insert into account (name) values ('Ana') returning id`);
+      await sql`with identifier_row as (insert into identifier (value) values ('ana') returning id)
+        insert into account_identifier (account_id, identifier_id) select ${created}, id from identifier_row`.execute(
+        transaction,
+      );
+      await sql`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, 'ana@example.com' from contact_row),
+        link as (insert into account_contact (account_id, contact_id) select ${created}, id from contact_row returning id),
+        method as (insert into authentication_method (account_id) values (${created}) returning id)
+        insert into contact_authentication_method (authentication_method_id, account_contact_id)
+        select method.id, link.id from method, link`.execute(transaction);
+      return created;
+    });
+    // The account system's Application (it has issued-punishment) and another one, each with the same Actions, its
+    // Index Role permitting and its Ban Role prohibiting every way.
+    const wanted = [
+      ["account", "read"],
+      ["account-export", "read"],
+      ["communication-setting", "read"],
+      ["communication-setting", "write"],
+      ["issued-punishment", "read"],
+    ] as const;
+    const [site, shop] = await old.database.transaction().execute(async (transaction) => {
+      const made: string[] = [];
+      for (const identifier of ["site", "shop"]) {
+        const application = await id(
+          transaction,
+          sql`insert into application (identifier, owner_account_id) values (${identifier}, ${owner}) returning id`,
+        );
+        made.push(application);
+        const roles = [];
+        for (const [role, effect] of [
+          ["index", "permission"],
+          ["ban", "prohibition"],
+        ] as const)
+          roles.push({
+            id: await id(
+              transaction,
+              sql`insert into role (application_id, identifier) values (${application}, ${role}) returning id`,
+            ),
+            effect,
+          });
+        for (const [action, way] of wanted) {
+          if (identifier === "shop" && action === "issued-punishment") continue;
+          await sql`insert into action (application_id, identifier) values (${application}, ${action})
+            on conflict do nothing`.execute(transaction);
+          const actionId = await id(
+            transaction,
+            sql`select id from action where application_id = ${application} and identifier = ${action}`,
+          );
+          const wayId = await id(
+            transaction,
+            sql`insert into ${sql.table(`action_${way}`)} (action_id) values (${actionId}) returning id`,
+          );
+          for (const role of roles) {
+            const link = await id(
+              transaction,
+              sql`insert into ${sql.table(`role_action_${way}`)} (role_id, ${sql.ref(`action_${way}_id`)})
+                values (${role.id}, ${wayId}) returning id`,
+            );
+            await sql`insert into ${sql.table(`role_action_${way}_${role.effect}`)} (${sql.ref(`role_action_${way}_id`)})
+              values (${link})`.execute(transaction);
+          }
+        }
+      }
+      return made;
+    });
+    expect(await migrateAccount(old.database)).toEqual(["0011-ban-exception-add"]);
+    const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
+      (
+        await sql<{ link: string }>`select a.identifier || ':' || l.way as link from role r
+          join (select role_id, action_read_id as way_id, 'read' as way, id from role_action_read
+            union all select role_id, action_write_id, 'write', id from role_action_write) l on l.role_id = r.id
+          join (select id, action_id from action_read union all select id, action_id from action_write) w on w.id = l.way_id
+          join action a on a.id = w.action_id
+          where r.application_id = ${application} and r.identifier = ${role}
+            and (exists (select 1 from role_action_read_permission p where p.role_action_read_id = l.id and ${effect} = 'permission')
+              or exists (select 1 from role_action_write_permission p where p.role_action_write_id = l.id and ${effect} = 'permission')
+              or exists (select 1 from role_action_read_prohibition p where p.role_action_read_id = l.id and ${effect} = 'prohibition')
+              or exists (select 1 from role_action_write_prohibition p where p.role_action_write_id = l.id and ${effect} = 'prohibition'))
+          order by 1`.execute(old.database)
+      ).rows.map(({ link }) => link);
+    const all = wanted.map(([action, way]) => `${action}:${way}`).sort();
+    // The Ban Role of the account system's Application prohibits them no more; nothing else changes.
+    expect(await links(site!, "ban", "prohibition")).toEqual(["account:read", "issued-punishment:read"]);
+    expect(await links(site!, "index", "permission")).toEqual(all);
+    // Another Application's Roles are its owner's: untouched.
+    expect(await links(shop!, "ban", "prohibition")).toEqual(all.filter((link) => link !== "issued-punishment:read"));
     expect(await migrateAccount(old.database)).toEqual([]);
   } finally {
     await old.close();
