@@ -27,7 +27,7 @@ export async function listApplicationAccounts(
       "application.id",
       "application.identifier",
       "application.owner_account_id",
-      "application_account.create_at",
+      "application_account.created_at",
     ])
     .where("application_account.account_id", "=", accountId)
     .orderBy("application.identifier")
@@ -35,7 +35,7 @@ export async function listApplicationAccounts(
   return rows.map((row) => ({
     applicationId: row.id,
     identifier: row.identifier,
-    createdAt: row.create_at,
+    createdAt: row.created_at,
     hosting: isHosting(server, row.identifier),
     owned: row.owner_account_id === accountId,
   }));

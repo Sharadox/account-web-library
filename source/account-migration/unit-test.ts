@@ -86,6 +86,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0007-role-and-way",
     "0008-audit-everywhere",
     "0009-granular-punishment-actions",
+    "0010-audit-column-rename",
   ]);
   const tables = await sql<{
     name: string;
@@ -272,7 +273,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
   // No column is null for a fact: only the audit columns naming who, null when nobody (a system job) or gone.
   const nullable = await sql<{ name: string }>`select distinct column_name as name from information_schema.columns
     where table_schema = 'index' and is_nullable = 'YES' order by 1`.execute(memory.database);
-  expect(nullable.rows).toEqual([{ name: "create_by" }, { name: "last_update_by" }]);
+  expect(nullable.rows).toEqual([{ name: "created_by" }, { name: "last_updated_at" }, { name: "last_updated_by" }]);
 });
 
 test("ids are UUIDv7, made by the database", async () => {
@@ -1458,6 +1459,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0007-role-and-way",
       "0008-audit-everywhere",
       "0009-granular-punishment-actions",
+      "0010-audit-column-rename",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1636,6 +1638,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0007-role-and-way",
       "0008-audit-everywhere",
       "0009-granular-punishment-actions",
+      "0010-audit-column-rename",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1732,7 +1735,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
     ]);
     // Issued Punishments keep their ids, Identifier, Contacts and reviews; an end is a row of its own.
     expect(
-      await rows(sql`select issued.id, punishment.identifier, rule.identifier as rule, issued.create_at, issued_end.ends_at
+      await rows(sql`select issued.id, punishment.identifier, rule.identifier as rule, issued.created_at, issued_end.ends_at
         from issued_punishment issued join punishment on punishment.id = issued.punishment_id join rule on rule.id = issued.rule_id
         left join issued_punishment_end issued_end on issued_end.issued_punishment_id = issued.id order by issued.id`),
     ).toEqual(
@@ -1741,10 +1744,10 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
           id: issued.id,
           identifier: "ban",
           rule: "spam",
-          create_at: new Date("2026-03-01T00:00:00Z"),
+          created_at: new Date("2026-03-01T00:00:00Z"),
           ends_at: new Date("2026-03-01T01:00:00Z"),
         },
-        { id: permanent.id, identifier: "ban", rule: "spam", create_at: expect.any(Date), ends_at: null },
+        { id: permanent.id, identifier: "ban", rule: "spam", created_at: expect.any(Date), ends_at: null },
       ].sort((first, second) => first.id.localeCompare(second.id)),
     );
     expect(await rows(sql`select issued_punishment_id from issued_punishment_identifier`)).toEqual([
@@ -1753,27 +1756,27 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
     expect(await rows(sql`select issued_punishment_id from issued_punishment_contact`)).toEqual([
       { issued_punishment_id: issued.id },
     ]);
-    expect(await rows(sql`select issued_punishment_id, create_at from punishment_review`)).toEqual([
-      { issued_punishment_id: issued.id, create_at: expect.any(Date) },
+    expect(await rows(sql`select issued_punishment_id, created_at from punishment_review`)).toEqual([
+      { issued_punishment_id: issued.id, created_at: expect.any(Date) },
     ]);
-    expect(await rows(sql`select create_at from punishment_review_decision`)).toEqual([
-      { create_at: new Date("2026-03-01T00:30:00Z") },
+    expect(await rows(sql`select created_at from punishment_review_decision`)).toEqual([
+      { created_at: new Date("2026-03-01T00:30:00Z") },
     ]);
     // Audit: a row's creation is its old creation time, else its UUIDv7's; nobody known made it.
     expect(
-      await rows(sql`select create_at, last_update_at, create_by, last_update_by from account where id = ${ana}`),
+      await rows(sql`select created_at, last_updated_at, created_by, last_updated_by from account where id = ${ana}`),
     ).toEqual([
       {
-        create_at: new Date("2026-01-02T03:04:05Z"),
-        last_update_at: new Date("2026-01-02T03:04:05Z"),
-        create_by: null,
-        last_update_by: null,
+        created_at: new Date("2026-01-02T03:04:05Z"),
+        last_updated_at: null,
+        created_by: null,
+        last_updated_by: null,
       },
     ]);
     expect(
-      await rows(sql`select create_at = uuid_extract_timestamp(id) as from_id, last_update_at = create_at as same
+      await rows(sql`select created_at = uuid_extract_timestamp(id) as from_id, last_updated_at is null as never_updated
         from account_identifier where account_id = ${ana}`),
-    ).toEqual([{ from_id: true, same: true }]);
+    ).toEqual([{ from_id: true, never_updated: true }]);
     // No name keeps an old word.
     expect(
       await rows(sql`select name from (
@@ -1784,7 +1787,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
         union all select proname from pg_proc where pronamespace = 'index'::regnamespace
         union all select tgname from pg_trigger where not tgisinternal
       ) names where name like '%authorization_group%' or name like '%punishment_type%' or name like '%membership%'
-        or name like '%created_at%' or name like 'punishment_identifier_punishment%' or name like 'punishment_contact%'
+        or name ~ '(create_at|create_by|last_update_(at|by))' or name like 'punishment_identifier_punishment%' or name like 'punishment_contact%'
         or name in ('punishment_identifier', 'access_action', 'authentication_required_action', 'duration_seconds',
           'read_at', 'sent_at', 'decided_at')`),
     ).toEqual([]);
@@ -1798,20 +1801,20 @@ test("every table, the migration and protection libraries' too, keeps who made a
   const columns = await sql<{ table: string; columns: string }>`select table_name as table,
       string_agg(column_name || ':' || is_nullable || ':' || coalesce(column_default, '-'), ',' order by column_name) as columns
     from information_schema.columns where table_schema = 'index'
-      and column_name in ('create_at', 'create_by', 'last_update_at', 'last_update_by')
+      and column_name in ('created_at', 'created_by', 'last_updated_at', 'last_updated_by')
     group by table_name order by table_name`.execute(memory.database);
   const tables = await sql<{ name: string }>`select table_name as name from information_schema.tables
     where table_schema = 'index' order by 1`.execute(memory.database);
   expect(columns.rows.map(({ table }) => table)).toEqual(tables.rows.map(({ name }) => name));
   for (const { columns: shape } of columns.rows)
-    expect(shape).toBe("create_at:NO:now(),create_by:YES:-,last_update_at:NO:-,last_update_by:YES:-");
+    expect(shape).toBe("created_at:NO:now(),created_by:YES:-,last_updated_at:YES:-,last_updated_by:YES:-");
   const triggers = await sql<{ count: number }>`select count(*)::int as count from information_schema.triggers
     where trigger_schema = 'index' and trigger_name = 'audit' and event_manipulation = 'UPDATE'`.execute(
     memory.database,
   );
   expect(triggers.rows).toEqual([{ count: columns.rows.length }]);
 
-  // Made as an Application Account: it is who made it and last changed it, then.
+  // Made as an Application Account: it is who made it; nobody has changed it yet, whatever the insert said.
   const ana = await account("ana");
   const shop = await application(ana.accountId);
   const { id: acting } = await memory.database
@@ -1822,25 +1825,36 @@ test("every table, the migration and protection libraries' too, keeps who made a
   const audit = () =>
     memory.database
       .selectFrom("rule")
-      .select(["create_at", "create_by", "last_update_at", "last_update_by"])
+      .select(["created_at", "created_by", "last_updated_at", "last_updated_by"])
       .executeTakeFirstOrThrow();
   await asActor(memory.database, { accountId: ana.accountId, applicationId: shop }, async (transaction) => {
     expect(await readActor(transaction)).toBe(acting);
-    await transaction.insertInto("rule").values({ application_id: shop, identifier: "spam" }).execute();
+    await sql`insert into rule (application_id, identifier, last_updated_at, last_updated_by)
+      values (${shop}, 'spam', now(), ${acting})`.execute(transaction);
   });
   expect(await readActor(memory.database)).toBeNull();
   const made = await audit();
   expect(made).toEqual({
-    create_at: made.create_at,
-    create_by: acting,
-    last_update_at: made.create_at,
-    last_update_by: acting,
+    created_at: made.created_at,
+    created_by: acting,
+    last_updated_at: null,
+    last_updated_by: null,
   });
-  // Changed by nobody (a system job): the last change is nobody's, at its time; who made it and when stay.
-  await memory.database.updateTable("rule").set({ identifier: "Spam" }).execute();
+  // Its first change sets both, the actor's; who made it and when stay.
+  await asActor(memory.database, { accountId: ana.accountId, applicationId: shop }, (transaction) =>
+    transaction.updateTable("rule").set({ identifier: "SPAM" }).execute(),
+  );
+  const first = await audit();
+  expect(first).toMatchObject({ created_at: made.created_at, created_by: acting, last_updated_by: acting });
+  expect(first.last_updated_at!.getTime()).toBeGreaterThanOrEqual(made.created_at.getTime());
+  // Changed by nobody (a system job): the last change is nobody's, at its time; who made it and when stay, even when
+  // the update tries to change them.
+  await sql`update rule set identifier = 'Spam', created_at = now() - interval '1 day', created_by = null`.execute(
+    memory.database,
+  );
   const changed = await audit();
-  expect(changed).toMatchObject({ create_at: made.create_at, create_by: acting, last_update_by: null });
-  expect(changed.last_update_at.getTime()).toBeGreaterThan(made.create_at.getTime());
+  expect(changed).toMatchObject({ created_at: made.created_at, created_by: acting, last_updated_by: null });
+  expect(changed.last_updated_at!.getTime()).toBeGreaterThan(first.last_updated_at!.getTime());
   // An update that changes nothing is no change.
   await memory.database.updateTable("rule").set({ identifier: "Spam" }).execute();
   expect(await audit()).toEqual(changed);
@@ -1850,7 +1864,7 @@ test("every table, the migration and protection libraries' too, keeps who made a
   );
   const before = await audit();
   await memory.database.deleteFrom("application_account").where("id", "=", acting).execute();
-  expect(await audit()).toEqual({ ...before, create_by: null, last_update_by: null });
+  expect(await audit()).toEqual({ ...before, created_by: null, last_updated_by: null });
   await expect(
     asActor(memory.database, { accountId: ana.accountId, applicationId: shop }, async () => undefined),
   ).rejects.toThrow("the account has no Application Account in that Application");
@@ -1865,7 +1879,11 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       .insertInto("rate_limit_bucket")
       .values({ key: "k", tokens: 1, updated_at: new Date(5_000) })
       .execute();
-    expect(await migrateAccount(old.database)).toEqual(["0008-audit-everywhere", "0009-granular-punishment-actions"]);
+    expect(await migrateAccount(old.database)).toEqual([
+      "0008-audit-everywhere",
+      "0009-granular-punishment-actions",
+      "0010-audit-column-rename",
+    ]);
     for (const table of [
       "account_migration",
       "protection_migration",
@@ -1875,23 +1893,23 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
     ] as const) {
       const { rows } = await sql<{ name: string }>`select column_name as name from information_schema.columns
         where table_schema = 'index' and table_name = ${table}
-          and column_name in ('create_at', 'create_by', 'last_update_at', 'last_update_by') order by 1`.execute(
+          and column_name in ('created_at', 'created_by', 'last_updated_at', 'last_updated_by') order by 1`.execute(
         old.database,
       );
       expect(
         rows.map(({ name }) => name),
         table,
-      ).toEqual(["create_at", "create_by", "last_update_at", "last_update_by"]);
+      ).toEqual(["created_at", "created_by", "last_updated_at", "last_updated_by"]);
     }
     // The libraries keep writing their own rows: the protection library's rate limit, and migrating again.
     await old.database.updateTable("rate_limit_bucket").set({ tokens: 2 }).where("key", "=", "k").execute();
     const bucket = (
       await sql<{
-        create_at: Date;
-        last_update_at: Date;
-      }>`select create_at, last_update_at from rate_limit_bucket`.execute(old.database)
+        created_at: Date;
+        last_updated_at: Date;
+      }>`select created_at, last_updated_at from rate_limit_bucket`.execute(old.database)
     ).rows[0]!;
-    expect(bucket.last_update_at.getTime()).toBeGreaterThanOrEqual(bucket.create_at.getTime());
+    expect(bucket.last_updated_at.getTime()).toBeGreaterThanOrEqual(bucket.created_at.getTime());
     expect(await migrateAccount(old.database)).toEqual([]);
     expect(await migrateProtection(old.database)).toEqual([]);
   } finally {
@@ -1914,7 +1932,7 @@ test("a time that must come after a row's creation does: an issued Punishment's 
     .executeTakeFirstOrThrow();
   const { id: issuedId } = await memory.database
     .insertInto("issued_punishment")
-    .values({ punishment_id: punishmentId, rule_id: ruleId, create_at: new Date(10_000) })
+    .values({ punishment_id: punishmentId, rule_id: ruleId, created_at: new Date(10_000) })
     .returning("id")
     .executeTakeFirstOrThrow();
   for (const ends_at of [new Date(10_000), new Date(9_000)])
@@ -1940,7 +1958,7 @@ test("a time that must come after a row's creation does: an issued Punishment's 
   ).toMatch(/after/);
   const { id: accessId } = await memory.database
     .insertInto("access")
-    .values({ account_id: ana.accountId, application_id: shop, token_hash: "h", create_at: new Date(10_000) })
+    .values({ account_id: ana.accountId, application_id: shop, token_hash: "h", created_at: new Date(10_000) })
     .returning("id")
     .executeTakeFirstOrThrow();
   expect(
@@ -2025,7 +2043,10 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       }
       return made;
     });
-    expect(await migrateAccount(old.database)).toEqual(["0009-granular-punishment-actions"]);
+    expect(await migrateAccount(old.database)).toEqual([
+      "0009-granular-punishment-actions",
+      "0010-audit-column-rename",
+    ]);
     const ways = async (application: string) =>
       (
         await sql<{ way: string }>`select a.identifier || ':' || w.way || ':' || w.authenticated as way from action a
@@ -2065,6 +2086,156 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
     expect(await links("ban", "prohibition")).toBe(5);
     expect(await links("index", "prohibition")).toBe(0);
     expect(await links("ban", "permission")).toBe(0);
+    expect(await migrateAccount(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0010 names the audit columns created_at, created_by, last_updated_at and last_updated_by; a row never changed has no last change", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 9), { table: ACCOUNT_MIGRATION_TABLE });
+    const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
+    const [owner] = await old.database.transaction().execute(async (transaction) => {
+      const created = (
+        await sql<{ id: string }>`insert into account (name) values ('Ana') returning id`.execute(transaction)
+      ).rows[0]!.id;
+      await sql`with identifier_row as (insert into identifier (value) values ('ana') returning id)
+        insert into account_identifier (account_id, identifier_id) select ${created}, id from identifier_row`.execute(
+        transaction,
+      );
+      await sql`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, 'ana@example.com' from contact_row),
+        link as (insert into account_contact (account_id, contact_id) select ${created}, id from contact_row returning id),
+        method as (insert into authentication_method (account_id) values (${created}) returning id)
+        insert into contact_authentication_method (authentication_method_id, account_contact_id)
+        select method.id, link.id from method, link`.execute(transaction);
+      return [created];
+    });
+    const shop = (
+      await rows(
+        sql<{
+          id: string;
+        }>`insert into application (identifier, owner_account_id) values ('shop', ${owner}) returning id`,
+      )
+    )[0]!.id;
+    const acting = (
+      await rows(
+        sql<{ id: string }>`insert into application_account (account_id, application_id) values (${owner}, ${shop})
+          returning id`,
+      )
+    )[0]!.id;
+    // Two Rules made as the Application Account: spam never changed, rudeness changed later by a system job.
+    await old.database.transaction().execute(async (transaction) => {
+      await sql`select set_config('index.actor', ${acting}, true)`.execute(transaction);
+      await sql`insert into rule (application_id, identifier, create_at)
+        values (${shop}, 'spam', '2026-01-02T03:04:05Z'), (${shop}, 'rudeness', '2026-01-02T03:04:05Z')`.execute(
+        transaction,
+      );
+    });
+    await sql`update rule set identifier = 'Rudeness' where identifier = 'rudeness'`.execute(old.database);
+    const changedAt = (
+      await rows(sql<{ at: Date }>`select last_update_at as at from rule where identifier = 'Rudeness'`)
+    )[0]!.at;
+    await sql`insert into rate_limit_bucket (key, tokens, updated_at) values ('k', 1, ${new Date(5_000)})`.execute(
+      old.database,
+    );
+
+    expect(await migrateAccount(old.database)).toEqual(["0010-audit-column-rename"]);
+    // Every value kept under its new name; a row never changed has no last change.
+    expect(
+      await rows(sql`select identifier, created_at, created_by, last_updated_at, last_updated_by from rule order by 1`),
+    ).toEqual([
+      {
+        identifier: "Rudeness",
+        created_at: new Date("2026-01-02T03:04:05Z"),
+        created_by: acting,
+        last_updated_at: changedAt,
+        last_updated_by: null,
+      },
+      {
+        identifier: "spam",
+        created_at: new Date("2026-01-02T03:04:05Z"),
+        created_by: acting,
+        last_updated_at: null,
+        last_updated_by: null,
+      },
+    ]);
+    expect(
+      await rows(sql`select count(*)::int as count from account where last_updated_at is not null
+        or last_updated_by is not null`),
+    ).toEqual([{ count: 0 }]);
+    // No column, constraint, index or function keeps an old name.
+    expect(
+      await rows(sql`select name from (
+        select column_name as name from information_schema.columns where table_schema = 'index'
+        union all select conname from pg_constraint where connamespace = 'index'::regnamespace
+        union all select indexname from pg_indexes where schemaname = 'index'
+        union all select proname from pg_proc where pronamespace = 'index'::regnamespace
+        union all select proname || ':source' from pg_proc where pronamespace = 'index'::regnamespace
+          and prosrc ~ '(create_at|create_by|last_update_)'
+      ) names where name ~ '(create_at|create_by|last_update_)'`),
+    ).toEqual([]);
+    expect(
+      await rows(sql`select conname as name from pg_constraint where conrelid = 'rule'::regclass
+        and conname ~ '_(created|last_updated)_' order by 1`),
+    ).toEqual([
+      { name: "rule_created_at_not_null" },
+      { name: "rule_created_by_fkey" },
+      { name: "rule_last_updated_by_fkey" },
+    ]);
+    expect(
+      await rows(
+        sql`select indexname as name from pg_indexes where indexname = 'application_communication_account_created_at'`,
+      ),
+    ).toEqual([{ name: "application_communication_account_created_at" }]);
+    // Only the 4 audit columns may be empty.
+    expect(
+      await rows(sql`select distinct column_name as name from information_schema.columns
+        where table_schema = 'index' and is_nullable = 'YES' order by 1`),
+    ).toEqual([{ name: "created_by" }, { name: "last_updated_at" }, { name: "last_updated_by" }]);
+
+    // From now on: an insert leaves the last change empty, whatever it says; an update fills it.
+    await sql`insert into rule (application_id, identifier, last_updated_at, last_updated_by)
+      values (${shop}, 'troll', now(), ${acting})`.execute(old.database);
+    const troll = async () =>
+      (
+        await rows(
+          sql<{ last_updated_at: Date | null; last_updated_by: string | null }>`select last_updated_at, last_updated_by
+            from rule where lower(identifier) = 'troll'`,
+        )
+      )[0]!;
+    expect(await troll()).toEqual({ last_updated_at: null, last_updated_by: null });
+    await old.database.transaction().execute(async (transaction) => {
+      await sql`select set_config('index.actor', ${acting}, true)`.execute(transaction);
+      await sql`update rule set identifier = 'Troll' where identifier = 'troll'`.execute(transaction);
+    });
+    expect(await troll()).toEqual({ last_updated_at: expect.any(Date), last_updated_by: acting });
+
+    // The protection library's rate-limit bucket keeps its own updated_at (when it last counted the tokens) beside
+    // the audit columns, and its writes keep working.
+    expect(
+      await rows(sql`select string_agg(column_name, ',' order by column_name) as names from information_schema.columns
+        where table_schema = 'index' and table_name = 'rate_limit_bucket'`),
+    ).toEqual([{ names: "created_at,created_by,id,key,last_updated_at,last_updated_by,tokens,updated_at" }]);
+    await old.database
+      .updateTable("rate_limit_bucket")
+      .set({ tokens: 2, updated_at: new Date(7_000) })
+      .where("key", "=", "k")
+      .execute();
+    expect(
+      await rows(sql`select updated_at, last_updated_at is not null as changed from rate_limit_bucket where key = 'k'`),
+    ).toEqual([{ updated_at: new Date(7_000), changed: true }]);
+
+    // A table made later gets the same audit columns.
+    await sql`create table note (id uuid primary key default uuidv7())`.execute(old.database);
+    await sql`select audit_columns('note')`.execute(old.database);
+    expect(
+      await rows(sql`select string_agg(column_name || ':' || is_nullable, ',' order by column_name) as names
+        from information_schema.columns where table_schema = 'index' and table_name = 'note'`),
+    ).toEqual([{ names: "created_at:NO,created_by:YES,id:NO,last_updated_at:YES,last_updated_by:YES" }]);
     expect(await migrateAccount(old.database)).toEqual([]);
   } finally {
     await old.close();

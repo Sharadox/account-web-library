@@ -26,14 +26,14 @@ test("an account's active issued Punishments, through its Identifier and its Con
   const warning = await issueTestPunishment(memory.database, {
     rule: rudeness,
     identifierIds: [ana.identifierId],
-    createAt: new Date(0),
+    createdAt: new Date(0),
     endsAt: new Date(10_000),
   });
   const ban = await issueTestPunishment(memory.database, {
     rule: spam,
     identifierIds: [ana.identifierId],
     contactIds: [ana.contactId],
-    createAt: new Date(1),
+    createdAt: new Date(1),
   });
   await issueTestPunishment(memory.database, {
     rule: spam,
@@ -44,7 +44,7 @@ test("an account's active issued Punishments, through its Identifier and its Con
   const elsewhere = await issueTestPunishment(memory.database, {
     rule: troll,
     contactIds: [ana.contactId],
-    createAt: new Date(2),
+    createdAt: new Date(2),
   });
   await memory.database
     .insertInto("punishment_review")
@@ -93,13 +93,13 @@ test("an Application's owner lists every Punishment it issued, ended ones too, w
   const ended = await issueTestPunishment(memory.database, {
     rule: spam,
     identifierIds: [ana.identifierId],
-    createAt: new Date(0),
+    createdAt: new Date(0),
     endsAt: new Date(1_000),
   });
   const lasting = await issueTestPunishment(memory.database, {
     rule: fraud,
     contactIds: [ana.contactId],
-    createAt: new Date(5),
+    createdAt: new Date(5),
   });
   await memory.database
     .insertInto("punishment_review")

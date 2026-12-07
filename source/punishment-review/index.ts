@@ -38,7 +38,7 @@ export async function requestPunishmentReview(
   if (punishment.reviewCount >= PUNISHMENT_REVIEW_LIMIT) return { requested: false, reason: "limit" };
   const review = await database
     .insertInto("punishment_review")
-    .values({ issued_punishment_id: issuedPunishmentId, statement: text, create_at: new Date(now) })
+    .values({ issued_punishment_id: issuedPunishmentId, statement: text, created_at: new Date(now) })
     .returning("id")
     .executeTakeFirstOrThrow();
   return { requested: true, punishmentReviewId: review.id };
@@ -65,11 +65,11 @@ export async function listPunishmentReviews(
       "punishment_review.id",
       "punishment_review.issued_punishment_id",
       "punishment_review.statement",
-      "punishment_review.create_at",
+      "punishment_review.created_at",
       "application.identifier as application_identifier",
       "punishment.identifier as punishment_identifier",
       "rule.identifier as rule_identifier",
-      "punishment_review_decision.create_at as decided_at",
+      "punishment_review_decision.created_at as decided_at",
       expression
         .selectFrom("issued_punishment_identifier")
         .innerJoin("identifier", "identifier.id", "issued_punishment_identifier.identifier_id")
@@ -80,7 +80,7 @@ export async function listPunishmentReviews(
     ])
     .where("application.owner_account_id", "=", actorAccountId)
     .orderBy((expression) => expression("punishment_review_decision.id", "is not", null))
-    .orderBy("punishment_review.create_at", "desc")
+    .orderBy("punishment_review.created_at", "desc")
     .execute();
   return rows.map((row) => ({
     id: row.id,
@@ -90,7 +90,7 @@ export async function listPunishmentReviews(
     ruleIdentifier: row.rule_identifier,
     identifier: row.identifier,
     statement: row.statement,
-    createdAt: row.create_at,
+    createdAt: row.created_at,
     decision: row.decided_at === null ? null : { outcome: "upheld", decidedAt: row.decided_at },
   }));
 }

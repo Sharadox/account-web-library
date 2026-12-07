@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.15.0
+
+The audit columns are created_at, created_by, last_updated_at and last_updated_by (only actions are verbs; migration 0010-audit-column-rename renames them with their constraints, index and functions). last_updated_at and last_updated_by stay empty until a row's first update, whatever an insert says, and every update sets them; 0010 empties them on rows never changed. The test helper issueTestPunishment takes createdAt (was createAt).
+
 ## 0.14.0
 
 Punishment work has its own Actions and ways, as granular as possible: punishment:create (was punishment:write), punishment-role:create and :delete, rule-punishment:write and :delete. Migration 0009 seeds them in the account system's Application (Index Role permits, Ban Role prohibits each) and removes punishment:write.

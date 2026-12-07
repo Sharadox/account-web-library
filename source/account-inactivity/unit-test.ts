@@ -64,7 +64,7 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   const quiet = quietAccount.accountId;
   // A row's creation time never changes (the audit trigger keeps it); a test sets it with the trigger off.
   await sql`alter table account disable trigger audit`.execute(server.database);
-  await sql`update account set create_at = '2028-11-01T23:30:00Z' where id = ${quiet}`.execute(server.database);
+  await sql`update account set created_at = '2028-11-01T23:30:00Z' where id = ${quiet}`.execute(server.database);
   await sql`alter table account enable trigger audit`.execute(server.database);
   const off = { accountId: quiet, identifier: "inactivity-warning" };
   const applicationId = await createTestApplication(server.database, quiet);

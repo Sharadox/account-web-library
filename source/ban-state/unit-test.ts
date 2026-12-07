@@ -19,7 +19,7 @@ const banned = async (ownerId: string, contactId: string, identifier: string, en
     identifier,
     punishment: ban ? BAN_PUNISHMENT : "warning",
   });
-  return issueTestPunishment(memory.database, { rule, contactIds: [contactId], createAt: new Date(0), endsAt });
+  return issueTestPunishment(memory.database, { rule, contactIds: [contactId], createdAt: new Date(0), endsAt });
 };
 
 test("not banned without an issued Punishment in force giving the Ban Role there", async () => {

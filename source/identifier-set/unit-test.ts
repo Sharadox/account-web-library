@@ -32,7 +32,7 @@ const punishment = async (
     identifier: key,
     punishment: ban ? "ban" : "warning",
   });
-  return issueTestPunishment(memory.database, { rule, identifierIds: [identifierId], createAt: new Date(0), endsAt });
+  return issueTestPunishment(memory.database, { rule, identifierIds: [identifierId], createdAt: new Date(0), endsAt });
 };
 
 test("changes the Identifier and frees the old one at once", async () => {

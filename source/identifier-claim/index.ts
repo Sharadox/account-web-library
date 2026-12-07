@@ -21,7 +21,7 @@ export function claimIdentifier(database: Kysely<AccountDatabase>, asker: Identi
       case "free": {
         const made = await transaction
           .insertInto("identifier")
-          .values({ value: asker.value, ...(asker.now === undefined ? {} : { create_at: new Date(asker.now) }) })
+          .values({ value: asker.value, ...(asker.now === undefined ? {} : { created_at: new Date(asker.now) }) })
           .returning("id")
           .executeTakeFirstOrThrow();
         return { claimed: true, identifierId: made.id };

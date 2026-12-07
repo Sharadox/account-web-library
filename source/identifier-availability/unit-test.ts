@@ -31,7 +31,7 @@ const orphanUnderPunishment = async (ownerId: string, value: string, contactId?:
     rule,
     identifierIds: [identifier.id],
     contactIds: contactId ? [contactId] : [],
-    createAt: new Date(0),
+    createdAt: new Date(0),
     endsAt: new Date(10_000),
   });
 };

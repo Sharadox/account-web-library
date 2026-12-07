@@ -41,7 +41,7 @@ test("a Rule carrying a permanent Ban by default, or another Punishment for a ti
     rule: spam,
     identifierIds: [ana.identifierId],
     contactIds: [ana.contactId],
-    createAt: new Date(0),
+    createdAt: new Date(0),
     endsAt: new Date(1000),
   });
   const forever = await issueTestPunishment(memory.database, { rule: late });
@@ -49,12 +49,12 @@ test("a Rule carrying a permanent Ban by default, or another Punishment for a ti
     await memory.database
       .selectFrom("issued_punishment")
       .leftJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
-      .select(["issued_punishment.id", "issued_punishment.create_at", "issued_punishment_end.ends_at"])
+      .select(["issued_punishment.id", "issued_punishment.created_at", "issued_punishment_end.ends_at"])
       .orderBy("issued_punishment.id")
       .execute(),
   ).toEqual([
-    { id: issued, create_at: new Date(0), ends_at: new Date(1000) },
-    { id: forever, create_at: expect.any(Date), ends_at: null },
+    { id: issued, created_at: new Date(0), ends_at: new Date(1000) },
+    { id: forever, created_at: expect.any(Date), ends_at: null },
   ]);
   expect(await memory.database.selectFrom("issued_punishment_identifier").select("identifier_id").execute()).toEqual([
     { identifier_id: ana.identifierId },

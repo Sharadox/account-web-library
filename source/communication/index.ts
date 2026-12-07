@@ -50,7 +50,7 @@ export async function createApplicationCommunication(
       account_id: accountId,
       application_id: applicationId,
       communication_id: communicationId,
-      create_at: new Date(now),
+      created_at: new Date(now),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -136,18 +136,18 @@ export async function listApplicationCommunications(
     .select([
       "application_communication.id",
       "communication.identifier",
-      "application_communication.create_at",
-      "application_communication_read.create_at as read_at",
+      "application_communication.created_at",
+      "application_communication_read.created_at as read_at",
     ])
     .where("application_communication.account_id", "=", accountId)
     .where("application_communication.application_id", "=", applicationId)
-    .orderBy("application_communication.create_at", "desc")
+    .orderBy("application_communication.created_at", "desc")
     .orderBy("application_communication.id", "desc")
     .execute();
-  return rows.map(({ id, identifier, create_at, read_at }) => ({
+  return rows.map(({ id, identifier, created_at, read_at }) => ({
     id,
     identifier,
-    createdAt: create_at,
+    createdAt: created_at,
     readAt: read_at,
   }));
 }
@@ -178,7 +178,7 @@ export async function markApplicationCommunicationRead(
   if (!(await owned(database, accountId, applicationCommunicationId))) return { read: false, reason: "none" };
   await database
     .insertInto("application_communication_read")
-    .values({ application_communication_id: applicationCommunicationId, create_at: new Date(now) })
+    .values({ application_communication_id: applicationCommunicationId, created_at: new Date(now) })
     .onConflict((conflict) => conflict.column("application_communication_id").doNothing())
     .execute();
   return { read: true };

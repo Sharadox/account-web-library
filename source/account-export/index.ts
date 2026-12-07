@@ -29,7 +29,7 @@ export async function exportAccount(
     .selectFrom("account")
     .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select(["account.name", "account.create_at", "identifier.value"])
+    .select(["account.name", "account.created_at", "identifier.value"])
     .where("account.id", "=", accountId)
     .executeTakeFirst();
   if (!account) return undefined;
@@ -51,12 +51,12 @@ export async function exportAccount(
     )
     .select((expression) => [
       expression("required_authentication_method.id", "is not", null).$castTo<boolean>().as("required"),
-      "authentication_method.create_at",
+      "authentication_method.created_at",
       "email.address",
-      "contact.create_at as contact_created_at",
+      "contact.created_at as contact_created_at",
     ])
     .where("authentication_method.account_id", "=", accountId)
-    .orderBy("authentication_method.create_at")
+    .orderBy("authentication_method.created_at")
     .orderBy("authentication_method.id")
     .execute();
   // Every Access kept, expired ones too until the daily cleanup, oldest first.
@@ -70,14 +70,14 @@ export async function exportAccount(
   const roles = await listAccountRoles(database, { accountId, includeIndex: true });
   const applications = await database
     .selectFrom("application")
-    .select(["identifier", "create_at"])
+    .select(["identifier", "created_at"])
     .where("owner_account_id", "=", accountId)
     .orderBy("identifier")
     .execute();
   const applicationAccounts = await database
     .selectFrom("application_account")
     .innerJoin("application", "application.id", "application_account.application_id")
-    .select(["application.identifier", "application_account.create_at"])
+    .select(["application.identifier", "application_account.created_at"])
     .where("application_account.account_id", "=", accountId)
     .orderBy("application.identifier")
     .execute();
@@ -93,11 +93,11 @@ export async function exportAccount(
     .select([
       "application.identifier as application_identifier",
       "communication.identifier",
-      "application_communication.create_at",
-      "application_communication_read.create_at as read_at",
+      "application_communication.created_at",
+      "application_communication_read.created_at as read_at",
     ])
     .where("application_communication.account_id", "=", accountId)
-    .orderBy("application_communication.create_at")
+    .orderBy("application_communication.created_at")
     .orderBy("application_communication.id")
     .execute();
   const disabledInApplication = await database
@@ -143,7 +143,7 @@ export async function exportAccount(
     .selectFrom("account_avatar")
     .innerJoin("file", "file.id", "account_avatar.file_id")
     .innerJoin("file_type", "file_type.id", "file.file_type_id")
-    .select(["file_type.content_type", "file.byte_size", "file.create_at"])
+    .select(["file_type.content_type", "file.byte_size", "file.created_at"])
     .where("account_avatar.account_id", "=", accountId)
     .executeTakeFirst();
   const punishments = await activeIssuedPunishments(database, { accountId, now });
@@ -165,21 +165,21 @@ export async function exportAccount(
           .select([
             "punishment_review.issued_punishment_id",
             "punishment_review.statement",
-            "punishment_review.create_at",
+            "punishment_review.created_at",
             "punishment_review_outcome.identifier as outcome",
-            "punishment_review_decision.create_at as decided_at",
+            "punishment_review_decision.created_at as decided_at",
           ])
           .where(
             "punishment_review.issued_punishment_id",
             "in",
             punishments.map(({ issuedPunishmentId }) => issuedPunishmentId),
           )
-          .orderBy("punishment_review.create_at")
+          .orderBy("punishment_review.created_at")
           .orderBy("punishment_review.id")
           .execute();
   return {
     exportedAt: iso(new Date(now)),
-    account: { name: account.name, createdAt: iso(account.create_at), lastActiveOn },
+    account: { name: account.name, createdAt: iso(account.created_at), lastActiveOn },
     identifier: account.value,
     emails: methods
       .filter((method) => method.address !== null)
@@ -191,7 +191,7 @@ export async function exportAccount(
     authenticationMethods: methods.map((method) => ({
       kind: method.address === null ? "authenticator-application" : "email",
       required: method.required,
-      createdAt: iso(method.create_at),
+      createdAt: iso(method.created_at),
     })),
     accesses: accesses.map((access) => ({
       createdAt: iso(access.createdAt),
@@ -205,22 +205,22 @@ export async function exportAccount(
     roles,
     applications: applications.map((application) => ({
       identifier: application.identifier,
-      createdAt: iso(application.create_at),
+      createdAt: iso(application.created_at),
     })),
     applicationAccounts: applicationAccounts.map((applicationAccount) => ({
       applicationIdentifier: applicationAccount.identifier,
-      createdAt: iso(applicationAccount.create_at),
+      createdAt: iso(applicationAccount.created_at),
     })),
     communications: communications.map((communication) => ({
       applicationIdentifier: communication.application_identifier,
       identifier: communication.identifier,
-      createdAt: iso(communication.create_at),
+      createdAt: iso(communication.created_at),
       readAt: isoOrNull(communication.read_at),
     })),
     disabledCommunications: disabled,
     language: language?.identifier ?? null,
     avatar: avatar
-      ? { contentType: avatar.content_type, byteSize: avatar.byte_size, createdAt: iso(avatar.create_at) }
+      ? { contentType: avatar.content_type, byteSize: avatar.byte_size, createdAt: iso(avatar.created_at) }
       : null,
     issuedPunishments: punishments.map((punishment) => ({
       applicationIdentifier: punishment.applicationIdentifier,
@@ -233,7 +233,7 @@ export async function exportAccount(
         .filter(({ issued_punishment_id }) => issued_punishment_id === punishment.issuedPunishmentId)
         .map((review) => ({
           statement: review.statement,
-          createdAt: iso(review.create_at),
+          createdAt: iso(review.created_at),
           decision:
             review.outcome === null
               ? null

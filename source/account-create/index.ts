@@ -34,7 +34,7 @@ export async function createAccount(
     return await inTransaction(database, async (transaction): Promise<AccountCreateResult> => {
       const account = await transaction
         .insertInto("account")
-        .values({ name: checked.name, create_at: new Date(now) })
+        .values({ name: checked.name, created_at: new Date(now) })
         .returning("id")
         .executeTakeFirstOrThrow();
       const link = await linkContact(transaction, { accountId: account.id, contactId });

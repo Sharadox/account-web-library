@@ -61,7 +61,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     rule,
     identifierIds: [left!.id],
     contactIds: [freed.contactId],
-    createAt: new Date(0),
+    createdAt: new Date(0),
     endsAt: new Date(1_000),
   });
   await issueTestPunishment(database, { rule, identifierIds: [held!.id], contactIds: [kept.contactId] });

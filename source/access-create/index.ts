@@ -30,7 +30,7 @@ export function createAccess(
   return inTransaction(database, async (transaction) => {
     const access = await transaction
       .insertInto("access")
-      .values({ account_id: accountId, token_hash: hash, create_at: new Date(now), application_id: applicationId })
+      .values({ account_id: accountId, token_hash: hash, created_at: new Date(now), application_id: applicationId })
       .returning("id")
       .executeTakeFirstOrThrow();
     if (expiresAt)

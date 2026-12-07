@@ -11,15 +11,16 @@ type DefaultTime = ColumnType<Date, Date | undefined, Date>;
 type Actor = ColumnType<string | null, string | null | undefined, string | null>;
 
 /**
- * The audit columns every account table has: when the row was made (`create_at`) and last changed
- * (`last_update_at`, set by a trigger on every change), and by which Application Account (`create_by`,
- * `last_update_by`: the one `asActor` names, null when a system job did it or that Application Account went).
+ * The audit columns every account table has: when the row was made (`created_at`) and by which Application Account
+ * (`created_by`), and when and by which it was last changed (`last_updated_at`, `last_updated_by`: empty until the
+ * first update, then set by a trigger on every change). The Application Account is the one `asActor` names, null when
+ * a system job did it or that Application Account went.
  */
 export interface Audit {
-  create_at: DefaultTime;
-  create_by: Actor;
-  last_update_at: ColumnType<Date, never, never>;
-  last_update_by: ColumnType<string | null, never, never>;
+  created_at: DefaultTime;
+  created_by: Actor;
+  last_updated_at: ColumnType<Date | null, never, never>;
+  last_updated_by: ColumnType<string | null, never, never>;
 }
 
 /** An Account: a Name; its Identifier and Contacts are linked through their own tables. */
@@ -277,7 +278,7 @@ export interface PunishmentReviewOutcomeTable extends Audit {
   identifier: string;
 }
 
-/** The decision on a Punishment Review, with its outcome (decided at `create_at`). */
+/** The decision on a Punishment Review, with its outcome (decided at `created_at`). */
 export interface PunishmentReviewDecisionTable extends Audit {
   id: Id;
   punishment_review_id: string;

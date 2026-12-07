@@ -22,9 +22,9 @@ test("stores the account with its Name, Identifier and Email as a Contact Authen
   if (!result.created) throw new Error(result.reason);
   const account = await memory.database
     .selectFrom("account")
-    .select(["id", "name", "create_at"])
+    .select(["id", "name", "created_at"])
     .executeTakeFirstOrThrow();
-  expect(account).toEqual({ id: result.accountId, name: "Ana Pires", create_at: new Date(1_000) });
+  expect(account).toEqual({ id: result.accountId, name: "Ana Pires", created_at: new Date(1_000) });
   expect(result.identifierId).toMatch(/^[0-9a-f-]{36}$/);
   expect(result.authenticationMethodId).toMatch(/^[0-9a-f-]{36}$/);
 });

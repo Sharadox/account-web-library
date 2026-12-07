@@ -77,10 +77,10 @@ test("a Punishment attaches to the account's Identifier and every Contact; a Ban
   const row = await database
     .selectFrom("issued_punishment")
     .innerJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
-    .select(["issued_punishment.create_at", "issued_punishment_end.ends_at"])
+    .select(["issued_punishment.created_at", "issued_punishment_end.ends_at"])
     .where("issued_punishment.id", "=", issuedPunishmentId)
     .executeTakeFirstOrThrow();
-  expect(row).toEqual({ create_at: new Date(1_000), ends_at: new Date(61_000) });
+  expect(row).toEqual({ created_at: new Date(1_000), ends_at: new Date(61_000) });
 });
 
 test("a permanent Ban never ends; a Rule carries each of its Punishments; a Rule without one has none to give", async () => {

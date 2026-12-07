@@ -116,7 +116,7 @@ Things are named by an `identifier` column, never by display text: unique withou
 the ones an account defines for its Applications (Applications, Actions, Roles, Punishments, Rules) take any form, 1
 to 100 characters without spaces at either end (`/defined-identifier-check` `isDefinedIdentifier`). No null means a
 fact: an optional fact is a table of its own, a two-way kind two tables with exactly one present; the only nullable
-columns are the audit columns `create_by` and `last_update_by`. Kinds are tables of identifiers (`/kind`
+columns are the audit columns `created_by`, `last_updated_at` and `last_updated_by`. Kinds are tables of identifiers (`/kind`
 `kindId(database, table, identifier)` adds a Communication, branch, file area or thing, or language
 the first time it is used; `findKindId` only looks); languages are BCP 47 (`/language` `DEFAULT_LANGUAGE` `"en"`,
 `canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
@@ -124,11 +124,12 @@ requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a reg
 and migration table lives in the Postgres schema `index` (migration `0005-index-schema` moves them there and drops
 `public`).
 
-Every table (the migration and protection libraries' own too, since `0008-audit-everywhere`) has `create_at` (default now), `create_by`,
-`last_update_at` and `last_update_by`, kept by its `audit` trigger: the "by" columns are the Application Account in the
+Every table (the migration and protection libraries' own too, since `0008-audit-everywhere`) has `created_at` (default now), `created_by`,
+`last_updated_at` and `last_updated_by`, kept by its `audit` trigger: the "by" columns are the Application Account in the
 transaction-local setting `index.actor`, null for a system job and set null when that Application Account goes; an
-update that changes nothing else is no change. A time that must follow a row's creation does: an
-`issued_punishment_end` ends after its issued Punishment's `create_at`, an `access_expiry` after its Access's. `/actor`: `asActor(database, { accountId, applicationId }, (database,
+update that changes nothing else is no change (the names are past tense since `0010-audit-column-rename`). `last_updated_at` and `last_updated_by` stay empty until
+the row's first update, whatever an insert says; every update sets them, and never changes `created_at` or `created_by`. A time that must follow a row's creation does: an
+`issued_punishment_end` ends after its issued Punishment's `created_at`, an `access_expiry` after its Access's. `/actor`: `asActor(database, { accountId, applicationId }, (database,
 applicationAccountId) => work)` runs `work` in a transaction acting as the account's Application Account there (throws
 when it has none); `readActor(database)`. Server code acting for a person runs inside it.
 

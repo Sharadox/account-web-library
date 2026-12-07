@@ -55,7 +55,7 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
     .values({
       punishment_review_id: first.punishmentReviewId,
       punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-      create_at: new Date(1_500),
+      created_at: new Date(1_500),
     })
     .execute();
   const second = await requestPunishmentReview(database, {
