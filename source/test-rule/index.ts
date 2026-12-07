@@ -80,9 +80,11 @@ export async function issueTestPunishment(
     endsAt = null,
   }: { rule: TestRule; identifierIds?: string[]; contactIds?: string[]; createAt?: Date; endsAt?: Date | null },
 ): Promise<string> {
+  // Issued before it ends (an end comes after the issue), unless said.
+  const issuedAt = createAt ?? (endsAt ? new Date(Math.min(Date.now(), endsAt.getTime() - 1)) : undefined);
   const { id } = await database
     .insertInto("issued_punishment")
-    .values({ rule_id: rule.id, punishment_id: rule.punishmentId, ...(createAt ? { create_at: createAt } : {}) })
+    .values({ rule_id: rule.id, punishment_id: rule.punishmentId, ...(issuedAt ? { create_at: issuedAt } : {}) })
     .returning("id")
     .executeTakeFirstOrThrow();
   if (endsAt)

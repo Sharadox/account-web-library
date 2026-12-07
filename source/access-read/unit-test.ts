@@ -67,6 +67,7 @@ test("an expired, unknown or empty token gives none", async () => {
     accountId: ana.accountId,
     applicationId,
     expiresAt: new Date(5_000),
+    now: 0,
   });
   const read = (token: string, now?: number) =>
     readAccess(memory.database, { token, applicationIdentifier: "example", ...(now === undefined ? {} : { now }) });

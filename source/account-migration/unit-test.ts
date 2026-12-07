@@ -84,6 +84,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0005-index-schema",
     "0006-punishment-lifted",
     "0007-role-and-way",
+    "0008-audit-everywhere",
   ]);
   const tables = await sql<{
     name: string;
@@ -1454,6 +1455,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0005-index-schema",
       "0006-punishment-lifted",
       "0007-role-and-way",
+      "0008-audit-everywhere",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1628,7 +1630,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
     await run(sql`insert into punishment_review_decision (punishment_review_id, punishment_review_outcome_id, decided_at)
       select ${review.id}, id, '2026-03-01T00:30:00Z' from punishment_review_outcome`);
 
-    expect(await migrateAccount(old.database)).toEqual(["0007-role-and-way"]);
+    expect(await migrateAccount(old.database)).toEqual(["0007-role-and-way", "0008-audit-everywhere"]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
     const ways = await rows<{ application: string; identifier: string; way: string; required: boolean }>(sql`
@@ -1786,7 +1788,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
   }
 });
 
-test("every table but those of the migration and protection libraries keeps who made and last changed each row, and when", async () => {
+test("every table, the migration and protection libraries' too, keeps who made and last changed each row, and when", async () => {
   const columns = await sql<{ table: string; columns: string }>`select table_name as table,
       string_agg(column_name || ':' || is_nullable || ':' || coalesce(column_default, '-'), ',' order by column_name) as columns
     from information_schema.columns where table_schema = 'index'
@@ -1794,16 +1796,7 @@ test("every table but those of the migration and protection libraries keeps who 
     group by table_name order by table_name`.execute(memory.database);
   const tables = await sql<{ name: string }>`select table_name as name from information_schema.tables
     where table_schema = 'index' order by 1`.execute(memory.database);
-  const unaudited = [
-    "account_migration",
-    "protection_migration",
-    "rate_limit_bucket",
-    "spending_cap_usage",
-    "used_challenge",
-  ];
-  expect(columns.rows.map(({ table }) => table)).toEqual(
-    tables.rows.map(({ name }) => name).filter((name) => !unaudited.includes(name)),
-  );
+  expect(columns.rows.map(({ table }) => table)).toEqual(tables.rows.map(({ name }) => name));
   for (const { columns: shape } of columns.rows)
     expect(shape).toBe("create_at:NO:now(),create_by:YES:-,last_update_at:NO:-,last_update_by:YES:-");
   const triggers = await sql<{ count: number }>`select count(*)::int as count from information_schema.triggers
@@ -1855,4 +1848,105 @@ test("every table but those of the migration and protection libraries keeps who 
   await expect(
     asActor(memory.database, { accountId: ana.accountId, applicationId: shop }, async () => undefined),
   ).rejects.toThrow("the account has no Application Account in that Application");
+});
+
+test("0008 audits the migration and protection libraries' tables, keeping their rows and their own writes working", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 7), { table: ACCOUNT_MIGRATION_TABLE });
+    await old.database
+      .insertInto("rate_limit_bucket")
+      .values({ key: "k", tokens: 1, updated_at: new Date(5_000) })
+      .execute();
+    expect(await migrateAccount(old.database)).toEqual(["0008-audit-everywhere"]);
+    for (const table of [
+      "account_migration",
+      "protection_migration",
+      "rate_limit_bucket",
+      "spending_cap_usage",
+      "used_challenge",
+    ] as const) {
+      const { rows } = await sql<{ name: string }>`select column_name as name from information_schema.columns
+        where table_schema = 'index' and table_name = ${table}
+          and column_name in ('create_at', 'create_by', 'last_update_at', 'last_update_by') order by 1`.execute(
+        old.database,
+      );
+      expect(
+        rows.map(({ name }) => name),
+        table,
+      ).toEqual(["create_at", "create_by", "last_update_at", "last_update_by"]);
+    }
+    // The libraries keep writing their own rows: the protection library's rate limit, and migrating again.
+    await old.database.updateTable("rate_limit_bucket").set({ tokens: 2 }).where("key", "=", "k").execute();
+    const bucket = (
+      await sql<{
+        create_at: Date;
+        last_update_at: Date;
+      }>`select create_at, last_update_at from rate_limit_bucket`.execute(old.database)
+    ).rows[0]!;
+    expect(bucket.last_update_at.getTime()).toBeGreaterThanOrEqual(bucket.create_at.getTime());
+    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateProtection(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("a time that must come after a row's creation does: an issued Punishment's end, an Access's expiry", async () => {
+  const ana = await account("ana");
+  const shop = await application(ana.accountId);
+  const { id: punishmentId } = await memory.database
+    .insertInto("punishment")
+    .values({ application_id: shop, identifier: "ban" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const { id: ruleId } = await memory.database
+    .insertInto("rule")
+    .values({ application_id: shop, identifier: "spam" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const { id: issuedId } = await memory.database
+    .insertInto("issued_punishment")
+    .values({ punishment_id: punishmentId, rule_id: ruleId, create_at: new Date(10_000) })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  for (const ends_at of [new Date(10_000), new Date(9_000)])
+    expect(
+      await failure(() =>
+        memory.database
+          .insertInto("issued_punishment_end")
+          .values({ issued_punishment_id: issuedId, ends_at })
+          .execute(),
+      ),
+    ).toMatch(/after/);
+  await memory.database
+    .insertInto("issued_punishment_end")
+    .values({ issued_punishment_id: issuedId, ends_at: new Date(10_001) })
+    .execute();
+  expect(
+    await failure(() =>
+      memory.database
+        .updateTable("issued_punishment_end")
+        .set({ ends_at: new Date(1) })
+        .execute(),
+    ),
+  ).toMatch(/after/);
+  const { id: accessId } = await memory.database
+    .insertInto("access")
+    .values({ account_id: ana.accountId, application_id: shop, token_hash: "h", create_at: new Date(10_000) })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  expect(
+    await failure(() =>
+      memory.database
+        .insertInto("access_expiry")
+        .values({ access_id: accessId, expires_at: new Date(10_000) })
+        .execute(),
+    ),
+  ).toMatch(/after/);
+  await memory.database
+    .insertInto("access_expiry")
+    .values({ access_id: accessId, expires_at: new Date(10_001) })
+    .execute();
 });

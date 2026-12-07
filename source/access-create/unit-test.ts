@@ -42,6 +42,7 @@ test("specific Authorizations (ways of Actions), an expiration and a fresh Authe
   const { accessId } = await createAccess(memory.database, {
     accountId: ana.accountId,
     expiresAt: new Date(5_000),
+    now: 0,
     authorizations: [
       { actionId: order, way: "read" },
       { actionId: order, way: "read" },
