@@ -68,6 +68,7 @@ function IdentifierView({ locale, identifier, identifierAvailability, setAccount
   return (
     <Card description={say(ACCOUNT_WORDS.profile.identifierText, locale)}>
       <EditablePanel
+        way={{ action: "identifier", way: "write" }}
         locale={locale}
         label={say(ACCOUNT_WORDS.account.identifier, locale)}
         view={

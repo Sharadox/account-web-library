@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { AvatarCard } from "@sharadox/account-web-library/avatar-card";
 import type { AvatarCardProperties } from "@sharadox/account-web-library/avatar-card/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -90,4 +91,18 @@ test("Remove takes the Avatar away at once, and brings it back if refused", asyn
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove Avatar" })));
   expect(screen.getByText("Removed.")).toBeTruthy();
   expect(document.querySelector("img")).toBeNull();
+});
+
+test("what a Role prohibits (uploading, removing) is disabled up front, with why", async () => {
+  await act(async () =>
+    render(
+      withProhibitions(
+        card({ account: Promise.resolve({ name: "Ana Silva", avatarUrl: "/avatar/a.webp" }) }),
+        ["avatar", "write"],
+        ["avatar", "delete"],
+      ),
+    ),
+  );
+  expect(isProhibited(screen.getByRole("button", { name: "Upload Avatar" }))).toBe(true);
+  expect(isProhibited(screen.getByRole("button", { name: "Remove Avatar" }))).toBe(true);
 });

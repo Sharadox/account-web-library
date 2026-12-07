@@ -52,7 +52,7 @@ test("the areas across the top, the area's heading, and its sections to jump to"
   path = "/en/account";
   render(security());
   const areas = screen.getByRole("navigation", { name: "Account Settings Areas" });
-  expect(within(areas).getAllByRole("link")).toHaveLength(6);
+  expect(within(areas).getAllByRole("link")).toHaveLength(7);
   expect(within(areas).getByRole("link", { name: "Profile" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Profile");
   const sections = screen.getByRole("navigation", { name: "Sections" });

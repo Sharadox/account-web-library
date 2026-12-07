@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import type { IdentifierListProperties } from "@sharadox/account-web-library/identifier-list/type";
 
 afterEach(cleanup);
@@ -129,4 +130,29 @@ test("a paged list ends with its mark, and a skeleton row while the next page is
   );
   expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});
+
+test("Add and Delete do ways of the account system's Actions: disabled up front, with why, when a Role prohibits them", async () => {
+  await act(async () =>
+    render(
+      withProhibitions(
+        <IdentifierList
+          locale="en"
+          title="Actions"
+          addLabel="Add Action"
+          fieldLabel="Identifier"
+          emptyLabel="None yet."
+          items={[{ id: "order-refund", name: "Refund an Order", pending: false }]}
+          addWay={{ action: "action", way: "write" }}
+          deleteWay={{ action: "action", way: "delete" }}
+          onAdd={vi.fn()}
+          onDelete={vi.fn()}
+        />,
+        ["action", "write"],
+        ["action", "delete"],
+      ),
+    ),
+  );
+  expect(isProhibited(screen.getByRole("button", { name: "Add Action" }))).toBe(true);
+  expect(isProhibited(screen.getByRole("button", { name: "Delete Refund an Order" }))).toBe(true);
 });

@@ -1,0 +1,38 @@
+@use "style/account" as *;
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.punishment {
+  display: flex;
+  flex-direction: column;
+  text-align: start;
+}
+.label {
+  color: $soft;
+  font-size: 14px;
+}
+.value {
+  display: block;
+  margin: 4px 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.empty {
+  width: 100%;
+  margin: 0;
+  color: $soft;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.field {
+  width: 100%;
+  text-align: start;
+}

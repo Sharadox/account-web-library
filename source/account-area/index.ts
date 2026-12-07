@@ -61,6 +61,11 @@ export const ACCOUNT_AREAS: readonly {
     ],
   },
   {
+    key: "punishments",
+    path: "punishments",
+    sections: [["punishments", S.punishments]],
+  },
+  {
     key: "data",
     path: "data",
     sections: [

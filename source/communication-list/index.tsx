@@ -3,6 +3,7 @@ import { Suspense, use } from "react";
 import { Card } from "@sharadox/interface-web-library/card";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { Switch } from "@sharadox/interface-web-library/switch";
+import { WaySwitch } from "@sharadox/account-web-library/way-switch";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -49,7 +50,8 @@ function CommunicationsView({ locale, communications, words, setCommunication, r
                     {locked && <span className={styles.note}>{say(text.locked, locale)}</span>}
                   </div>
                   {application !== null && (
-                    <Switch
+                    <WaySwitch
+                      way={{ action: "communication-setting", way: "write" }}
                       label={say(text.inApplication, locale)}
                       checked={locked || application}
                       disabled={locked}
@@ -57,7 +59,8 @@ function CommunicationsView({ locale, communications, words, setCommunication, r
                     />
                   )}
                   {contacts?.map(({ contactId, address, enabled }) => (
-                    <Switch
+                    <WaySwitch
+                      way={{ action: "communication-setting", way: "write" }}
                       key={contactId}
                       label={address}
                       checked={locked || enabled}

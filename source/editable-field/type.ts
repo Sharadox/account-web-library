@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
+import type { ActionWay } from "@sharadox/account-web-library/way-refusal/type";
 
 export interface EditablePanelProperties {
   locale: AccountLocale;
@@ -28,6 +29,8 @@ export interface EditablePanelProperties {
   onSave: (form: FormData) => Promise<string | null>;
   /** The Edit button's words, when not "Edit" ("Add", "Change"). */
   editLabel?: string;
+  /** The way Save does (`{ action: "account-name", way: "write" }`): Edit is disabled up front, with why, when the account may not. */
+  way?: ActionWay;
   /** Something beside Edit in read mode (a Remove button). */
   extra?: ReactNode;
 }

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { AccessPanel } from "@sharadox/account-web-library/access-panel";
 import type { AccessPanelProperties, ListedAccessView } from "@sharadox/account-web-library/access-panel/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -114,4 +115,13 @@ test("the next page comes as the list's end scrolls near, with a skeleton while 
   await act(async () => finish({ items: [{ ...key, id: "c", applicationIdentifier: "blog" }], nextCursor: null }));
   expect(screen.getByText("blog")).toBeTruthy();
   expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+});
+
+test("when a Role prohibits deleting Accesses, every Sign Out is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(list(), ["access", "delete"])));
+  const buttons = screen
+    .getAllByRole("button")
+    .filter((button) => !button.closest('[role="tooltip"]') && button.getAttribute("aria-label") === null);
+  expect(buttons.length).toBeGreaterThan(1);
+  for (const button of buttons) expect(isProhibited(button)).toBe(true);
 });

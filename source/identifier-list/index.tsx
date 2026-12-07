@@ -5,6 +5,7 @@ import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { TextField } from "@sharadox/interface-web-library/text-field";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import styles from "./index.module.scss";
 import type { IdentifierListItem, IdentifierListProperties } from "@sharadox/account-web-library/identifier-list/type";
@@ -34,6 +35,8 @@ export function IdentifierList({
   onDelete,
   confirmDelete,
   more,
+  addWay,
+  deleteWay,
 }: IdentifierListProperties) {
   const [confirming, setConfirming] = useState<IdentifierListItem | null>(null);
   const [adding, setAdding] = useState(false);
@@ -68,9 +71,9 @@ export function IdentifierList({
           {description && <div className={styles.description}>{description}</div>}
         </div>
         {!adding && (
-          <Button look="secondary" icon="plus" disabled={!items} onClick={() => setAdding(true)}>
+          <WayButton way={addWay} look="secondary" icon="plus" disabled={!items} onClick={() => setAdding(true)}>
             {addLabel}
-          </Button>
+          </WayButton>
         )}
       </div>
       {adding && (
@@ -117,7 +120,8 @@ export function IdentifierList({
                 </span>
                 {item.pending && <PendingMark label={say(common.working, locale)} />}
                 {!item.locked && (
-                  <Button
+                  <WayButton
+                    way={deleteWay}
                     look="plain"
                     icon="trash"
                     disabled={item.pending}
@@ -125,7 +129,7 @@ export function IdentifierList({
                     onClick={() => (confirmDelete ? setConfirming(item) : onDelete(item.id))}
                   >
                     {say(common.delete, locale)}
-                  </Button>
+                  </WayButton>
                 )}
               </div>
               {item.children}

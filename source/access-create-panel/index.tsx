@@ -7,6 +7,7 @@ import { CopyButton } from "@sharadox/interface-web-library/copy-button";
 import { Select } from "@sharadox/interface-web-library/select";
 import { TextField } from "@sharadox/interface-web-library/text-field";
 import { useToast } from "@sharadox/interface-web-library/toast";
+import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
@@ -80,9 +81,14 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
       description={say(text.createText, locale)}
       action={
         stage === "closed" && (
-          <Button icon="plus" disabled={applications.length === 0} onClick={open}>
+          <WayButton
+            way={{ action: "access", way: "create" }}
+            icon="plus"
+            disabled={applications.length === 0}
+            onClick={open}
+          >
             {say(ACCOUNT_WORDS.section.createAccess, locale)}
-          </Button>
+          </WayButton>
         )
       }
     >

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
 import { LanguageCard, languageName } from "@sharadox/account-web-library/language-card";
 import type { LanguageCardProperties } from "@sharadox/account-web-library/language-card/type";
 
@@ -55,4 +56,9 @@ test("a refusal brings the form back with its reason", async () => {
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(changeLanguage).toHaveBeenCalledWith("en");
   expect(screen.getByRole("alert").textContent).toBe("This Application doesn't speak that language.");
+});
+
+test("when a Role prohibits changing the language, Edit is disabled up front, with why", async () => {
+  await act(async () => render(withProhibitions(card({}), ["account-language", "write"])));
+  expect(isProhibited(screen.getByRole("button", { name: "Edit" }))).toBe(true);
 });

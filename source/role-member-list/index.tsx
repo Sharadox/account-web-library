@@ -41,6 +41,8 @@ export function RoleMemberList({
     <IdentifierList
       locale={locale}
       more={paged}
+      addWay={{ action: "role-assignment", way: "create" }}
+      deleteWay={{ action: "role-assignment", way: "delete" }}
       title={say(text.members, locale)}
       addLabel={say(text.addMember, locale)}
       fieldLabel={say(text.memberIdentifier, locale)}

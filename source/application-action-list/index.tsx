@@ -38,6 +38,8 @@ export function ApplicationActionList({
     <IdentifierList
       locale={locale}
       more={more}
+      addWay={{ action: "action", way: "write" }}
+      deleteWay={{ action: "action", way: "delete" }}
       title={say(text.actions, locale)}
       addLabel={say(text.addAction, locale)}
       fieldLabel={say(text.identifier, locale)}
