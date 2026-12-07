@@ -49,7 +49,7 @@ import {
 import { createEmailChannel } from "@sharadox/account-web-library/email-channel";
 
 const server: AccountServer = {
-  database, // Kysely<AccountServerDatabase>: prepareAccountSystem migrates it
+  database, // Kysely<AccountServerDatabase>, already migrated by the deploy (migrateAccountSystem)
   // `from` is the application's own sender, for example communications@web.<domain>; nothing is hardcoded
   emailChannel: createEmailChannel({ sender, from, design, siteAddress: "https://account.example.com", logos }),
   fileStorage: amazonS3FileStorageFromEnvironment(),
@@ -59,12 +59,21 @@ const server: AccountServer = {
   limits: {}, // any of DEFAULT_ACCOUNT_LIMITS
 };
 
+await migrateAccountSystem(database); // at deploy, in the build, before the new code serves anyone
 await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when the server starts
 ```
 
+- `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
+  (`account/0011-ban-exception-add`): the protection migrations, then the account ones, each library in one
+  transaction behind an advisory lock. A deploy step: run it from the build (with the database's direct, unpooled
+  address), so a failed migration fails the deploy and the server never migrates.
+- `/account-system-migration-check`: `checkAccountSystemMigrations(database)` → `{ pending, unknown }`, reading only
+  (no lock, no table made): what this code would apply, and what the database applied that this code doesn't know
+  (a newer branch's). For deployments that must not migrate a shared database (feature previews).
+
 - `/account-prepare`: `prepareAccountSystem(server, { owner: { name, identifier, email } | null, rules: {
 identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applicationId }` or null (no owner yet). It
-  runs the migrations (protection, then account), makes the owner's account, the site's Application
+  never migrates (the deploy runs `migrateAccountSystem` first; on tables behind the code it fails); it makes the owner's account, the site's Application
   (`setUpAccountApplication`) and its public Rules (one left out is deleted), and the test accounts for previews only
   on development branches: on `index` (production) only the owner exists. Running it again changes nothing.
 
@@ -86,7 +95,7 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
 
 ## Storage
 
-`migrateAccount(database)` runs `accountMigrations` (forward only, checksummed, table `account_migration`):
+`migrateAccount(database)` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`):
 `0001-account-model` to `0007-role-and-way` (each with a carry test). Every id is a UUIDv7; foreign keys
 cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
 `account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),

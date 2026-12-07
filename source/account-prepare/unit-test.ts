@@ -1,4 +1,7 @@
+import { sql } from "kysely";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { createMemoryDatabase } from "@sharadox/database-web-library/memory-database";
+import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { prepareAccountSystem } from "@sharadox/account-web-library/account-prepare";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { listRules } from "@sharadox/account-web-library/rule";
@@ -17,9 +20,19 @@ const identifiers = async () =>
     ({ value }) => value,
   );
 
-test("without an owner it only brings the tables up to date", async () => {
+test("without an owner it changes nothing", async () => {
   expect(await prepareAccountSystem(context.server, { owner: null, rules: [], previewAccounts })).toBeNull();
   expect(await identifiers()).toEqual([]);
+});
+
+test("it never migrates: on a database without the tables it fails (migrateAccountSystem runs first, at deploy)", async () => {
+  const empty = await createMemoryDatabase<AccountServerDatabase>();
+  await expect(
+    prepareAccountSystem({ ...context.server, database: empty.database }, { owner, rules: [] }),
+  ).rejects.toThrow();
+  const { rows } = await sql`select to_regclass('account_migration') as found`.execute(empty.database);
+  expect(rows).toEqual([{ found: null }]);
+  await empty.close();
 });
 
 test("the owner's account, the Application and its public Rules, the same however often it runs", async () => {

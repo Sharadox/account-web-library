@@ -9,7 +9,7 @@ Passwordless Accounts, Authentication and Authorization for web applications, in
 ## Layout
 
 - `source/`: the code, one thing per folder named after it (`index.ts(x)`, with `type.ts`, `index.module.scss`, `unit-test.ts(x)`, `benchmark-test.ts` beside it); imports use the package name (`@sharadox/<repository>/…`), never `@/`
-- `source/account-migration/`: the migrations, forward only and checksummed (`0001-account-model` … `0007-role-and-way`; never edit a released one, add the next, each with a carry test from the one before); the database enforces the account's rules itself (deferred triggers, `RESTRICT` where something must stay, unique `lower(identifier)` indexes)
+- `source/account-migration/`: the migrations, forward only and checksummed (`0001-account-model` … `0011-ban-exception-add`; never edit a released one, add the next, each with a carry test from the one before); applied only by `migrateAccountSystem` (`source/account-system-migrate/`), a deploy step run from the application's build, never by a running server; the database enforces the account's rules itself (deferred triggers, `RESTRICT` where something must stay, unique `lower(identifier)` indexes)
 - `source/test-*/`: unit-test helpers (an in-memory Postgres through PGlite, a test server, accounts, Applications, Rules, files, images, proof-of-work solutions); never used by a deployment (preview accounts go through `prepareAccountSystem`, on development branches only)
 - `source/license/`: the license texts, `portuguese.md` (binding) and `english.md` (translation)
 - `.github/`: continuous integration and Dependabot, written by the tool's `sync-workflows` from `Sharadox/git-hub-action-library` (do not edit by hand)
