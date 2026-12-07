@@ -11,7 +11,7 @@ let memory: MemoryDatabase<AccountServerDatabase>;
 beforeEach(async () => (memory = await createTestAccountDatabase()));
 afterEach(() => memory.close());
 
-test("an account's Accesses in force, newest first, with which is current, their Application and Actions", async () => {
+test("an account's Accesses in force, newest first, with which is current, their kind, Application and Actions", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   const bea = await createTestAccount(memory.database, "bea");
   const application = await memory.database
@@ -26,12 +26,14 @@ test("an account's Accesses in force, newest first, with which is current, their
   });
   const browse = await createTestAction(memory.database, { applicationId: application.id, identifier: "browse" });
   const current = await createAccess(memory.database, {
+    kind: "human",
     accountId: ana.accountId,
     applicationId: application.id,
     now: 1_000,
     expiresAt: new Date(100_000),
   });
   const key = await createAccess(memory.database, {
+    kind: "artificial-intelligence",
     accountId: ana.accountId,
     now: 2_000,
     authorizations: [
@@ -42,12 +44,14 @@ test("an account's Accesses in force, newest first, with which is current, their
     applicationId: application.id,
   });
   await createAccess(memory.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(memory.database, ana.accountId),
     now: 500,
     expiresAt: new Date(3_000),
   });
   await createAccess(memory.database, {
+    kind: "application",
     accountId: bea.accountId,
     applicationId: await createTestApplication(memory.database, bea.accountId),
     now: 2_000,
@@ -62,6 +66,7 @@ test("an account's Accesses in force, newest first, with which is current, their
         createdAt: new Date(2_000),
         expiresAt: null,
         current: false,
+        kind: "artificial-intelligence",
         applicationIdentifier: "shop",
         actions: [
           { applicationIdentifier: "shop", actionIdentifier: "browse", way: "write" },
@@ -74,6 +79,7 @@ test("an account's Accesses in force, newest first, with which is current, their
         createdAt: new Date(1_000),
         expiresAt: new Date(100_000),
         current: true,
+        kind: "human",
         applicationIdentifier: "shop",
         actions: [],
       },
@@ -86,8 +92,14 @@ test("Accesses come a page at a time, newest first, each with only its own Actio
   const ana = await createTestAccount(memory.database, "ana");
   const applicationId = await createTestApplication(memory.database, ana.accountId);
   const browse = await createTestAction(memory.database, { applicationId, identifier: "browse" });
-  const older = await createAccess(memory.database, { accountId: ana.accountId, applicationId, now: 1_000 });
+  const older = await createAccess(memory.database, {
+    kind: "application",
+    accountId: ana.accountId,
+    applicationId,
+    now: 1_000,
+  });
   const newer = await createAccess(memory.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId,
     now: 2_000,

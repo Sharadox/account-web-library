@@ -64,11 +64,13 @@ test("everything the model keeps about the account, never a secret or a token", 
     .executeTakeFirstOrThrow();
   await database.insertInto("account_role").values({ account_id: ana.accountId, role_id: role.id }).execute();
   await createAccess(database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
     now: 4_000,
   });
   await createAccess(database, {
+    kind: "human",
     accountId: ana.accountId,
     now: 5_000,
     expiresAt: new Date(9_000_000_000_000),
@@ -174,6 +176,7 @@ test("everything the model keeps about the account, never a secret or a token", 
         createdAt: at(4_000),
         expiresAt: null,
         authenticatedAt: null,
+        kind: "application",
         applicationIdentifier: "example",
         authorizations: [],
       },
@@ -181,6 +184,7 @@ test("everything the model keeps about the account, never a secret or a token", 
         createdAt: at(5_000),
         expiresAt: at(9_000_000_000_000),
         authenticatedAt: at(5_000),
+        kind: "human",
         applicationIdentifier: "example",
         authorizations: [
           { applicationIdentifier: "example", actionIdentifier: "order", way: "read" },

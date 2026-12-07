@@ -129,7 +129,9 @@ export async function exchangeAuthorizationCode(
       .executeTakeFirst();
     if (!stored || stored.expires_at.getTime() <= now || !verifiesChallenge(codeVerifier, stored.code_challenge))
       return { exchanged: false, reason: "code" };
+    // A person signing in with this Application: a human Access, like any Sign In.
     const access = await createAccess(transaction, {
+      kind: "human",
       accountId: stored.account_id,
       applicationId: application.id,
       now,

@@ -64,7 +64,7 @@ await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when t
 ```
 
 - `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
-  (`account/0011-ban-exception-add`): the protection migrations, then the account ones, each library in one
+  (`account/0012-access-kind`): the protection migrations, then the account ones, each library in one
   transaction behind an advisory lock. A deploy step: run it from the build (with the database's direct, unpooled
   address), so a failed migration fails the deploy and the server never migrates.
 - `/account-system-migration-check`: `checkAccountSystemMigrations(database)` → `{ pending, unknown }`, reading only
@@ -100,7 +100,8 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
 cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
 `account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),
 `contact_authentication_method`, `device_authentication_method`, `authenticator_application`, `authentication_code`,
-`access` (with its one `application_id`), `access_expiry` (a row: when it expires), `access_authentication` (a row:
+`access` (with its one `application_id` and its one `access_kind_id`, fixed for good), `access_kind` (`human`,
+`artificial-intelligence`, `application`), `access_expiry` (a row: when it expires), `access_authentication` (a row:
 its last Authentication), `access_action_<way>` (its specific Authorizations), `application`, `application_address`,
 `application_secret`, `application_language`, `action`, `action_<way>` (the ways it is done: `create`, `read`,
 `write`, `delete`; at least one, checked at commit), `authentication_required_action_<way>` (a row: that way requires
@@ -200,12 +201,20 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
 ## Accesses and Authorization
 
 - `/access-token`: `createAccessToken()` → `{ token, hash }`, `hashAccessToken(token)`.
-- `/access-create`: `createAccess(database, { accountId, applicationId, expiresAt?, authorizations?: { actionId, way
-}[], authenticatedAt? })` → `{ accessId, token }` (valid in that one Application only; no `expiresAt`: never
-  expires; with `authorizations`, only those ways, all of that Application's Actions).
+- `/access-kind`: every Access has exactly one kind, given when it is made and kept for good (the database refuses a
+  change): `human` (a person signed in: every Sign In, on the site or with an Application, makes one),
+  `artificial-intelligence` (a key given to an artificial intelligence agent) or `application` (a key a program's
+  code uses, acting as the account). The kind only identifies the Access: Roles and its specific Authorizations decide
+  what it may do. `ACCESS_KINDS`, `CREATABLE_ACCESS_KINDS` (`artificial-intelligence`, `application`: Create Access
+  never makes `human`, and has no default), `isAccessKind(value)`, `isCreatableAccessKind(value)`; types `AccessKind`,
+  `CreatableAccessKind`. Words: `ACCOUNT_WORDS.accessKind[kind]`. Migration 0012 gave existing Accesses theirs: `human`
+  to those whose Authentication was recorded when they were made (signing in), `application` to the others.
+- `/access-create`: `createAccess(database, { kind, accountId, applicationId, expiresAt?, authorizations?: { actionId,
+way }[], authenticatedAt? })` → `{ accessId, token }` (valid in that one Application only; no `expiresAt`: never
+  expires; with `authorizations`, only those ways, all of that Application's Actions; a `kind` that isn't one throws).
 - `/access-read`: `readAccess(database, { token, applicationIdentifier })` → `Access` (`id`, `accountId`, `expiresAt`,
-  `authenticatedAt`, `authorizations`, `applicationId`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
-  Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `actions`: `{
+  `authenticatedAt`, `authorizations`, `applicationId`, `kind`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
+  Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `kind` and its `actions`: `{
 applicationIdentifier, actionIdentifier, way }`).
   `/access-delete`: `deleteAccess(database, { accountId, accessId })`, `deleteAllAccesses(database, { accountId })`.
 - `/access-authentication`: `AUTHENTICATION_FRESHNESS_SECONDS` (600), `markAccessAuthenticated(database, { accessId })`,
@@ -510,10 +519,10 @@ confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticator
   (QR code from `QrCode({ value, label })`, `/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
-deleteAllAccesses() })` (creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
-actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ applicationIdentifier,
+deleteAllAccesses() })` (its kind as a label, creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
+actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ kind, applicationIdentifier,
 authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`
-  (the Access's one Application first, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
+  (its kind first, Artificial Intelligence or Application with no default (refused here, `kind`, until one is chosen), then the Access's one Application, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
   a copy button).
 - **Communications:** `CommunicationInbox({ locale, communications: Promise<Page<{ id, identifier, createdAt, readAt }>>, readCommunicationPage,
 words, markRead(ids), deleteCommunication(id) })`; `CommunicationList({ locale, communications:

@@ -3,4 +3,9 @@ export type KindTable = "communication" | "branch" | "file_area" | "file_thing" 
 
 /** The tables of kinds the migrations fill and the code only reads. */
 export type FixedKindTable =
-  "communication_type" | "punishment_review_outcome" | "inactivity_warning_stage" | "punishment_type" | "file_type";
+  | "communication_type"
+  | "punishment_review_outcome"
+  | "inactivity_warning_stage"
+  | "punishment_type"
+  | "file_type"
+  | "access_kind";

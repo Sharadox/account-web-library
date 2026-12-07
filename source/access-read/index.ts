@@ -1,5 +1,6 @@
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import type { AccessKind } from "@sharadox/account-web-library/access-kind/type";
 import type { AccessAuthorization } from "@sharadox/account-web-library/access-create/type";
 import type { Access } from "@sharadox/account-web-library/access-read/type";
 import { activityDay, recordActivity } from "@sharadox/account-web-library/account-activity";
@@ -30,6 +31,7 @@ export async function readAccess(
     .leftJoin("account_activity", "account_activity.account_id", "access.account_id")
     .leftJoin("access_expiry", "access_expiry.access_id", "access.id")
     .leftJoin("access_authentication", "access_authentication.access_id", "access.id")
+    .innerJoin("access_kind", "access_kind.id", "access.access_kind_id")
     .select(sql<boolean>`coalesce(account_activity.active_on >= ${activityDay(now)}::date, false)`.as("active_today"))
     .select([
       "access.id",
@@ -38,6 +40,7 @@ export async function readAccess(
       "access_expiry.expires_at",
       "access_authentication.authenticated_at",
       "access.application_id",
+      "access_kind.identifier as kind",
     ])
     .where("access.token_hash", "=", hashAccessToken(token))
     .where(identifierIs("application.identifier", applicationIdentifier))
@@ -58,6 +61,7 @@ export async function readAccess(
     authenticatedAt: row.authenticated_at,
     authorizations: await readAccessAuthorizations(database, row.id),
     applicationId: row.application_id,
+    kind: row.kind as AccessKind,
   };
 }
 

@@ -66,7 +66,14 @@ test("a code for a registered return address, exchanged once with its PKCE verif
     token: exchanged.token,
     now: 2_000,
   });
-  expect(access).toMatchObject({ id: exchanged.accessId, accountId: ana, applicationId, expiresAt: null });
+  // A person signing in with the Application made it: a human Access.
+  expect(access).toMatchObject({
+    id: exchanged.accessId,
+    accountId: ana,
+    applicationId,
+    expiresAt: null,
+    kind: "human",
+  });
   expect(
     await readAccess(context.server.database, { applicationIdentifier: "example", token: exchanged.token }),
   ).toBeUndefined();

@@ -20,6 +20,16 @@
   gap: 8px;
   margin-bottom: 8px;
 }
+.kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 9px;
+  border: 1px solid $accent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
 .current {
   display: inline-flex;
   align-items: center;

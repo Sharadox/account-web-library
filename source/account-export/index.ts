@@ -200,6 +200,7 @@ export async function exportAccount(
       authenticatedAt: isoOrNull(
         authenticated.find(({ access_id }) => access_id === access.id)?.authenticated_at ?? null,
       ),
+      kind: access.kind,
       applicationIdentifier: access.applicationIdentifier,
       authorizations: access.actions,
     })),

@@ -1,3 +1,4 @@
+import type { AccessKind } from "@sharadox/account-web-library/access-kind/type";
 import type { ListedAccessAction } from "@sharadox/account-web-library/access-list/type";
 import type { AccountRole } from "@sharadox/account-web-library/role/type";
 
@@ -23,6 +24,8 @@ export interface AccountExport {
     createdAt: string;
     expiresAt: string | null;
     authenticatedAt: string | null;
+    /** What it is: `human` (signed in), `artificial-intelligence` or `application` (a key). */
+    kind: AccessKind;
     applicationIdentifier: string;
     /** Its specific Authorizations (none: everything its account's Roles permit). */
     authorizations: ListedAccessAction[];

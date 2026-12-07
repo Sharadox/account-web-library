@@ -50,6 +50,7 @@ test("an Access given to the Application is active, with its account, times and 
   });
   if (!order.defined) throw new Error(order.reason);
   const limited = await createAccess(database, {
+    kind: "application",
     accountId: owner,
     applicationId,
     authorizations: [
@@ -70,7 +71,7 @@ test("an Access given to the Application is active, with its account, times and 
     scope: "order:delete order:read",
     token_type: "Bearer",
   });
-  const open = await createAccess(database, { accountId: owner, applicationId, now: 3_000 });
+  const open = await createAccess(database, { kind: "application", accountId: owner, applicationId, now: 3_000 });
   expect(await (await introspect(open.token)).json()).toEqual({
     active: true,
     sub: owner,
@@ -82,6 +83,7 @@ test("an Access given to the Application is active, with its account, times and 
 
 test("any other token is inactive: unknown, expired, or not given to this Application", async () => {
   const own = await createAccess(context.server.database, {
+    kind: "application",
     accountId: owner,
     applicationId: await createTestApplication(context.server.database, owner),
   });

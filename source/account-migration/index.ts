@@ -1768,6 +1768,48 @@ export const accountMigrations: Migration[] = [
           and role.application_id in (select application_id from action where identifier = 'issued-punishment'));
     `,
   },
+  {
+    // Every Access has exactly one kind, for good: human (signing in), artificial-intelligence or application (keys
+    // made by Create Access). It only identifies the Access; Roles and its specific Authorizations decide what it may.
+    name: "0012-access-kind",
+    sql: `
+      create table access_kind (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (account_system_identifier(identifier))
+      );
+      create unique index access_kind_identifier_key on access_kind (lower(identifier));
+      select audit_columns('access_kind');
+      insert into access_kind (identifier) values ('human');
+      insert into access_kind (identifier) values ('artificial-intelligence');
+      insert into access_kind (identifier) values ('application');
+
+      -- Until now only signing in recorded an Authentication when it made an Access, in the same transaction (the
+      -- Authentication's row made with the Access, or copied by 0002 with the Access's creation time). Every other
+      -- Access is a key made by Create Access (one confirming an Action later gets its Authentication row then).
+      -- Giving the kind is no change of the Access: its triggers (the audit's last change) stay out of it.
+      alter table access add column access_kind_id uuid constraint access_access_kind_id_fkey
+        references access_kind (id) on delete restrict;
+      alter table access disable trigger user;
+      update access set access_kind_id = (select id from access_kind where identifier = case
+        when exists (select 1 from access_authentication authentication where authentication.access_id = access.id
+          and (authentication.authenticated_at = access.created_at
+            or abs(extract(epoch from authentication.created_at - access.created_at)) < 10))
+        then 'human' else 'application' end);
+      alter table access enable trigger user;
+      alter table access alter column access_kind_id set not null;
+      create index access_access_kind on access (access_kind_id);
+      create function access_kind_fixed() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        if new.access_kind_id <> old.access_kind_id then
+          raise exception 'an access keeps its kind' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger access_kind_fixed before update of access_kind_id on access
+        for each row execute function access_kind_fixed();
+    `,
+  },
 ];
 
 /**

@@ -50,6 +50,7 @@ export async function completeAuthentication(
   }
   const expiresAt = signInExpiry({ deleteAfterThirtyDays, now });
   const { accessId, token } = await createAccess(server.database, {
+    kind: "human",
     accountId,
     applicationId: await serverApplicationId(server),
     expiresAt,

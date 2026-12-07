@@ -1,3 +1,4 @@
+import type { AccessKind } from "@sharadox/account-web-library/access-kind/type";
 import type { AccessAuthorization } from "@sharadox/account-web-library/access-create/type";
 
 /** An Access in force. */
@@ -13,4 +14,6 @@ export interface Access {
   authorizations: AccessAuthorization[];
   /** The one Application it works for. */
   applicationId: string;
+  /** What it is, for good: `human` (signed in), `artificial-intelligence` or `application` (a key). */
+  kind: AccessKind;
 }

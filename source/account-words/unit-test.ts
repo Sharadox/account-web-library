@@ -124,3 +124,15 @@ test("a Ban is a Banimento in Portuguese, never a Suspensão, and the Sign In bo
   expect(ACCOUNT_WORDS.rules.permanent.pt).toBe("{punishment} Permanente");
   expect(ACCOUNT_WORDS.authentication.deleteAfterThirtyDays.pt).toBe("Eliminar este Acesso após 30 dias");
 });
+
+test("every kind of Access has its words, and Create Access its refusal without one", async () => {
+  const { ACCESS_KINDS } = await import("@sharadox/account-web-library/access-kind");
+  expect(Object.keys(ACCOUNT_WORDS.accessKind)).toEqual([...ACCESS_KINDS]);
+  expect(ACCOUNT_WORDS.accessKind).toEqual({
+    human: { en: "Human", pt: "Humano" },
+    "artificial-intelligence": { en: "Artificial Intelligence", pt: "Inteligência Artificial" },
+    application: { en: "Application", pt: "Aplicação" },
+  });
+  expect(explainRefusal({ reason: "kind" }, "en")).toBe("Choose the Access's kind.");
+  expect(explainRefusal({ reason: "kind" }, "pt")).toBe("Escolha o tipo do Acesso.");
+});
