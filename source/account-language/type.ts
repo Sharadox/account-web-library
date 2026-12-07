@@ -7,4 +7,4 @@ export interface AccountLanguageReading {
 }
 
 /** What choosing an account's language came to. */
-export type AccountLanguageChange = { changed: true } | { changed: false; reason: "language-unsupported" };
+export type AccountLanguageSet = { changed: true } | { changed: false; reason: "language-unsupported" };

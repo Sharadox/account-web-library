@@ -46,14 +46,14 @@ export type AuthenticationCodeAnswer =
 export type AuthenticationProofAnswer = { status: "proven"; view: AuthenticationScreenView } | AuthenticationRefusal;
 
 /** Signed in (the site keeps the new Access's token in its cookie), the Action's Access authenticated, or refused. */
-export type AuthenticationCompletionAnswer =
+export type AuthenticationCompleteAnswer =
   { status: "signed-in" } | { status: "authenticated" } | AuthenticationRefusal;
 
 /** Whether an Identifier can be taken by the Account being created. */
 export type AuthenticationAvailabilityAnswer = { available: true } | { available: false; reason: string };
 
 /** The Account created and signed in, or refused. */
-export type AuthenticationCreationAnswer = { status: "created" } | AuthenticationRefusal;
+export type AuthenticationCreateAnswer = { status: "created" } | AuthenticationRefusal;
 
 /**
  * The site's server actions around the Authentication functions (`deliver` and tokens stay on the server). Every one
@@ -95,7 +95,7 @@ export interface AuthenticationScreenActions {
     ticket: string;
     solution: Solution;
     deleteAfterThirtyDays: boolean;
-  }) => Promise<AuthenticationCompletionAnswer>;
+  }) => Promise<AuthenticationCompleteAnswer>;
   /** `authenticationIdentifierAvailability` (each check spends a solution). */
   identifierAvailability: (asked: {
     ticket: string;
@@ -109,7 +109,7 @@ export interface AuthenticationScreenActions {
     identifier: string;
     solution: Solution;
     deleteAfterThirtyDays: boolean;
-  }) => Promise<AuthenticationCreationAnswer>;
+  }) => Promise<AuthenticationCreateAnswer>;
 }
 
 export interface AuthenticationScreenProperties extends AuthenticationScreenActions {

@@ -21,7 +21,7 @@ export interface CommunicationView {
 }
 
 /** Turning a Communication on or off, in the Application or for one of the account's Contacts. */
-export type CommunicationChange = { identifier: string; enabled: boolean } & (
+export type CommunicationSwitch = { identifier: string; enabled: boolean } & (
   { type: "application" } | { type: "contact"; contactId: string }
 );
 
@@ -32,5 +32,5 @@ export interface CommunicationListProperties {
   /** The words of Communication identifiers. */
   words: IdentifierWords;
   /** The server action around `enableCommunication` and `disableCommunication`, for one type or one Contact. */
-  setCommunication: (change: CommunicationChange) => Promise<ScreenAnswer>;
+  setCommunication: (change: CommunicationSwitch) => Promise<ScreenAnswer>;
 }

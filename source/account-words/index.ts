@@ -67,7 +67,7 @@ export const ACCOUNT_WORDS = {
     applicationAccounts: { en: "Application Accounts", pt: "Contas de Aplicações" },
     punishmentReviews: { en: "Punishment Reviews", pt: "Revisões de Punição" },
     download: { en: "Download Your Data", pt: "Transferir os Seus Dados" },
-    deletion: { en: "Delete Account", pt: "Eliminar Conta" },
+    delete: { en: "Delete Account", pt: "Eliminar Conta" },
   },
   authentication: {
     title: { en: "Sign In or Create Account", pt: "Entrar ou Criar Conta" },
@@ -401,12 +401,12 @@ export const ACCOUNT_WORDS = {
     },
     download: { en: "Download My Data", pt: "Transferir os Meus Dados" },
     preparing: { en: "Preparing Your File…", pt: "A Preparar o Ficheiro…" },
-    deletionText: {
+    deleteText: {
       en: "Deletes your Account and everything in it, for good, including your Avatar and the Applications you own with everything in them. Your Identifier is free for others at once (unless a Punishment holds it).",
       pt: "Elimina a sua Conta e tudo o que contém, de vez, incluindo o seu Avatar e as Aplicações de que é dono com tudo o que contêm. O seu Identificador fica livre para outros de imediato (a menos que uma Punição o retenha).",
     },
     deleteAccount: { en: "Delete Account", pt: "Eliminar Conta" },
-    confirmDeletion: { en: "Type Your Identifier to Confirm", pt: "Escreva o Seu Identificador para Confirmar" },
+    confirmDelete: { en: "Type Your Identifier to Confirm", pt: "Escreva o Seu Identificador para Confirmar" },
   },
   ban: {
     title: { en: "Your Account Is Under a Ban", pt: "A Sua Conta Está Banida" },

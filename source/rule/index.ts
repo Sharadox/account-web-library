@@ -6,12 +6,7 @@ import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-ident
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { punishmentTypeIds } from "@sharadox/account-web-library/punishment-type";
 import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
-import type {
-  DefinedRule,
-  RuleDefinition,
-  RuleDeletion,
-  RulePunishment,
-} from "@sharadox/account-web-library/rule/type";
+import type { DefinedRule, RuleDefine, RuleDelete, RulePunishment } from "@sharadox/account-web-library/rule/type";
 
 /** The longest Punishment, in seconds (the column is a 32-bit integer: about 68 years). */
 const LONGEST_PUNISHMENT = 2 ** 31 - 1;
@@ -38,7 +33,7 @@ export async function defineRule(
     identifier,
     punishments,
   }: { actorAccountId: string; applicationId: string; identifier: string; punishments: RulePunishment[] },
-): Promise<RuleDefinition> {
+): Promise<RuleDefine> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { defined: false, reason: "owner" };
   if (!isDefinedIdentifier(identifier)) return { defined: false, reason: "defined-identifier-invalid" };
@@ -51,7 +46,7 @@ export async function defineRule(
   )
     return { defined: false, reason: "ban-invalid" };
   const types = await punishmentTypeIds(database);
-  return inTransaction(database, async (transaction): Promise<RuleDefinition> => {
+  return inTransaction(database, async (transaction): Promise<RuleDefine> => {
     const rule = await transaction
       .insertInto("rule")
       .values({ application_id: applicationId, identifier })
@@ -85,7 +80,7 @@ export async function defineRule(
 export async function deleteRule(
   database: Kysely<AccountDatabase>,
   { actorAccountId, applicationId, identifier }: { actorAccountId: string; applicationId: string; identifier: string },
-): Promise<RuleDeletion> {
+): Promise<RuleDelete> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { deleted: false, reason: "owner" };
   const result = await database

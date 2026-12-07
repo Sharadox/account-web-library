@@ -1,6 +1,6 @@
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import type { AuthenticationView } from "@sharadox/account-web-library/authentication-choice/type";
-import type { CodeSendingRefusal } from "@sharadox/account-web-library/authentication-code-sending/type";
+import type { CodeSendRefusal } from "@sharadox/account-web-library/authentication-code-send/type";
 
 /** Asking for a code for one of an Authentication's methods. */
 export interface AuthenticationCodeRequest {
@@ -17,4 +17,4 @@ export interface AuthenticationCodeRequest {
 export type AuthenticationCodeRequestResult =
   | { status: "sent"; view: AuthenticationView; expiresAt: Date; resendAt: Date; deliver: () => Promise<void> }
   | { status: "refused"; reason: "ticket" | "method" }
-  | CodeSendingRefusal;
+  | CodeSendRefusal;

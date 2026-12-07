@@ -11,14 +11,14 @@ import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { CodeDialog } from "@sharadox/account-web-library/code-dialog";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
-import { useSolutions } from "@sharadox/account-web-library/solution-preparation";
+import { useSolutions } from "@sharadox/account-web-library/solution-prepare";
 import styles from "./index.module.scss";
 import type { EmailCodeSent, EmailListProperties, ListedEmail } from "@sharadox/account-web-library/email-list/type";
 
 type Actions = Omit<EmailListProperties, "emails">;
 
 /** "Add Email", then the form for the address, then its code in the dialog; `onAdded` once the Email is confirmed. */
-function EmailAddition({
+function EmailAdd({
   locale,
   challenge,
   requestEmail,
@@ -218,7 +218,7 @@ function LoadedEmails({ emails, ...actions }: EmailListProperties) {
           </li>
         )}
       </ul>
-      <EmailAddition {...actions} onAdded={(address) => setAdded({ address, over: listed })} />
+      <EmailAdd {...actions} onAdded={(address) => setAdded({ address, over: listed })} />
     </>
   );
 }

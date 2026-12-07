@@ -9,9 +9,9 @@ export type CommunicationSetting = { accountId: string; identifier: string } & C
  * What turning a Communication off came to (`required`: Authentication Codes stay on; `contact`: not a Contact of the
  * account; `application-account`: the account has no Application Account in that Application).
  */
-export type CommunicationDisabling =
+export type CommunicationDisable =
   | { disabled: true }
   | { disabled: false; reason: "required" | "system-identifier-invalid" | "contact" | "application-account" };
 
 /** What turning a Communication back on came to. */
-export type CommunicationEnabling = { enabled: true } | { enabled: false; reason: "contact" | "application-account" };
+export type CommunicationEnable = { enabled: true } | { enabled: false; reason: "contact" | "application-account" };

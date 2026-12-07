@@ -16,7 +16,7 @@ import { checkAccountName, ACCOUNT_NAME_MAXIMUM_LENGTH } from "@sharadox/account
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { CodeDialog } from "@sharadox/account-web-library/code-dialog";
 import { checkIdentifier, IDENTIFIER_MAXIMUM_LENGTH } from "@sharadox/account-web-library/identifier";
-import { useSolutions } from "@sharadox/account-web-library/solution-preparation";
+import { useSolutions } from "@sharadox/account-web-library/solution-prepare";
 import styles from "./index.module.scss";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import type {

@@ -1,9 +1,9 @@
 /** What defining an Action came to. */
-export type ActionDefinition =
+export type ActionDefine =
   { defined: true; actionId: string } | { defined: false; reason: "owner" | "defined-identifier-invalid" };
 
 /** What deleting an Action came to. */
-export type ActionDeletion = { deleted: true } | { deleted: false; reason: "owner" | "none" };
+export type ActionDelete = { deleted: true } | { deleted: false; reason: "owner" | "none" };
 
 /** An Action an Application defines. */
 export interface DefinedAction {

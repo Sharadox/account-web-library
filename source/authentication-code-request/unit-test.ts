@@ -5,7 +5,7 @@ import { decodeBase32 } from "@sharadox/account-web-library/base-32";
 import {
   confirmAuthenticatorApplication,
   startAuthenticatorApplication,
-} from "@sharadox/account-web-library/authenticator-application-setup";
+} from "@sharadox/account-web-library/authenticator-application-set-up";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";

@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type {
-  AuthenticationCodeVerification,
+  AuthenticationCodeVerify,
   CreatedAuthenticationCode,
 } from "@sharadox/account-web-library/authentication-code/type";
 import {
@@ -10,7 +10,7 @@ import {
 } from "@sharadox/account-web-library/authentication-code-timing";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { createOneTimeCode, hashOneTimeCode, matchesOneTimeCode } from "@sharadox/account-web-library/one-time-code";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 const hashing = (secret: string, contactId: string) => ({
   pepper: deriveSecret(secret, "authentication-code"),
@@ -55,8 +55,8 @@ export function createAuthenticationCode(
 export function verifyAuthenticationCode(
   database: Kysely<AccountDatabase>,
   { contactId, code, secret, now = Date.now() }: { contactId: string; code: string; secret: string; now?: number },
-): Promise<AuthenticationCodeVerification> {
-  return inTransaction(database, async (transaction): Promise<AuthenticationCodeVerification> => {
+): Promise<AuthenticationCodeVerify> {
+  return inTransaction(database, async (transaction): Promise<AuthenticationCodeVerify> => {
     const row = await transaction
       .selectFrom("authentication_code")
       .select(["id", "code_hash", "attempt_count", "expires_at"])

@@ -4,7 +4,7 @@ import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { accountTables } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import { createAccessToken, hashAccessToken } from "@sharadox/account-web-library/access-token";
 import { verifyApplicationSecret } from "@sharadox/account-web-library/application-secret";
 import { limitApplicationRequest } from "@sharadox/account-web-library/application-request-limit";

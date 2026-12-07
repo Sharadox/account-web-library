@@ -74,7 +74,7 @@ function BanScreenView({
     if (!done) setAsked((before) => ({ ...before, [punishmentId]: before[punishmentId]! - 1 }));
   };
 
-  const confirmDeletion = async () => {
+  const confirmDelete = async () => {
     setDeletePending(true);
     await run(deleteAccount, ACCOUNT_WORDS.common.deleted);
     setDeletePending(false);
@@ -159,13 +159,13 @@ function BanScreenView({
         title={say(ACCOUNT_WORDS.data.deleteAccount, locale)}
         closeLabel={say(ACCOUNT_WORDS.common.close, locale)}
       >
-        <p className={styles.text}>{say(ACCOUNT_WORDS.data.deletionText, locale)}</p>
+        <p className={styles.text}>{say(ACCOUNT_WORDS.data.deleteText, locale)}</p>
         <div className={styles.buttons}>
           <Button
             look="danger"
             pending={deletePending}
             pendingLabel={say(ACCOUNT_WORDS.common.deleting, locale)}
-            onClick={() => void confirmDeletion()}
+            onClick={() => void confirmDelete()}
           >
             {say(ACCOUNT_WORDS.data.deleteAccount, locale)}
           </Button>

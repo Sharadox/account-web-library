@@ -3,7 +3,7 @@ import { limitRate } from "@sharadox/protection-web-library/rate-limit";
 import type { RateLimitResult } from "@sharadox/protection-web-library/rate-limit/type";
 import { accountLimits } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 /**
  * Takes one request from an Application's address group (an IPv4 address, an IPv6 /64) under the server's

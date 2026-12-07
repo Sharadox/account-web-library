@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import type { ActionDefinition, ActionDeletion, DefinedAction } from "@sharadox/account-web-library/action/type";
+import type { ActionDefine, ActionDelete, DefinedAction } from "@sharadox/account-web-library/action/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 
@@ -20,7 +20,7 @@ export async function defineAction(
     identifier,
     requiresAuthentication = false,
   }: { actorAccountId: string; applicationId: string; identifier: string; requiresAuthentication?: boolean },
-): Promise<ActionDefinition> {
+): Promise<ActionDefine> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { defined: false, reason: "owner" };
   if (!isDefinedIdentifier(identifier)) return { defined: false, reason: "defined-identifier-invalid" };
@@ -66,7 +66,7 @@ export async function setAuthenticationRequired(
 export async function deleteAction(
   database: Kysely<AccountDatabase>,
   { actorAccountId, applicationId, identifier }: { actorAccountId: string; applicationId: string; identifier: string },
-): Promise<ActionDeletion> {
+): Promise<ActionDelete> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { deleted: false, reason: "owner" };
   const result = await database

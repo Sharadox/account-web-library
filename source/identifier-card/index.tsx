@@ -63,7 +63,7 @@ function IdentifierField({
 }
 
 /** The card, with the Identifier or (still on its way) a skeleton, Edit and Copy disabled. */
-function IdentifierView({ locale, identifier, identifierAvailability, changeIdentifier }: Shown) {
+function IdentifierView({ locale, identifier, identifierAvailability, setAccountIdentifier }: Shown) {
   const copy = say(ACCOUNT_WORDS.profile.copyIdentifier, locale);
   return (
     <Card description={say(ACCOUNT_WORDS.profile.identifierText, locale)}>
@@ -97,7 +97,7 @@ function IdentifierView({ locale, identifier, identifierAvailability, changeIden
           />
         )}
         onSave={async (form) => {
-          const refusal = await changeIdentifier(String(form.get("identifier")).trim());
+          const refusal = await setAccountIdentifier(String(form.get("identifier")).trim());
           return refusal && explainRefusal(refusal, locale);
         }}
       />
@@ -116,7 +116,7 @@ function LoadedIdentifier({ identifier, ...properties }: IdentifierCardPropertie
  * back with its reason. The card shows at once; the Identifier streams in.
  *
  * @example
- * <IdentifierCard locale="en" identifier={readIdentifier()} identifierAvailability={check} changeIdentifier={change} />
+ * <IdentifierCard locale="en" identifier={readIdentifier()} identifierAvailability={check} setAccountIdentifier={change} />
  */
 export function IdentifierCard(properties: IdentifierCardProperties) {
   return (

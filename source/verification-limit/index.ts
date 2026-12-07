@@ -2,7 +2,7 @@ import { addressGroup } from "@sharadox/protection-web-library/address-group";
 import { limitRate } from "@sharadox/protection-web-library/rate-limit";
 import { accountLimits } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 /**
  * Takes one typed code (an Authentication Code or an Authenticator Application's) from the address group's

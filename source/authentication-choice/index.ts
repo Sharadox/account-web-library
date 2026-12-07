@@ -16,7 +16,7 @@ import { sealAuthentication } from "@sharadox/account-web-library/authentication
 import type { AuthenticationState } from "@sharadox/account-web-library/authentication-state/type";
 import { hintEmail } from "@sharadox/account-web-library/email-hint";
 import { identifierKey } from "@sharadox/account-web-library/identifier";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 /** Common providers, for an unknown Identifier's made-up Email. */
 const DECOY_DOMAINS = ["gmail.com", "outlook.com", "icloud.com", "proton.me", "yahoo.com", "hotmail.com"];

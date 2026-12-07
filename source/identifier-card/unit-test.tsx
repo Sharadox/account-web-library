@@ -16,7 +16,7 @@ const card = (properties: Partial<IdentifierCardProperties>) => (
       locale="en"
       identifier={Promise.resolve("ana")}
       identifierAvailability={vi.fn(async () => ({ available: true as const }))}
-      changeIdentifier={vi.fn(async () => null)}
+      setAccountIdentifier={vi.fn(async () => null)}
       {...properties}
     />
   </ToastProvider>
@@ -39,8 +39,8 @@ test("the Identifier with a copy button; typing checks it live, Save shows the n
     if (value === "slow") return new Promise<{ available: true }>((resolve) => (late = resolve));
     return value === "bea" ? { available: false as const, reason: "taken" } : { available: true as const };
   });
-  const changeIdentifier = vi.fn(async () => null);
-  await act(async () => render(card({ identifierAvailability, changeIdentifier })));
+  const setAccountIdentifier = vi.fn(async () => null);
+  await act(async () => render(card({ identifierAvailability, setAccountIdentifier })));
   expect(screen.getByText("@ana")).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy Identifier" })));
   expect(writeText).toHaveBeenCalledWith("ana");
@@ -69,12 +69,12 @@ test("the Identifier with a copy button; typing checks it live, Save shows the n
   expect(screen.queryByText("Available.")).toBeNull();
   fireEvent.change(field, { target: { value: " carla " } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  expect(changeIdentifier).toHaveBeenCalledWith("carla");
+  expect(setAccountIdentifier).toHaveBeenCalledWith("carla");
   expect(screen.getByText("@carla")).toBeTruthy();
 });
 
 test("a refusal brings the form back with its reason", async () => {
-  await act(async () => render(card({ changeIdentifier: vi.fn(async () => ({ reason: "ban" })) })));
+  await act(async () => render(card({ setAccountIdentifier: vi.fn(async () => ({ reason: "ban" })) })));
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(screen.getByRole("alert").textContent).toBe("The Identifier can't change while a Ban lasts.");

@@ -14,5 +14,5 @@ export interface ApplicationAccountView {
  * `hosting-application`: the hosting Application's goes only with Delete Account; `file-storage`: one of its objects
  * couldn't be deleted, so everything stays, to try again).
  */
-export type ApplicationAccountDeletion =
+export type ApplicationAccountDelete =
   { deleted: true } | { deleted: false; reason: "application-account" | "hosting-application" | "file-storage" };

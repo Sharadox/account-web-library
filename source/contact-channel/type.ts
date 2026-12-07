@@ -27,7 +27,7 @@ export interface CommunicationDelivery {
   language: string;
   content: CommunicationContent;
   /**
-   * The ticket (`sealCommunicationDisabling`) of the link that turns this Communication off for this Contact; none
+   * The ticket (`sealCommunicationDisable`) of the link that turns this Communication off for this Contact; none
    * for a required one.
    */
   disablingTicket?: string;

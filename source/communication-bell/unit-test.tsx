@@ -87,7 +87,7 @@ test("marks one read and deletes one at once, updating the badge", async () => {
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
 });
 
-test("a refusal takes the change back and says why", async () => {
+test("a refusal takes the edit back and says why", async () => {
   let finish: (answer: ScreenAnswer) => void = () => {};
   const pending = () => new Promise<ScreenAnswer>((resolve) => (finish = resolve));
   await setUp({ markRead: vi.fn(pending), deleteCommunication: vi.fn(pending) });

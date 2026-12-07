@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createAccess } from "@sharadox/account-web-library/access-creation";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import { runAccountMaintenance } from "@sharadox/account-web-library/account-maintenance";
 import { createAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";

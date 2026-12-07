@@ -25,9 +25,9 @@ export interface EmailListProperties {
   emails: Promise<ListedEmail[]>;
   /** The server action around `issueChallenge` (each code sent needs a proof of work, solved invisibly). */
   challenge: () => Promise<Challenge>;
-  /** The server action around `requestContactAddition`: sends a code to the new Email. */
+  /** The server action around `requestContactAdd`: sends a code to the new Email. */
   requestEmail: (input: { address: string; solution: Solution }) => Promise<EmailCodeSent | ScreenRefusal>;
-  /** The server action around `confirmContactAddition`. */
+  /** The server action around `confirmContactAdd`. */
   confirmEmail: (input: { contactId: string; code: string; required: boolean }) => Promise<ScreenAnswer>;
   /** The server action around `removeContact` (never the last Email: refused with `last`). */
   removeEmail: (contactId: string) => Promise<ScreenAnswer>;

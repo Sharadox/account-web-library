@@ -3,7 +3,7 @@ import type { Challenge } from "@sharadox/protection-web-library/proof-of-work/t
 import { accountLimits } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { CHALLENGE_LIFETIME_SECONDS } from "@sharadox/account-web-library/challenge-lifetime";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 /**
  * A proof-of-work challenge for the sign-in form, at the server's difficulty: the browser solves it in the

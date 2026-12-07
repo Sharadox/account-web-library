@@ -1,6 +1,6 @@
 import { requestAuthenticationCode } from "@sharadox/account-web-library/authentication-code-request";
-import { completeAuthentication } from "@sharadox/account-web-library/authentication-completion";
-import { proveAuthenticationMethod } from "@sharadox/account-web-library/authentication-proof";
+import { completeAuthentication } from "@sharadox/account-web-library/authentication-complete";
+import { proveAuthenticationMethod } from "@sharadox/account-web-library/authentication-prove";
 import { startAuthentication } from "@sharadox/account-web-library/authentication-start";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 import { createTestSolution } from "@sharadox/account-web-library/test-solution";

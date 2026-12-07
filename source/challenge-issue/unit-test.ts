@@ -4,7 +4,7 @@ import { solveChallenge } from "@sharadox/protection-web-library/proof-of-work-s
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { issueChallenge } from "@sharadox/account-web-library/challenge-issue";
 import { CHALLENGE_LIFETIME_SECONDS } from "@sharadox/account-web-library/challenge-lifetime";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derivation";
+import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 const secret = "a-root-secret-of-at-least-thirty-two-characters";
 const server = (limits = {}) => ({ database: undefined, channels: [], secret, limits }) as unknown as AccountServer;

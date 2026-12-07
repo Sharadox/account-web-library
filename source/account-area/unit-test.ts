@@ -34,12 +34,12 @@ test("Account Settings: six areas under /<locale>/account, each one page with it
   expect(areas[2]!.sections.map(({ key }) => key)).toEqual(["accesses", "create-access"]);
   expect(areas[3]!.sections.map(({ key }) => key)).toEqual(["inbox", "communications"]);
   expect(areas[4]!.sections.map(({ key }) => key)).toEqual(["applications", "punishment-reviews"]);
-  expect(areas[5]!.sections.map(({ key }) => key)).toEqual(["download", "deletion"]);
+  expect(areas[5]!.sections.map(({ key }) => key)).toEqual(["download", "delete"]);
   expect(accountAreas({ locale: "pt" })[0]!.label).toBe("Perfil");
 });
 
 test("addresses, the sections that exist, and the area an address is in", () => {
-  expect(accountSectionPath("pt", "data", "deletion")).toBe("/pt/account/data#deletion");
+  expect(accountSectionPath("pt", "data", "delete")).toBe("/pt/account/data#delete");
   expect(accountSectionPath("pt", "profile")).toBe("/pt/account");
   expect(accountSectionPath("en", "profile", "name")).toBe("/en/account#name");
   expect(accountAreaOfPath("/en/account")).toBe("profile");
@@ -48,7 +48,7 @@ test("addresses, the sections that exist, and the area an address is in", () => 
   expect(accountAreaOfPath("/en/account/authentication")).toBeUndefined();
   expect(accountAreaOfPath("/en/rules")).toBeUndefined();
   expect(accountAreaOfPath("/en")).toBeUndefined();
-  expect(isAccountSection("data", "deletion")).toBe(true);
+  expect(isAccountSection("data", "delete")).toBe(true);
   expect(isAccountSection("access", "avatar")).toBe(false);
   expect(isAccountSection("nowhere", "avatar")).toBe(false);
 });

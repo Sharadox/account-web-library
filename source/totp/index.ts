@@ -3,7 +3,7 @@ import { encodeBase32 } from "@sharadox/account-web-library/base-32";
 import type {
   TotpOptions,
   TotpUriOptions,
-  TotpVerification,
+  TotpVerify,
   VerifyTotpOptions,
 } from "@sharadox/account-web-library/totp/type";
 
@@ -41,7 +41,7 @@ export function verifyTotp(
   code: string,
   now: number,
   { digits = 6, period = 30, lastUsedStep = -1 }: VerifyTotpOptions = {},
-): TotpVerification {
+): TotpVerify {
   if (!new RegExp(`^\\d{${digits}}$`).test(code)) return { valid: false };
   const current = Math.floor(now / (period * 1000));
   for (const step of [current - 1, current, current + 1]) {

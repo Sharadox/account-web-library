@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.11.0
+
+Verb naming: module folders, components, functions, types, i18n keys and test names use direct verbs (account-delete, AccountDeleteCard, setAccountName, PunishmentLift…). Action identifiers in the database are unchanged. The Communication turn-off link is /communication/disable.
+
 ## 0.10.0
 
 The bell entry is written before the Emails, so it shows at once (a failed sending takes it back). Lifting a Punishment directly tells the account: the new punishment-lifted Communication (bell and Email, can be turned off; migration 0006). liftPunishment takes the server and answers deliver.

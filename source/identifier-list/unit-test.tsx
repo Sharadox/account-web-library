@@ -84,7 +84,7 @@ test("while the items are on their way: Add disabled, a skeleton row", () => {
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
 });
 
-test("without a title, only the description and Add; a deletion that can't be undone is confirmed in a dialog first", () => {
+test("without a title, only the description and Add; deleting what can't be undone is confirmed in a dialog first", () => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
   };
@@ -95,7 +95,7 @@ test("without a title, only the description and Add; a deletion that can't be un
   list({
     title: undefined,
     onDelete,
-    confirmDeletion: { title: "Delete Application", text: "Deletes everything in it." },
+    confirmDelete: { title: "Delete Application", text: "Deletes everything in it." },
   });
   expect(screen.queryByRole("heading", { name: "Actions" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Delete Refund an Order" }));

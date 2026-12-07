@@ -6,12 +6,12 @@ import type {
   AccountAuthorizationGroup,
   ApplicationActor,
   ApplicationAuthorizationGroup,
-  AuthorizationGroupCreation,
-  AuthorizationGroupDeletion,
+  AuthorizationGroupCreate,
+  AuthorizationGroupDelete,
   AuthorizationGroupGrant,
-  AuthorizationGroupMemberAddition,
-  AuthorizationGroupMemberRemoval,
-  AuthorizationGroupRevocation,
+  AuthorizationGroupMemberAdd,
+  AuthorizationGroupMemberRemove,
+  AuthorizationGroupRevoke,
 } from "@sharadox/account-web-library/authorization-group/type";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 
@@ -50,7 +50,7 @@ const actionId = async (database: Kysely<AccountDatabase>, applicationId: string
 export async function createAuthorizationGroup(
   database: Kysely<AccountDatabase>,
   { identifier, ...actor }: ApplicationActor & { identifier: string },
-): Promise<AuthorizationGroupCreation> {
+): Promise<AuthorizationGroupCreate> {
   if (!(await owns(database, actor))) return { created: false, reason: "owner" };
   if (identifier === INDEX_AUTHORIZATION_GROUP) return { created: false, reason: "index" };
   if (!isDefinedIdentifier(identifier)) return { created: false, reason: "defined-identifier-invalid" };
@@ -74,7 +74,7 @@ export async function createAuthorizationGroup(
 export async function deleteAuthorizationGroup(
   database: Kysely<AccountDatabase>,
   { identifier, ...actor }: ApplicationActor & { identifier: string },
-): Promise<AuthorizationGroupDeletion> {
+): Promise<AuthorizationGroupDelete> {
   if (!(await owns(database, actor))) return { deleted: false, reason: "owner" };
   if (identifier === INDEX_AUTHORIZATION_GROUP) return { deleted: false, reason: "index" };
   const result = await database
@@ -124,7 +124,7 @@ export async function revokeAuthorizationGroupAction(
     actionIdentifier,
     ...actor
   }: ApplicationActor & { groupIdentifier: string; actionIdentifier: string },
-): Promise<AuthorizationGroupRevocation> {
+): Promise<AuthorizationGroupRevoke> {
   if (!(await owns(database, actor))) return { revoked: false, reason: "owner" };
   const group = await groupId(database, actor.applicationId, groupIdentifier);
   const action = await actionId(database, actor.applicationId, actionIdentifier);
@@ -146,7 +146,7 @@ export async function revokeAuthorizationGroupAction(
 export async function addAuthorizationGroupMember(
   database: Kysely<AccountDatabase>,
   { groupIdentifier, accountId, ...actor }: ApplicationActor & { groupIdentifier: string; accountId: string },
-): Promise<AuthorizationGroupMemberAddition> {
+): Promise<AuthorizationGroupMemberAdd> {
   if (!(await owns(database, actor))) return { added: false, reason: "owner" };
   const group = await groupId(database, actor.applicationId, groupIdentifier);
   if (!group) return { added: false, reason: "none" };
@@ -167,7 +167,7 @@ export async function addAuthorizationGroupMember(
 export async function removeAuthorizationGroupMember(
   database: Kysely<AccountDatabase>,
   { groupIdentifier, accountId, ...actor }: ApplicationActor & { groupIdentifier: string; accountId: string },
-): Promise<AuthorizationGroupMemberRemoval> {
+): Promise<AuthorizationGroupMemberRemove> {
   if (!(await owns(database, actor))) return { removed: false, reason: "owner" };
   const group = await groupId(database, actor.applicationId, groupIdentifier);
   if (!group) return { removed: false, reason: "none" };

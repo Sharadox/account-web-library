@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import {
-  changeApplicationLanguages,
+  setOwnedApplicationLanguages,
   listApplicationLanguages,
   readApplicationLanguages,
   setApplicationLanguages,
@@ -55,13 +55,13 @@ test("its owner reads and changes an Application's languages; anyone else gets n
   const applicationId = await createTestApplication(database, ana.accountId);
   const asAna = { actorAccountId: ana.accountId, applicationId };
   const asBea = { actorAccountId: bea.accountId, applicationId };
-  expect(await changeApplicationLanguages(database, { ...asAna, languages: ["pt-PT"] })).toEqual({
+  expect(await setOwnedApplicationLanguages(database, { ...asAna, languages: ["pt-PT"] })).toEqual({
     set: true,
     languages: ["en", "pt-PT"],
   });
   expect(await readApplicationLanguages(database, asAna)).toEqual(["en", "pt-PT"]);
   expect(await readApplicationLanguages(database, asBea)).toBeUndefined();
-  expect(await changeApplicationLanguages(database, { ...asBea, languages: [] })).toEqual({
+  expect(await setOwnedApplicationLanguages(database, { ...asBea, languages: [] })).toEqual({
     set: false,
     reason: "application-owner",
   });

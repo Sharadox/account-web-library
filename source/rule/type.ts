@@ -1,12 +1,12 @@
 import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
 
 /** What defining a Rule came to. */
-export type RuleDefinition =
+export type RuleDefine =
   | { defined: true; ruleId: string }
   | { defined: false; reason: "owner" | "defined-identifier-invalid" | "ban-invalid" | "punishment-invalid" };
 
 /** What deleting a Rule came to. */
-export type RuleDeletion = { deleted: true } | { deleted: false; reason: "owner" | "none" };
+export type RuleDelete = { deleted: true } | { deleted: false; reason: "owner" | "none" };
 
 /** A Punishment a Rule carries: a Ban for `seconds` (null: permanent). */
 export interface RulePunishment {

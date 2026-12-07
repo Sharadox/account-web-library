@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type {
-  ApplicationLanguageChange,
+  ApplicationLanguageSet,
   ApplicationLanguageSetting,
 } from "@sharadox/account-web-library/application-language/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
@@ -82,16 +82,16 @@ export async function readApplicationLanguages(
  * Declares the languages an Application speaks (`setApplicationLanguages`), by its owner only.
  *
  * @example
- * await changeApplicationLanguages(database, { actorAccountId, applicationId, languages: ["pt"] });
+ * await setOwnedApplicationLanguages(database, { actorAccountId, applicationId, languages: ["pt"] });
  */
-export async function changeApplicationLanguages(
+export async function setOwnedApplicationLanguages(
   database: Kysely<AccountDatabase>,
   {
     actorAccountId,
     applicationId,
     languages,
   }: { actorAccountId: string; applicationId: string; languages: readonly string[] },
-): Promise<ApplicationLanguageChange> {
+): Promise<ApplicationLanguageSet> {
   const owned = await ownedApplication(database, { accountId: actorAccountId, applicationId });
   if (!owned) return { set: false, reason: "application-owner" };
   return setApplicationLanguages(database, { applicationId, languages });

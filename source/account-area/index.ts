@@ -65,7 +65,7 @@ export const ACCOUNT_AREAS: readonly {
     path: "data",
     sections: [
       ["download", S.download],
-      ["deletion", S.deletion],
+      ["delete", S.delete],
     ],
   },
 ];
@@ -128,7 +128,7 @@ export function accountAreas({ locale }: AccountAreaOptions): AccountArea[] {
  * Whether an area has that section.
  *
  * @example
- * isAccountSection("data", "deletion"); // true
+ * isAccountSection("data", "delete"); // true
  */
 export function isAccountSection(area: string, section: string): area is AccountAreaKey {
   return ACCOUNT_AREAS.some(({ key, sections }) => key === area && sections.some(([name]) => name === section));
