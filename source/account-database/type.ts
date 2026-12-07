@@ -44,7 +44,7 @@ export interface AccountIdentifierTable extends Audit {
   identifier_id: string;
 }
 
-/** A Contact: anything the system can send a Communication to (only Email now). */
+/** A Contact: anything the system can send a Communication to; exactly one type row (only `email` now), checked at commit. */
 export interface ContactTable extends Audit {
   id: Id;
 }
@@ -63,7 +63,10 @@ export interface AccountContactTable extends Audit {
   contact_id: string;
 }
 
-/** An Authentication Method: a Contact or a Device (Required when it has a `required_authentication_method` row). */
+/**
+ * An Authentication Method: exactly one of `contact_authentication_method` and `device_authentication_method`, checked
+ * at commit (Required when it has a `required_authentication_method` row).
+ */
 export interface AuthenticationMethodTable extends Audit {
   id: Id;
   account_id: string;
@@ -113,15 +116,13 @@ export interface AccessTable extends Audit {
   token_hash: string;
   /** The one Application the Access works for (another Application needs its own Sign In). */
   application_id: string;
-  /** Its kind (`access_kind`), fixed when it is made: human, artificial-intelligence or application. */
-  access_kind_id: string;
 }
 
-/** A kind of Access, by kebab-case identifier: human, artificial-intelligence, application. */
-export interface AccessKindTable extends Audit {
-  id: Id;
-  identifier: string;
-}
+/**
+ * A row giving a thing one of its type values: each value is a table of its own (`access_human`, `file_png`), never a
+ * table of type identifiers with a type id column. `Column` names the thing (`access_id`), unique in the table.
+ */
+export type TypeRowTable<Column extends string> = Audit & { id: Id } & { [Name in Column]: string };
 
 /** When an Access expires (none: never). */
 export interface AccessExpiryTable extends Audit {
@@ -280,17 +281,13 @@ export interface PunishmentReviewTable extends Audit {
   statement: string;
 }
 
-/** An outcome of a Punishment Review (`upheld`; a lifted Punishment is deleted, reviews and all). */
-export interface PunishmentReviewOutcomeTable extends Audit {
-  id: Id;
-  identifier: string;
-}
-
-/** The decision on a Punishment Review, with its outcome (decided at `created_at`). */
+/**
+ * The decision on a Punishment Review (decided at `created_at`), with exactly one outcome table row
+ * (`punishment_review_decision_upheld`; a lifted Punishment is deleted, reviews and all).
+ */
 export interface PunishmentReviewDecisionTable extends Audit {
   id: Id;
   punishment_review_id: string;
-  punishment_review_outcome_id: string;
 }
 
 /** A single-use authorization code of Sign In with…, stored only as a hash, bound to a PKCE challenge. */
@@ -310,19 +307,6 @@ export interface AuthorizationCodeTable extends Audit {
 export interface CommunicationTable extends Audit {
   id: Id;
   identifier: string;
-}
-
-/** A type a Communication is sent on: `application` (the bell, in the Application) and `contact` (each Contact). */
-export interface CommunicationTypeTable extends Audit {
-  id: Id;
-  identifier: string;
-}
-
-/** A Communication goes on a type (Authentication Codes only on `contact`). */
-export interface CommunicationCommunicationTypeTable extends Audit {
-  id: Id;
-  communication_id: string;
-  communication_type_id: string;
 }
 
 /** A Communication that can never be turned off (Authentication Codes). */
@@ -378,34 +362,14 @@ export interface BranchTable extends Audit {
   identifier: string;
 }
 
-/** An area of an application files belong to (`account`). */
-export interface FileAreaTable extends Audit {
-  id: Id;
-  identifier: string;
-}
-
-/** A thing files are (`avatar`). */
-export interface FileThingTable extends Audit {
-  id: Id;
-  identifier: string;
-}
-
-/** A type of file (`png`), with its media type and extension. */
-export interface FileTypeTable extends Audit {
-  id: Id;
-  identifier: string;
-  content_type: string;
-  extension: string;
-}
-
-/** A stored file: the object is in storage, at a key derived from this row and its kinds (see `fileKey`). */
+/**
+ * A stored file: the object is in storage, at a key derived from this row, its branch, its use (`file_account_avatar`)
+ * and its type (`file_png`), one row of each (see `fileKey`).
+ */
 export interface FileTable extends Audit {
   id: Id;
   application_id: string;
   branch_id: string;
-  file_area_id: string;
-  file_thing_id: string;
-  file_type_id: string;
   byte_size: number;
 }
 
@@ -424,40 +388,6 @@ export interface AccountActivityTable extends Audit {
   active_on: ColumnType<Date, Date | string, Date | string>;
 }
 
-/** A stage of inactivity warnings: how many months before the deletion (`six-months`: 6). */
-export interface InactivityWarningStageTable extends Audit {
-  id: Id;
-  identifier: string;
-  months_before_deletion: number;
-}
-
-/** An inactivity warning sent to an account at a stage, each once per idle period. */
-export interface InactivityWarningTable extends Audit {
-  id: Id;
-  account_id: string;
-  inactivity_warning_stage_id: string;
-}
-
-/** A language, by its BCP 47 identifier (`en`, `pt`). */
-export interface LanguageTable extends Audit {
-  id: Id;
-  identifier: string;
-}
-
-/** A language an Application speaks (English always, as the default). */
-export interface ApplicationLanguageTable extends Audit {
-  id: Id;
-  application_id: string;
-  language_id: string;
-}
-
-/** The one language an account is written to in (none: English). */
-export interface AccountLanguageTable extends Audit {
-  id: Id;
-  account_id: string;
-  language_id: string;
-}
-
 /** The tables `accountMigrations` creates, for typing a Kysely instance. */
 export interface AccountDatabase {
   account: AccountTable;
@@ -472,7 +402,9 @@ export interface AccountDatabase {
   authenticator_application: AuthenticatorApplicationTable;
   authentication_code: AuthenticationCodeTable;
   access: AccessTable;
-  access_kind: AccessKindTable;
+  access_human: TypeRowTable<"access_id">;
+  access_artificial_intelligence: TypeRowTable<"access_id">;
+  access_application: TypeRowTable<"access_id">;
   access_expiry: AccessExpiryTable;
   access_authentication: AccessAuthenticationTable;
   access_action_create: AccessActionWayTable<"create">;
@@ -517,6 +449,7 @@ export interface AccountDatabase {
   issued_punishment_contact: IssuedPunishmentContactTable;
   punishment_review: PunishmentReviewTable;
   punishment_review_decision: PunishmentReviewDecisionTable;
+  punishment_review_decision_upheld: TypeRowTable<"punishment_review_decision_id">;
   authorization_code: AuthorizationCodeTable;
   application_communication: ApplicationCommunicationTable;
   application_communication_read: ApplicationCommunicationReadTable;
@@ -525,21 +458,26 @@ export interface AccountDatabase {
   file: FileTable;
   account_avatar: AccountAvatarTable;
   account_activity: AccountActivityTable;
-  inactivity_warning: InactivityWarningTable;
-  inactivity_warning_stage: InactivityWarningStageTable;
+  inactivity_warning_six_months: TypeRowTable<"account_id">;
+  inactivity_warning_three_months: TypeRowTable<"account_id">;
+  inactivity_warning_one_month: TypeRowTable<"account_id">;
   required_authentication_method: RequiredAuthenticationMethodTable;
-  punishment_review_outcome: PunishmentReviewOutcomeTable;
   communication: CommunicationTable;
-  communication_type: CommunicationTypeTable;
-  communication_communication_type: CommunicationCommunicationTypeTable;
+  communication_application: TypeRowTable<"communication_id">;
+  communication_contact: TypeRowTable<"communication_id">;
   required_communication: RequiredCommunicationTable;
   branch: BranchTable;
-  file_area: FileAreaTable;
-  file_thing: FileThingTable;
-  file_type: FileTypeTable;
-  language: LanguageTable;
-  application_language: ApplicationLanguageTable;
-  account_language: AccountLanguageTable;
+  file_account_avatar: TypeRowTable<"file_id">;
+  file_png: TypeRowTable<"file_id">;
+  file_jpeg: TypeRowTable<"file_id">;
+  file_gif: TypeRowTable<"file_id">;
+  file_webp: TypeRowTable<"file_id">;
+  file_avif: TypeRowTable<"file_id">;
+  file_svg: TypeRowTable<"file_id">;
+  account_language_english: TypeRowTable<"account_id">;
+  account_language_portuguese: TypeRowTable<"account_id">;
+  application_language_english: TypeRowTable<"application_id">;
+  application_language_portuguese: TypeRowTable<"application_id">;
 }
 
 /** The account tables and protection-web-library's, as one server database has them. */

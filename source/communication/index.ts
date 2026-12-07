@@ -17,7 +17,7 @@ import type {
   CommunicationSend,
   CommunicationSent,
 } from "@sharadox/account-web-library/communication/type";
-import { kindId } from "@sharadox/account-web-library/kind";
+import { identifierRowId } from "@sharadox/account-web-library/identifier-row";
 import { isSystemIdentifier } from "@sharadox/account-web-library/system-identifier-check";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 import { readPage } from "@sharadox/account-web-library/page";
@@ -45,7 +45,7 @@ export async function createApplicationCommunication(
     return { created: false, reason: "application-account" };
   if (!(await isCommunicationEnabled(database, { accountId, identifier, type: "application", applicationId })))
     return { created: false, reason: "disabled" };
-  const communicationId = await kindId(database, "communication", identifier);
+  const communicationId = await identifierRowId(database, "communication", identifier);
   const entry = await database
     .insertInto("application_communication")
     .values({

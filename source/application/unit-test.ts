@@ -62,7 +62,6 @@ test("only the owner deletes it, its file objects first, then the files' rows an
     area: "account",
     thing: "avatar",
     contentType: "image/png",
-    extension: "png",
     byteSize: 3,
   });
   const file = { id: fileId };

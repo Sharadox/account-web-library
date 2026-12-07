@@ -54,10 +54,18 @@ test("an account has one language, English until it chooses one its Application 
   expect(await setAccountLanguage(server, { accountId, language: "pt-PT" })).toEqual({ changed: true });
   expect(await readAccountLanguage(server, { accountId })).toEqual({ chosen: "pt", language: "pt" });
   expect(await accountLanguage(server, { accountId })).toBe("pt");
-  expect(await setAccountLanguage(server, { accountId, language: "en" })).toEqual({ changed: true });
-  expect(await database(server).selectFrom("account_language").select("account_id").execute()).toEqual([
+  expect(await database(server).selectFrom("account_language_portuguese").select("account_id").execute()).toEqual([
     { account_id: accountId },
   ]);
+  expect(await setAccountLanguage(server, { accountId, language: "en" })).toEqual({ changed: true });
+  // At most one language: choosing another moves the account to its table.
+  expect(await database(server).selectFrom("account_language_english").select("account_id").execute()).toEqual([
+    { account_id: accountId },
+  ]);
+  expect(await database(server).selectFrom("account_language_portuguese").select("account_id").execute()).toEqual([]);
+  await expect(
+    database(server).insertInto("account_language_portuguese").values({ account_id: accountId }).execute(),
+  ).rejects.toThrow("account has 2 type rows (at-most-one)");
   expect(await accountLanguage(server, { accountId })).toBe("en");
 });
 

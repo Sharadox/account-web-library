@@ -131,7 +131,7 @@ export async function exchangeAuthorizationCode(
       return { exchanged: false, reason: "code" };
     // A person signing in with this Application: a human Access, like any Sign In.
     const access = await createAccess(transaction, {
-      kind: "human",
+      type: "human",
       accountId: stored.account_id,
       applicationId: application.id,
       now,

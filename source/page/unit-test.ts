@@ -41,12 +41,12 @@ test("a cursor is an opaque string of the last item's keys, refused when it isn'
   expect(() => decodeCursor("%%%", 1)).toThrow(new PageInputError("cursor"));
 });
 
-/** Kinds made for the test, ordered by a text, a time and an id that ties. */
-async function makeKinds(count: number) {
+/** Branch rows made for the test, ordered by a text, a time and an id that ties. */
+async function makeRows(count: number) {
   const values = Array.from({ length: count }, (_, index) => ({
-    identifier: `kind-${String(index).padStart(3, "0")}`,
+    identifier: `row-${String(index).padStart(3, "0")}`,
   }));
-  await memory.database.insertInto("communication_type").values(values).execute();
+  await memory.database.insertInto("branch").values(values).execute();
 }
 
 const KEYS: PageKey[] = [
@@ -54,23 +54,23 @@ const KEYS: PageKey[] = [
   { expression: sql.ref("id"), direction: "asc", type: "uuid" },
 ];
 const query = () =>
-  memory.database.selectFrom("communication_type").select(["id", "identifier"]).where("identifier", "like", "kind-%");
+  memory.database.selectFrom("branch").select(["id", "identifier"]).where("identifier", "like", "row-%");
 
 test("pages follow each other by cursor, in the keys' order, until the last one says there is no next", async () => {
-  await makeKinds(205);
+  await makeRows(205);
   const first = await readPage(query(), KEYS, {});
   expect(first.items).toHaveLength(100);
-  expect(first.items[0]).toEqual({ id: expect.any(String), identifier: "kind-204" });
+  expect(first.items[0]).toEqual({ id: expect.any(String), identifier: "row-204" });
   expect(first.nextCursor).toEqual(expect.any(String));
   const second = await readPage(query(), KEYS, { cursor: first.nextCursor });
-  expect(second.items[0]!.identifier).toBe("kind-104");
+  expect(second.items[0]!.identifier).toBe("row-104");
   const third = await readPage(query(), KEYS, { cursor: second.nextCursor });
   expect(third.items.map(({ identifier }) => identifier)).toEqual([
-    "kind-004",
-    "kind-003",
-    "kind-002",
-    "kind-001",
-    "kind-000",
+    "row-004",
+    "row-003",
+    "row-002",
+    "row-001",
+    "row-000",
   ]);
   expect(third.nextCursor).toBeNull();
   expect(await readPage(query(), KEYS, { limit: 5, cursor: null })).toEqual({
@@ -81,12 +81,12 @@ test("pages follow each other by cursor, in the keys' order, until the last one 
 
 test("exactly a page's worth has no next page, and an empty list an empty page", async () => {
   expect(await readPage(query(), KEYS, {})).toEqual({ items: [], nextCursor: null });
-  await makeKinds(3);
+  await makeRows(3);
   expect((await readPage(query(), KEYS, { limit: 3 })).nextCursor).toBeNull();
 });
 
 test("ties on the first key go on by the next one, and times and truth values keep their exact order", async () => {
-  await makeKinds(4);
+  await makeRows(4);
   // The same identifier text for all (lowered), so only the id orders them.
   const tied: PageKey[] = [
     { expression: sql`left(identifier, 4)`, direction: "asc", type: "text" },
@@ -105,7 +105,7 @@ test("ties on the first key go on by the next one, and times and truth values ke
     every.push(...page.items.map(({ identifier }) => identifier));
     cursor = page.nextCursor;
   } while (cursor);
-  expect(every.toSorted()).toEqual(["kind-000", "kind-001", "kind-002", "kind-003"]);
+  expect(every.toSorted()).toEqual(["row-000", "row-001", "row-002", "row-003"]);
 });
 
 test("a cursor of another list or a wrong limit is refused", async () => {
@@ -114,8 +114,8 @@ test("a cursor of another list or a wrong limit is refused", async () => {
 });
 
 test("every page of a list, read one after another, for what needs all of it", async () => {
-  await makeKinds(150);
+  await makeRows(150);
   const every = await readEveryPage((input) => readPage(query(), KEYS, input));
   expect(every).toHaveLength(150);
-  expect(every.at(-1)!.identifier).toBe("kind-000");
+  expect(every.at(-1)!.identifier).toBe("row-000");
 });

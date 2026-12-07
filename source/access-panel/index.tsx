@@ -5,7 +5,11 @@ import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { WayButton } from "@sharadox/account-web-library/way-button";
-import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
+import { Select } from "@sharadox/interface-web-library/select";
+import { ACCESS_TYPES } from "@sharadox/account-web-library/access-type";
+import type { AccessType } from "@sharadox/account-web-library/access-type/type";
+import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
+import { EditablePanel } from "@sharadox/account-web-library/editable-field";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
@@ -16,7 +20,15 @@ import type { Page } from "@sharadox/account-web-library/page/type";
 type Shown = Omit<AccessPanelProperties, "accesses"> & { accesses?: Page<ListedAccessView> };
 
 /** The list, with its Accesses or (still on their way) one card of skeletons with its buttons disabled. */
-function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses, readAccessPage }: Shown) {
+function AccessView({
+  locale,
+  accesses,
+  words,
+  deleteAccess,
+  deleteAllAccesses,
+  setAccessType,
+  readAccessPage,
+}: Shown) {
   const pages = usePagedList(accesses, readAccessPage, ({ id }) => id);
   const run = useScreenAction(locale);
   const [deleting, setDeleting] = useState<string[]>([]);
@@ -50,6 +62,7 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses, 
   const card = (access: ListedAccessView | undefined, index: number) => {
     const busy = access !== undefined && deleting.includes(access.id);
     const skeleton = <SkeletonValue width="16ch" {...(index <= 0 ? { label: say(common.loading, locale) } : {})} />;
+    const typeLabel = say(text.type, locale);
     return (
       <article key={access?.id ?? index} className={styles.item} aria-busy={busy || undefined}>
         <Card
@@ -65,13 +78,32 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses, 
             </WayButton>
           }
         >
-          {access && (
+          {access && (access.current || busy) && (
             <div className={styles.marks}>
-              <span className={styles.kind}>{say(ACCOUNT_WORDS.accessKind[access.kind], locale)}</span>
               {access.current && <span className={styles.current}>{say(text.current, locale)}</span>}
               {busy && <PendingMark label={say(common.deleting, locale)} />}
             </div>
           )}
+          <EditablePanel
+            way={{ action: "access-type", way: "write" }}
+            locale={locale}
+            label={typeLabel}
+            view={access ? say(ACCOUNT_WORDS.accessType[access.type], locale) : <SkeletonValue width="12ch" />}
+            ready={access !== undefined && !busy}
+            preview={(form) => say(ACCOUNT_WORDS.accessType[String(form.get("type")) as AccessType], locale)}
+            fields={(saved) => (
+              <Select
+                label={typeLabel}
+                name="type"
+                defaultValue={String(saved?.get("type") ?? access!.type)}
+                options={ACCESS_TYPES.map((value) => ({ value, label: say(ACCOUNT_WORDS.accessType[value], locale) }))}
+              />
+            )}
+            onSave={async (form) => {
+              const refusal = await setAccessType(access!.id, String(form.get("type")) as AccessType);
+              return refusal && explainRefusal(refusal, locale);
+            }}
+          />
           <dl className={styles.details}>
             {row(say(text.createdAt, locale), access ? formatAccountTime(access.createdAt, locale) : skeleton)}
             {row(
@@ -145,13 +177,15 @@ function LoadedAccesses({ accesses, ...properties }: AccessPanelProperties) {
 }
 
 /**
- * The account's Accesses, one card each: its kind as a label (Human, Artificial Intelligence, Application), when it was created and when it expires ("No Expiration"), the current one
- * marked, the Application it was given to, and its specific Actions (or everything the account's Roles
+ * The account's Accesses, one card each: its type (Human, Artificial Intelligence, Application), shown with Edit, then a
+ * choice of the three with Save and Cancel (the new type shows at once, marked as saving; a refusal brings the form
+ * back with why; Edit is disabled up front, with why, when a Role prohibits `access-type:write`), when it was created
+ * and when it expires ("No Expiration"), the current one marked, the Application it was given to, and its specific Actions (or everything the account's Roles
  * allow), a page at a time (the next as the list's end scrolls near). Delete shows a loader on the card at once and takes it away once done (a refusal brings it back and says
  * why); Sign Out of All deletes every one. The cards show at once; the values stream in.
  *
  * @example
- * <AccessPanel locale="en" accesses={readAccesses()} words={words} deleteAccess={deleteAccess} deleteAllAccesses={deleteAllAccesses} />
+ * <AccessPanel locale="en" accesses={readAccesses()} words={words} deleteAccess={deleteAccess} deleteAllAccesses={deleteAllAccesses} setAccessType={setAccessType} readAccessPage={readAccessPage} />
  */
 export function AccessPanel(properties: AccessPanelProperties) {
   return (

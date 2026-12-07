@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { sql } from "kysely";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
+import { INACTIVITY_WARNING_STAGES } from "@sharadox/account-web-library/inactivity-warning-stage";
 import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
 import {
   handleInactiveAccounts,
@@ -32,22 +33,22 @@ const idle = async (identifier: string, activeOn: string) => {
   return accountId;
 };
 
-const warnings = async () =>
-  (
-    await context.server.database
-      .selectFrom("inactivity_warning")
-      .innerJoin("account_identifier", "account_identifier.account_id", "inactivity_warning.account_id")
-      .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
+const warnings = async () => {
+  const found: string[] = [];
+  for (const { table, monthsBeforeDeletion } of INACTIVITY_WARNING_STAGES)
+    for (const { value } of await context.server.database
+      .selectFrom(table)
       .innerJoin(
-        "inactivity_warning_stage",
-        "inactivity_warning_stage.id",
-        "inactivity_warning.inactivity_warning_stage_id",
+        "account_identifier",
+        "account_identifier.account_id",
+        `${table}.account_id` as "inactivity_warning_one_month.account_id",
       )
-      .select(["identifier.value", "inactivity_warning_stage.months_before_deletion"])
-      .orderBy("identifier.value")
-      .orderBy("inactivity_warning_stage.months_before_deletion")
-      .execute()
-  ).map(({ value, months_before_deletion }) => `${value}:${months_before_deletion}`);
+      .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
+      .select("identifier.value")
+      .execute())
+      found.push(`${value}:${monthsBeforeDeletion}`);
+  return found.sort();
+};
 
 test("the Communication of inactivity warnings", () => {
   expect(INACTIVITY_WARNING_COMMUNICATION).toBe("inactivity-warning");

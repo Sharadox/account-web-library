@@ -22,7 +22,6 @@ test("signs an account in by its Email, for tests, and refuses when more is requ
     .columns(["authentication_method_id"])
     .expression((expression) => expression.selectFrom("authentication_method").select("id"))
     .execute();
-  await test_.server.database.insertInto("contact").defaultValues().execute();
   await expect(signInByEmail(test_, "nobody@example.com", 0)).rejects.toThrow("create-account");
   await expect(signInByEmail(test_, "nope")).rejects.toThrow("address");
   await expect(signInByEmail(test_, "nobody@example.com", 1_000)).rejects.toThrow("too-soon");

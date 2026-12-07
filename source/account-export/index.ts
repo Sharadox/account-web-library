@@ -6,6 +6,9 @@ import { listAccesses } from "@sharadox/account-web-library/access-list";
 import { readEveryPage } from "@sharadox/account-web-library/page";
 import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import { listAccountRoles } from "@sharadox/account-web-library/role";
+import { readFiles } from "@sharadox/account-web-library/file-record";
+import { LANGUAGES, languageTable } from "@sharadox/account-web-library/language";
+import type { StoredLanguage } from "@sharadox/account-web-library/language/type";
 
 const iso = (date: Date) => date.toISOString();
 const isoOrNull = (date: Date | null) => (date === null ? null : date.toISOString());
@@ -134,19 +137,22 @@ export async function exportAccount(
       `${other.identifier} ${other.type} ${other.applicationIdentifier ?? other.address}`,
     ),
   );
-  const language = await database
-    .selectFrom("account_language")
-    .innerJoin("language", "language.id", "account_language.language_id")
-    .select("language.identifier")
-    .where("account_language.account_id", "=", accountId)
-    .executeTakeFirst();
-  const avatar = await database
+  let language: StoredLanguage | null = null;
+  for (const one of LANGUAGES)
+    if (
+      await database
+        .selectFrom(languageTable("account", one))
+        .select("id")
+        .where("account_id", "=", accountId)
+        .executeTakeFirst()
+    )
+      language = one;
+  const avatarRow = await database
     .selectFrom("account_avatar")
-    .innerJoin("file", "file.id", "account_avatar.file_id")
-    .innerJoin("file_type", "file_type.id", "file.file_type_id")
-    .select(["file_type.content_type", "file.byte_size", "file.created_at"])
+    .select("file_id")
     .where("account_avatar.account_id", "=", accountId)
     .executeTakeFirst();
+  const [avatar] = avatarRow ? await readFiles(database, { fileIds: [avatarRow.file_id] }) : [];
   const punishments = await activeIssuedPunishments(database, { accountId, now });
   const reviews =
     punishments.length === 0
@@ -159,15 +165,15 @@ export async function exportAccount(
             "punishment_review.id",
           )
           .leftJoin(
-            "punishment_review_outcome",
-            "punishment_review_outcome.id",
-            "punishment_review_decision.punishment_review_outcome_id",
+            "punishment_review_decision_upheld",
+            "punishment_review_decision_upheld.punishment_review_decision_id",
+            "punishment_review_decision.id",
           )
           .select([
             "punishment_review.issued_punishment_id",
             "punishment_review.statement",
             "punishment_review.created_at",
-            "punishment_review_outcome.identifier as outcome",
+            "punishment_review_decision_upheld.id as upheld",
             "punishment_review_decision.created_at as decided_at",
           ])
           .where(
@@ -200,7 +206,7 @@ export async function exportAccount(
       authenticatedAt: isoOrNull(
         authenticated.find(({ access_id }) => access_id === access.id)?.authenticated_at ?? null,
       ),
-      kind: access.kind,
+      type: access.type,
       applicationIdentifier: access.applicationIdentifier,
       authorizations: access.actions,
     })),
@@ -220,9 +226,9 @@ export async function exportAccount(
       readAt: isoOrNull(communication.read_at),
     })),
     disabledCommunications: disabled,
-    language: language?.identifier ?? null,
+    language,
     avatar: avatar
-      ? { contentType: avatar.content_type, byteSize: avatar.byte_size, createdAt: iso(avatar.created_at) }
+      ? { contentType: avatar.contentType, byteSize: avatar.byteSize, createdAt: iso(avatar.createdAt) }
       : null,
     issuedPunishments: punishments.map((punishment) => ({
       applicationIdentifier: punishment.applicationIdentifier,
@@ -236,10 +242,7 @@ export async function exportAccount(
         .map((review) => ({
           statement: review.statement,
           createdAt: iso(review.created_at),
-          decision:
-            review.outcome === null
-              ? null
-              : { outcome: review.outcome as "upheld", decidedAt: iso(review.decided_at!) },
+          decision: review.upheld === null ? null : { outcome: "upheld" as const, decidedAt: iso(review.decided_at!) },
         })),
     })),
   };

@@ -52,7 +52,6 @@ export async function setAvatar(
     area: AREA,
     thing: THING,
     contentType: check.contentType,
-    extension: check.extension,
     byteSize: bytes.length,
     now,
   });

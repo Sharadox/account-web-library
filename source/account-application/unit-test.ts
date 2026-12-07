@@ -113,14 +113,16 @@ test("the server's Application id, once set up; before, an error says what to do
   );
 });
 
-test("stores the languages the server's Application speaks, and refuses one that isn't BCP 47", async () => {
+test("stores the languages the server's Application speaks, and refuses one other than English or Portuguese", async () => {
   const { server } = context;
   const owner = await createTestAccount(server.database, "owner");
   server.application = { ...server.application, languages: ["pt"] };
   const { applicationId } = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
   expect(await listApplicationLanguages(server.database, { applicationId })).toEqual(["en", "pt"]);
-  server.application = { ...server.application, languages: ["Portuguese"] };
-  await expect(setUpAccountApplication(server, { ownerAccountId: owner.accountId })).rejects.toThrow(
-    `the Application "example" declares a language that isn't BCP 47`,
-  );
+  for (const languages of [["Portuguese"], ["fr"]]) {
+    server.application = { ...server.application, languages };
+    await expect(setUpAccountApplication(server, { ownerAccountId: owner.accountId })).rejects.toThrow(
+      `the Application "example" declares a language other than English or Portuguese`,
+    );
+  }
 });

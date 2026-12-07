@@ -1,4 +1,3 @@
-import { findKindId } from "@sharadox/account-web-library/kind";
 import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
@@ -51,14 +50,17 @@ test("an account asks for at most two Punishment Reviews; the owner lists them, 
   });
   expect(first).toEqual({ requested: true, punishmentReviewId: expect.any(String) });
   if (!first.requested) throw new Error(first.reason);
-  await database
-    .insertInto("punishment_review_decision")
-    .values({
-      punishment_review_id: first.punishmentReviewId,
-      punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-      created_at: new Date(1_500),
-    })
-    .execute();
+  await database.transaction().execute(async (transaction) => {
+    const decision = await transaction
+      .insertInto("punishment_review_decision")
+      .values({ punishment_review_id: first.punishmentReviewId, created_at: new Date(1_500) })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("punishment_review_decision_upheld")
+      .values({ punishment_review_decision_id: decision.id })
+      .execute();
+  });
   const second = await requestPunishmentReview(database, {
     accountId: ana,
     issuedPunishmentId,

@@ -241,11 +241,11 @@ export const ACCOUNT_WORDS = {
     },
     signOutAll: { en: "Sign Out of All", pt: "Terminar Sessão em Todos" },
     createText: {
-      en: "An Access for an artificial intelligence agent or a program's code, valid in one Application: there it can do what your Account may, or only the Actions you choose, until the date you choose or without expiration.",
-      pt: "Um Acesso para um agente de inteligência artificial ou o código de um programa, válido numa Aplicação: aí pode fazer o que a sua Conta pode, ou só as Ações que escolher, até à data que escolher ou sem expiração.",
+      en: "An Access for a person, an artificial intelligence agent or a program's code, valid in one Application: there it can do what your Account may, or only the Actions you choose, until the date you choose or without expiration.",
+      pt: "Um Acesso para uma pessoa, um agente de inteligência artificial ou o código de um programa, válido numa Aplicação: aí pode fazer o que a sua Conta pode, ou só as Ações que escolher, até à data que escolher ou sem expiração.",
     },
-    kind: { en: "Kind", pt: "Tipo" },
-    kindPick: { en: "Choose a Kind", pt: "Escolher um Tipo" },
+    type: { en: "Type", pt: "Tipo" },
+    typePick: { en: "Choose a Type", pt: "Escolher um Tipo" },
     specificActions: { en: "Only These Actions", pt: "Só Estas Ações" },
     expiration: { en: "Expiration", pt: "Expiração" },
     chosenDate: { en: "On a Date and Time", pt: "Numa Data e Hora" },
@@ -371,7 +371,7 @@ export const ACCOUNT_WORDS = {
     },
     addLanguage: { en: "Add Language", pt: "Adicionar Idioma" },
     language: { en: "Language", pt: "Idioma" },
-    languageTip: { en: "A BCP 47 tag, like pt.", pt: "Uma etiqueta BCP 47, como pt." },
+    languageTip: { en: "A BCP 47 tag: en or pt.", pt: "Uma etiqueta BCP 47: en ou pt." },
     punishments: { en: "Punishments", pt: "Punições" },
     punishmentsText: {
       en: "What a Punishment does is the Roles it gives while issued.",
@@ -494,6 +494,7 @@ export const ACCOUNT_WORDS = {
   },
   action: {
     access: { en: "Accesses", pt: "Acessos" },
+    "access-type": { en: "Access Types", pt: "Tipos de Acesso" },
     account: { en: "The Account", pt: "A Conta" },
     "account-export": { en: "The Account's Data", pt: "Os Dados da Conta" },
     "account-language": { en: "The Language", pt: "O Idioma" },
@@ -531,7 +532,7 @@ export const ACCOUNT_WORDS = {
     "rule-punishment": { en: "Rule Punishments", pt: "Punições de Regras" },
     "sign-in": { en: "Signing In", pt: "Sessões" },
   },
-  accessKind: {
+  accessType: {
     human: { en: "Human", pt: "Humano" },
     "artificial-intelligence": { en: "Artificial Intelligence", pt: "Inteligência Artificial" },
     application: { en: "Application", pt: "Aplicação" },
@@ -654,7 +655,10 @@ export const ACCOUNT_WORDS = {
     },
     banInvalid: { en: "A Ban lasts at least one day.", pt: "Um Banimento dura pelo menos um dia." },
     owner: { en: "Only the Application's owner can do that.", pt: "Só o dono da Aplicação pode fazer isso." },
-    languageInvalid: { en: "That isn't a BCP 47 language tag.", pt: "Isso não é uma etiqueta de idioma BCP 47." },
+    languageInvalid: {
+      en: "Only English (en) and Portuguese (pt), for now.",
+      pt: "Só Inglês (en) e Português (pt), por agora.",
+    },
     hostingApplication: {
       en: "This Application's Account goes only with your whole Account.",
       pt: "A Conta desta Aplicação só sai com toda a sua Conta.",
@@ -672,7 +676,7 @@ export const ACCOUNT_WORDS = {
       pt: "Prove primeiro todos os Métodos de Autenticação.",
     },
     expiration: { en: "Choose a moment in the future.", pt: "Escolha um momento no futuro." },
-    kind: { en: "Choose the Access's kind.", pt: "Escolha o tipo do Acesso." },
+    accessType: { en: "Choose the Access's type.", pt: "Escolha o tipo do Acesso." },
   },
 } as const;
 
@@ -737,7 +741,7 @@ const REASONS: Record<string, Words> = {
   statement: ACCOUNT_WORDS.error.statement,
   incomplete: ACCOUNT_WORDS.error.incomplete,
   expiration: ACCOUNT_WORDS.error.expiration,
-  kind: ACCOUNT_WORDS.error.kind,
+  "access-type": ACCOUNT_WORDS.error.accessType,
 };
 
 /**

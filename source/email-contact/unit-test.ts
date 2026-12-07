@@ -29,4 +29,19 @@ test("two at once for the same address end with one Contact with an Email", asyn
   ]);
   expect(a).toEqual(b);
   expect(await memory.database.selectFrom("email").select("contact_id").execute()).toHaveLength(1);
+  // A Contact has exactly one type (Email): none is left without one.
+  expect(await memory.database.selectFrom("contact").select("id").execute()).toHaveLength(1);
+});
+
+test("a Contact has exactly one type, an Email, checked at commit", async () => {
+  await expect(memory.database.insertInto("contact").defaultValues().execute()).rejects.toThrow(
+    "contact has 0 type rows (exactly-one)",
+  );
+  const { contactId } = await findOrCreateEmailContact(memory.database, "ana@example.com");
+  await expect(memory.database.deleteFrom("email").where("contact_id", "=", contactId).execute()).rejects.toThrow(
+    "contact has 0 type rows (exactly-one)",
+  );
+  // Going with its Contact, the Email takes nothing with it that must stay.
+  await memory.database.deleteFrom("contact").where("id", "=", contactId).execute();
+  expect(await memory.database.selectFrom("email").select("id").execute()).toEqual([]);
 });

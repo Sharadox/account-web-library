@@ -72,7 +72,7 @@ test("a code for a registered return address, exchanged once with its PKCE verif
     accountId: ana,
     applicationId,
     expiresAt: null,
-    kind: "human",
+    type: "human",
   });
   expect(
     await readAccess(context.server.database, { applicationIdentifier: "example", token: exchanged.token }),

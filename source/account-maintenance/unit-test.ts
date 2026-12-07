@@ -20,14 +20,14 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   const orphan = await findOrCreateEmailContact(database, "orphan@example.com");
   await createAuthenticationCode(database, { contactId: ana.contactId, secret: test_.server.secret, now: 0 });
   await createAccess(database, {
-    kind: "application",
+    type: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
     expiresAt: new Date(1_000),
     now: 0,
   });
   await createAccess(database, {
-    kind: "application",
+    type: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
   });
@@ -67,7 +67,6 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     endsAt: new Date(1_000),
   });
   await issueTestPunishment(database, { rule, identifierIds: [held!.id], contactIds: [kept.contactId] });
-  await database.insertInto("contact").defaultValues().execute();
   const leftover = "development/account/avatar/01900000-0000-7000-8000-000000000000.png";
   await test_.server.fileStorage.put(leftover, new Uint8Array([1]), "image/png");
   test_.server.fileStorage.modified.set(leftover, new Date(0));
@@ -76,7 +75,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     accesses: 1,
     authorizationCodes: 1,
     issuedPunishments: 1,
-    contacts: 3,
+    contacts: 2,
     identifiers: 1,
     rateLimitBuckets: 0,
     usedChallenges: 0,

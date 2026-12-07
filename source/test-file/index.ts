@@ -22,7 +22,6 @@ export async function createTestFile(
     area: "account",
     thing: "avatar",
     contentType: "image/png",
-    extension: "png",
     byteSize: 3,
   });
   if (accountId)

@@ -10,7 +10,7 @@ import { useToast } from "@sharadox/interface-web-library/toast";
 import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
-import { CREATABLE_ACCESS_KINDS, isCreatableAccessKind } from "@sharadox/account-web-library/access-kind";
+import { ACCESS_TYPES, isAccessType } from "@sharadox/account-web-library/access-type";
 import styles from "./index.module.scss";
 import type { Way } from "@sharadox/account-web-library/way/type";
 import type {
@@ -33,7 +33,7 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
   const [stage, setStage] = useState<"closed" | "form" | "token">("closed");
   const [dated, setDated] = useState(false);
   const [chosenApplication, setChosenApplication] = useState("");
-  const [kind, setKind] = useState("");
+  const [type, setType] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -46,14 +46,14 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
   const open = () => {
     setStage("form");
     setChosenApplication(applications[0]![0]);
-    setKind("");
+    setType("");
     setDated(false);
     setError(null);
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!isCreatableAccessKind(kind)) return setError(explainRefusal({ reason: "kind" }, locale));
+    if (!isAccessType(type)) return setError(explainRefusal({ reason: "access-type" }, locale));
     const form = new FormData(event.currentTarget);
     const authorizations = form
       .getAll("action")
@@ -71,7 +71,7 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
     }
     setPending(true);
     setError(null);
-    const answer = await createAccess({ kind, applicationIdentifier: chosenApplication, authorizations, expiresAt });
+    const answer = await createAccess({ type, applicationIdentifier: chosenApplication, authorizations, expiresAt });
     setPending(false);
     if ("token" in answer) {
       setToken(answer.token);
@@ -99,13 +99,13 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
       {stage === "form" && (
         <form className={styles.form} onSubmit={(event) => void submit(event)}>
           <Select
-            label={say(text.kind, locale)}
-            value={kind}
-            onChange={setKind}
-            placeholder={say(text.kindPick, locale)}
-            options={CREATABLE_ACCESS_KINDS.map((value) => ({
+            label={say(text.type, locale)}
+            value={type}
+            onChange={setType}
+            placeholder={say(text.typePick, locale)}
+            options={ACCESS_TYPES.map((value) => ({
               value,
-              label: say(ACCOUNT_WORDS.accessKind[value], locale),
+              label: say(ACCOUNT_WORDS.accessType[value], locale),
             }))}
           />
           <Select
@@ -178,9 +178,9 @@ function LoadedCreate({ actions, ...properties }: AccessCreatePanelProperties) {
 }
 
 /**
- * Creating an Access for an artificial intelligence agent or a program's code: Create Access opens the form, with its
- * kind to choose (Artificial Intelligence or Application, no default: a Create without one is refused here; never
- * Human, which only signing in makes), its one Application (an Access is
+ * Creating an Access for a person, an artificial intelligence agent or a program's code: Create Access opens the form,
+ * with its type to choose (Human, Artificial Intelligence or Application, no default: a Create without one is refused
+ * here; the type can be switched later on its card), its one Application (an Access is
  * valid in one Application only; the first is chosen) and that Application's specific Actions to choose (none
  * chosen: whatever the account may there) and its expiration (No Expiration, or a date and
  * time, which must be in the future). The token is shown once, with a copy button, until closed. The card shows at

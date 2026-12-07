@@ -20,7 +20,7 @@ test("an Authentication completed on an Access counts for 10 minutes", async () 
   expect(AUTHENTICATION_FRESHNESS_SECONDS).toBe(600);
   const ana = await createTestAccount(memory.database, "ana");
   const access = await createAccess(memory.database, {
-    kind: "application",
+    type: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(memory.database, ana.accountId),
   });

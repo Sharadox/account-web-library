@@ -157,12 +157,9 @@ test("every Communication, required or not, on or off in the Application and for
   ).toEqual((await listCommunicationSettings(database, { accountId, applicationId })).items);
   // A Communication only in the Application has no Contacts to list, and none gets it.
   await database
-    .deleteFrom("communication_communication_type")
+    .deleteFrom("communication_contact")
     .where("communication_id", "in", (query) =>
       query.selectFrom("communication").select("id").where("identifier", "=", "newsletter"),
-    )
-    .where("communication_type_id", "in", (query) =>
-      query.selectFrom("communication_type").select("id").where("identifier", "=", "contact"),
     )
     .execute();
   expect(

@@ -3,20 +3,21 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type { AccessCreate, CreatedAccess } from "@sharadox/account-web-library/access-create/type";
 import { createAccessToken } from "@sharadox/account-web-library/access-token";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
-import { findKindId } from "@sharadox/account-web-library/kind";
+import { accessTypeTable, isAccessType } from "@sharadox/account-web-library/access-type";
 import { wayTables } from "@sharadox/account-web-library/way";
 
 /**
  * Creates an Access, all at once (an Access stored without its specific Authorizations would be allowed more): a
- * random token, of which only the hash is stored, its kind (kept for good), its expiry and its last Authentication as
- * rows of their own when given. Signing in makes a `human` one without specific Authorizations; Create Access makes
- * `artificial-intelligence` or `application` ones, with ways of Actions listed, with or without an expiration. The
- * kind only identifies the Access: Roles and its specific Authorizations decide what it may do. Every Access belongs to exactly one Application and works only there (its
+ * random token, of which only the hash is stored, its type (a row of its type's table: `access_human`…), its expiry and
+ * its last Authentication as rows of their own when given. Signing in makes a `human` one without specific
+ * Authorizations; Create Access makes one of any type, chosen by its creator, with ways of Actions listed, with or
+ * without an expiration. The type only identifies the Access (and can be switched later, `setAccessType`): Roles and
+ * its specific Authorizations decide what it may do. Every Access belongs to exactly one Application and works only there (its
  * specific Authorizations are that Application's). Throws when an Authorization names a way its Action doesn't have.
  *
  * @example
  * const { token } = await createAccess(database, {
- *   kind: "application",
+ *   type: "application",
  *   accountId,
  *   applicationId,
  *   authorizations: [{ actionId, way: "read" }],
@@ -25,7 +26,7 @@ import { wayTables } from "@sharadox/account-web-library/way";
 export function createAccess(
   database: Kysely<AccountDatabase>,
   {
-    kind,
+    type,
     accountId,
     expiresAt = null,
     authorizations = [],
@@ -36,8 +37,7 @@ export function createAccess(
 ): Promise<CreatedAccess> {
   const { token, hash } = createAccessToken();
   return inTransaction(database, async (transaction) => {
-    const kindId = await findKindId(transaction, "access_kind", kind);
-    if (!kindId) throw new Error(`${kind} is no kind of Access`);
+    if (!isAccessType(type)) throw new Error(`${String(type)} is no type of Access`);
     const access = await transaction
       .insertInto("access")
       .values({
@@ -45,10 +45,13 @@ export function createAccess(
         token_hash: hash,
         created_at: new Date(now),
         application_id: applicationId,
-        access_kind_id: kindId,
       })
       .returning("id")
       .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto(accessTypeTable(type))
+      .values({ access_id: access.id, created_at: new Date(now) })
+      .execute();
     if (expiresAt)
       await transaction.insertInto("access_expiry").values({ access_id: access.id, expires_at: expiresAt }).execute();
     if (authenticatedAt)

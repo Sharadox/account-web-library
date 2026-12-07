@@ -7,7 +7,7 @@ import type {
 } from "@sharadox/account-web-library/communication-disabled/type";
 import type { CommunicationView } from "@sharadox/account-web-library/communication-list/type";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
-import { kindId } from "@sharadox/account-web-library/kind";
+import { identifierRowId } from "@sharadox/account-web-library/identifier-row";
 import { isSystemIdentifier } from "@sharadox/account-web-library/system-identifier-check";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 import { readPage } from "@sharadox/account-web-library/page";
@@ -90,7 +90,7 @@ export async function disableCommunication(
   if (setting.type === "application") {
     if (!(await hasApplicationAccount(database, setting.accountId, setting.applicationId)))
       return { disabled: false, reason: "application-account" };
-    const communicationId = await kindId(database, "communication", identifier);
+    const communicationId = await identifierRowId(database, "communication", identifier);
     await database
       .insertInto("application_communication_disabled")
       .values({
@@ -104,7 +104,7 @@ export async function disableCommunication(
   }
   const linkId = await accountContactId(database, setting.accountId, setting.contactId);
   if (linkId === undefined) return { disabled: false, reason: "contact" };
-  const communicationId = await kindId(database, "communication", identifier);
+  const communicationId = await identifierRowId(database, "communication", identifier);
   await database
     .insertInto("contact_communication_disabled")
     .values({ account_contact_id: linkId, communication_id: communicationId })
@@ -175,13 +175,13 @@ export async function listCommunicationSettings(
       page,
     ),
     database
-      .selectFrom("communication_communication_type")
-      .innerJoin(
-        "communication_type",
-        "communication_type.id",
-        "communication_communication_type.communication_type_id",
+      .selectFrom("communication_application")
+      .select(["communication_id", sql<string>`${"application"}::text`.as("identifier")])
+      .unionAll(
+        database
+          .selectFrom("communication_contact")
+          .select(["communication_id", sql<string>`${"contact"}::text`.as("identifier")]),
       )
-      .select(["communication_communication_type.communication_id", "communication_type.identifier"])
       .execute(),
     database
       .selectFrom("account_contact")
@@ -244,14 +244,12 @@ export async function isCommunicationEnabled(
     return false;
   const communication = await database
     .selectFrom("communication")
-    .leftJoin("communication_communication_type", (join) =>
-      join
-        .onRef("communication_communication_type.communication_id", "=", "communication.id")
-        .on("communication_communication_type.communication_type_id", "in", (query) =>
-          query.selectFrom("communication_type").select("id").where("identifier", "=", setting.type),
-        ),
+    .leftJoin(
+      `communication_${setting.type} as type_row` as "communication_application as type_row",
+      "type_row.communication_id",
+      "communication.id",
     )
-    .select(["communication.id", "communication_communication_type.id as typed"])
+    .select(["communication.id", "type_row.id as typed"])
     .where(identifierIs("communication.identifier", setting.identifier))
     .executeTakeFirst();
   // A Communication not seen before goes on every type, and nobody turned it off.

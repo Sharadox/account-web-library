@@ -97,7 +97,7 @@ test("stores the account only once a valid Name and Identifier are given, and si
     accountId: created.accountId,
     authenticatedAt: new Date(0),
     expiresAt: null,
-    kind: "human",
+    type: "human",
   });
   expect(created.expiresAt).toBeNull();
   expect(

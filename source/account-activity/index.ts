@@ -1,5 +1,6 @@
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { INACTIVITY_WARNING_STAGES } from "@sharadox/account-web-library/inactivity-warning-stage";
 
 /**
  * The day a moment falls on, in UTC (`yyyy-mm-dd`): activity is kept by day.
@@ -24,22 +25,24 @@ export async function recordActivity(
   { accountId, now = Date.now() }: { accountId: string; now?: number },
 ): Promise<void> {
   const day = activityDay(now);
-  await database
-    .with("moved", (database) =>
-      database
-        .insertInto("account_activity")
-        .values({ account_id: accountId, active_on: day })
-        .onConflict((conflict) =>
-          conflict
-            .column("account_id")
-            .doUpdateSet({ active_on: day })
-            .where("account_activity.active_on", "<", sql<Date>`${day}::date`),
-        )
-        .returning("account_id"),
+  // A new idle period starts: its warnings go, every stage's, in the same statement as the move.
+  await sql`
+    with moved as (
+      insert into account_activity (account_id, active_on) values (${accountId}, ${day}::date)
+      on conflict (account_id) do update set active_on = excluded.active_on
+        where account_activity.active_on < excluded.active_on
+      returning account_id
     )
-    .deleteFrom("inactivity_warning")
-    .where("account_id", "in", (database) => database.selectFrom("moved").select("account_id"))
-    .execute();
+    ${sql.join(
+      INACTIVITY_WARNING_STAGES.map(
+        ({ table }) => sql`, ${sql.id(`${table}_gone`)} as (
+      delete from ${sql.table(table)} where account_id in (select account_id from moved) returning id
+    )`,
+      ),
+      sql``,
+    )}
+    select count(*) from moved
+  `.execute(database);
 }
 
 /**

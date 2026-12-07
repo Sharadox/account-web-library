@@ -1,7 +1,7 @@
 "use client";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
-import { canonicalLanguage, DEFAULT_LANGUAGE } from "@sharadox/account-web-library/language";
+import { DEFAULT_LANGUAGE, storedLanguage } from "@sharadox/account-web-library/language";
 import { languageName } from "@sharadox/account-web-library/language-card";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -9,7 +9,7 @@ import type { ApplicationLanguageListProperties } from "@sharadox/account-web-li
 
 /**
  * The languages an Application speaks, each by its name with its tag; English is always spoken, so it can't be
- * deleted. Add checks the BCP 47 tag as it's typed. Changes show at once and go back if refused.
+ * deleted. Add checks the language as it's typed (English or Portuguese, by BCP 47 tag). Changes show at once and go back if refused.
  *
  * @example
  * <ApplicationLanguageList locale="en" application={{ id, identifier }} words={words} languages={["en", "pt"]} setLanguages={…} />
@@ -37,7 +37,7 @@ export function ApplicationLanguageList({
       fieldLabel={say(text.language, locale)}
       fieldTip={say(text.languageTip, locale)}
       validate={(value) =>
-        canonicalLanguage(value) === undefined ? explainRefusal({ reason: "language-invalid" }, locale) : null
+        storedLanguage(value) === undefined ? explainRefusal({ reason: "language-invalid" }, locale) : null
       }
       emptyLabel=""
       items={list.items.map(({ item, pending }) => ({
@@ -48,7 +48,7 @@ export function ApplicationLanguageList({
         locked: item === DEFAULT_LANGUAGE,
       }))}
       onAdd={(value) => {
-        const language = canonicalLanguage(value)!;
+        const language = storedLanguage(value)!;
         void list.add(language, () =>
           run(() => setLanguages({ applicationId, languages: [...current, language] }), common.added),
         );

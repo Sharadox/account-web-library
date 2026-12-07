@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.20.0
+
+Access "kind" is now "type" everywhere (/access-type: ACCESS_TYPES, isAccessType, accessTypeTable, accessTypeOf; createAccess, readAccess and listAccesses take and give type), and the type is editable: /access-type-set setAccessType and the Action access-type (write); AccessPanel shows the type with Edit, Save and Cancel; Create Access makes any of the three types, with no default. Migration 0013-type-table makes every fixed classification one table per value, checked at commit (exactly one, at least one or at most one): Access types, Communication types, the Punishment Review outcome, inactivity warnings, file types and uses, and languages (English and Portuguese only); Contacts and Authentication Methods get the exactly-one check. Breaking: /access-kind is /access-type, /kind is /identifier-row (identifierRowId, findIdentifierRowId), file records take no extension, and only English and Portuguese languages are stored.
+
 ## 0.19.0
 
 Access kinds: every Access has exactly one kind, fixed for good: human (every Sign In, on the site or with an Application), artificial-intelligence (a key for an AI agent) or application (a key for a program's code). It only identifies the Access; Roles and its specific Authorizations still decide what it may. Stored as the type table access_kind and access.access_kind_id (not null, RESTRICT, a trigger refuses a change), like file's kinds. createAccess takes a required kind; the Sign Ins and Sign In with an Application pass human. readAccess, listAccesses and the export carry kind; AccessPanel shows it as a label; AccessCreatePanel asks for Artificial Intelligence or Application with no default (refusal reason kind). New /access-kind (ACCESS_KINDS, CREATABLE_ACCESS_KINDS, isAccessKind, isCreatableAccessKind) and ACCOUNT_WORDS.accessKind (English and Portuguese). Migration 0012-access-kind: Accesses whose Authentication was recorded when they were made (signing in) become human, the others application.

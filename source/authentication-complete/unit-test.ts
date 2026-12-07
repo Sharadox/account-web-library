@@ -90,7 +90,7 @@ test("signing in, once complete, creates an Access without specific Authorizatio
     accountId: ana.accountId,
     authorizations: [],
     authenticatedAt: new Date(1_000),
-    kind: "human",
+    type: "human",
   });
   expect(
     await completeAuthentication(test_.server, { ticket: "x", solution: await createTestSolution(test_.server) }),
@@ -116,7 +116,7 @@ test("an Email without an account must create one first", async () => {
 test("an Action's Authentication marks the Access as authenticated", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
   const { token } = await createAccess(test_.server.database, {
-    kind: "application",
+    type: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(test_.server.database, ana.accountId),
   });

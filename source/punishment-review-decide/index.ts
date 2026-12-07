@@ -1,12 +1,12 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { communicate } from "@sharadox/account-web-library/communication";
-import { findKindId } from "@sharadox/account-web-library/kind";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import type { PunishmentReviewDecideResult } from "@sharadox/account-web-library/punishment-review-decide/type";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
 /**
  * Decides a Punishment Review (only the owner of the Punishment's Application), once: `upheld` keeps the issued
- * Punishment and records the decision; `lifted` deletes the issued Punishment (its reviews and the Roles it gave
+ * Punishment and records the decision (a `punishment_review_decision` row with its `punishment_review_decision_upheld` row); `lifted` deletes the issued Punishment (its reviews and the Roles it gave
  * with it): nothing of it is kept. `deliver` tells the
  * punished account (`punishment-review-decided`), when it still exists.
  *
@@ -52,14 +52,17 @@ export async function decidePunishmentReview(
   if (outcome === "lifted")
     await database.deleteFrom("issued_punishment").where("id", "=", review.issued_punishment_id).execute();
   else
-    await database
-      .insertInto("punishment_review_decision")
-      .values({
-        punishment_review_id: punishmentReviewId,
-        punishment_review_outcome_id: (await findKindId(database, "punishment_review_outcome", "upheld"))!,
-        created_at: new Date(now),
-      })
-      .execute();
+    await inTransaction(database, async (transaction) => {
+      const decision = await transaction
+        .insertInto("punishment_review_decision")
+        .values({ punishment_review_id: punishmentReviewId, created_at: new Date(now) })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      await transaction
+        .insertInto("punishment_review_decision_upheld")
+        .values({ punishment_review_decision_id: decision.id, created_at: new Date(now) })
+        .execute();
+    });
   const accountId = review.account_id;
   return {
     decided: true,

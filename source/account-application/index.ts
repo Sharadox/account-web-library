@@ -28,6 +28,7 @@ const authenticated = { requiresAuthentication: true } as const;
  */
 export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
   { identifier: "access", ways: { create: authenticated, read: free, delete: free } },
+  { identifier: "access-type", ways: { write: free } },
   { identifier: "account", ways: { read: free, delete: authenticated } },
   { identifier: "account-export", ways: { read: free } },
   { identifier: "account-language", ways: { read: free, write: free } },
@@ -106,7 +107,7 @@ const banExcepted = new Set(BAN_EXCEPTIONS.map(({ actionIdentifier, way }) => `$
  * created for `ownerAccountId` if missing, with `ACCOUNT_ACTIONS` and their ways (those of `OBSOLETE_ACCOUNT_ACTIONS`
  * deleted), its Index Role permitting every way, every existing account given it, the Ban Role prohibiting every way
  * but `BAN_EXCEPTIONS`, the Ban Punishment giving the Ban Role, and the languages it speaks
- * (`server.application.languages`, English always; throws on one that isn't BCP 47). Accounts created afterwards get
+ * (`server.application.languages`, English always; throws on one other than English or Portuguese). Accounts created afterwards get
  * the Index Role through `createAccount`'s `applicationIdentifier` (the Authentication flow passes
  * `server.application.identifier`).
  *
@@ -188,7 +189,9 @@ export async function setUpAccountApplication(
     languages: server.application.languages ?? [],
   });
   if (!languages.set)
-    throw new Error(`the Application "${server.application.identifier}" declares a language that isn't BCP 47`);
+    throw new Error(
+      `the Application "${server.application.identifier}" declares a language other than English or Portuguese`,
+    );
   return prepared;
 }
 

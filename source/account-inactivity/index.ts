@@ -4,6 +4,8 @@ import { deleteAccount } from "@sharadox/account-web-library/account-delete";
 import type { InactiveAccountHandling } from "@sharadox/account-web-library/account-inactivity/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { communicate } from "@sharadox/account-web-library/communication";
+import { INACTIVITY_WARNING_STAGES } from "@sharadox/account-web-library/inactivity-warning-stage";
+import type { InactivityWarningStage } from "@sharadox/account-web-library/inactivity-warning-stage/type";
 
 /** The identifier of the Communication that warns an account it will be deleted for inactivity. */
 export const INACTIVITY_WARNING_COMMUNICATION = "inactivity-warning";
@@ -18,7 +20,7 @@ interface Idle {
 
 /**
  * Deletes the accounts with no activity (Sign Ins, use of their Accesses; see `recordActivity`) for two years, the same
- * for every account, Application owners included, and warns the others at each `inactivity_warning_stage`
+ * for every account, Application owners included, and warns the others at each of `INACTIVITY_WARNING_STAGES`
  * (6, 3 and 1 months before), in their bell and by email to each of their Contacts, wherever they didn't turn the
  * `inactivity-warning` Communication off (each email's link does that for its Contact without a Sign In). An account
  * never active counts from the day it was created. Each warning is recorded before it is sent, and sent only when
@@ -35,11 +37,6 @@ export async function handleInactiveAccounts(
 ): Promise<InactiveAccountHandling> {
   const { database } = server;
   const today = activityDay(now);
-  const stages = await database
-    .selectFrom("inactivity_warning_stage")
-    .select(["id", "months_before_deletion"])
-    .orderBy("months_before_deletion", "desc")
-    .execute();
   const { rows } = await sql<Idle>`
     with last as (
       select account.id as account_id,
@@ -50,7 +47,9 @@ export async function handleInactiveAccounts(
     , due as (
       select account_id, active_on,
         case when active_on + interval '24 months' <= ${today}::date then 0 else (
-          select min(months_before_deletion) from inactivity_warning_stage
+          select min(months_before_deletion) from (values ${sql.join(
+            INACTIVITY_WARNING_STAGES.map(({ monthsBeforeDeletion }) => sql`(${monthsBeforeDeletion}::integer)`),
+          )}) as stage (months_before_deletion)
           where active_on + make_interval(months => 24 - months_before_deletion) <= ${today}::date
         ) end as months_left
       from last
@@ -71,15 +70,19 @@ export async function handleInactiveAccounts(
       handling.inactiveAccountsDeleted += Number((await deleteAccount(server, { accountId })).deleted);
       continue;
     }
-    const reached = stages.filter(({ months_before_deletion }) => months_before_deletion >= monthsLeft);
-    const recorded = await database
-      .insertInto("inactivity_warning")
-      .values(reached.map(({ id }) => ({ account_id: accountId, inactivity_warning_stage_id: id })))
-      .onConflict((conflict) => conflict.columns(["account_id", "inactivity_warning_stage_id"]).doNothing())
-      .returning(["id", "inactivity_warning_stage_id"])
-      .execute();
-    const urgent = reached.at(-1)!;
-    if (!recorded.some((warning) => warning.inactivity_warning_stage_id === urgent.id)) continue;
+    const reached = INACTIVITY_WARNING_STAGES.filter(({ monthsBeforeDeletion }) => monthsBeforeDeletion >= monthsLeft);
+    // Each stage reached is recorded once per idle period; the most urgent one, new, is what this run sends.
+    const recorded: InactivityWarningStage["table"][] = [];
+    for (const { table } of reached) {
+      const row = await database
+        .insertInto(table)
+        .values({ account_id: accountId })
+        .onConflict((conflict) => conflict.column("account_id").doNothing())
+        .returning("id")
+        .executeTakeFirst();
+      if (row) recorded.push(table);
+    }
+    if (!recorded.includes(reached.at(-1)!.table)) continue;
     try {
       const sent = await communicate(server, {
         accountId,
@@ -89,14 +92,7 @@ export async function handleInactiveAccounts(
       // Counted when it reached the account somewhere (it may have turned the warnings off everywhere).
       if (sent.application || sent.contacts > 0) handling.inactivityWarnings += 1;
     } catch {
-      await database
-        .deleteFrom("inactivity_warning")
-        .where(
-          "id",
-          "in",
-          recorded.map(({ id }) => id),
-        )
-        .execute();
+      for (const table of recorded) await database.deleteFrom(table).where("account_id", "=", accountId).execute();
       handling.inactivityWarningsFailed += 1;
     }
   }

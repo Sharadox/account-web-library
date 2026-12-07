@@ -32,8 +32,9 @@ const failure = async (run: () => Promise<unknown>) => {
   return "none";
 };
 
-/** A contact with its email, outside any account. */
-const contact = async (database: Kysely<AccountServerDatabase>, address: string) => {
+/** A contact with its email (its one type), outside any account, in one transaction. */
+const contact = async (database: Kysely<AccountServerDatabase>, address: string): Promise<string> => {
+  if (!database.isTransaction) return database.transaction().execute((transaction) => contact(transaction, address));
   const { id } = await database.insertInto("contact").defaultValues().returning("id").executeTakeFirstOrThrow();
   await database.insertInto("email").values({ contact_id: id, address }).execute();
   return id;
@@ -89,6 +90,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0010-audit-column-rename",
     "0011-ban-exception-add",
     "0012-access-kind",
+    "0013-type-table",
   ]);
   const tables = await sql<{
     name: string;
@@ -101,15 +103,18 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "access_action_delete",
     "access_action_read",
     "access_action_write",
+    "access_application",
+    "access_artificial_intelligence",
     "access_authentication",
     "access_expiry",
-    "access_kind",
+    "access_human",
     "account",
     "account_activity",
     "account_avatar",
     "account_contact",
     "account_identifier",
-    "account_language",
+    "account_language_english",
+    "account_language_portuguese",
     "account_migration",
     "account_role",
     "action",
@@ -123,7 +128,8 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "application_communication",
     "application_communication_disabled",
     "application_communication_read",
-    "application_language",
+    "application_language_english",
+    "application_language_portuguese",
     "application_secret",
     "authentication_code",
     "authentication_method",
@@ -135,30 +141,34 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "authorization_code",
     "branch",
     "communication",
-    "communication_communication_type",
-    "communication_type",
+    "communication_application",
+    "communication_contact",
     "contact",
     "contact_authentication_method",
     "contact_communication_disabled",
     "device_authentication_method",
     "email",
     "file",
-    "file_area",
-    "file_thing",
-    "file_type",
+    "file_account_avatar",
+    "file_avif",
+    "file_gif",
+    "file_jpeg",
+    "file_png",
+    "file_svg",
+    "file_webp",
     "identifier",
-    "inactivity_warning",
-    "inactivity_warning_stage",
+    "inactivity_warning_one_month",
+    "inactivity_warning_six_months",
+    "inactivity_warning_three_months",
     "issued_punishment",
     "issued_punishment_contact",
     "issued_punishment_end",
     "issued_punishment_identifier",
-    "language",
     "protection_migration",
     "punishment",
     "punishment_review",
     "punishment_review_decision",
-    "punishment_review_outcome",
+    "punishment_review_decision_upheld",
     "punishment_role",
     "rate_limit_bucket",
     "required_authentication_method",
@@ -182,50 +192,63 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "spending_cap_usage",
     "used_challenge",
   ]);
-  const identifiers = (table: "language" | "communication" | "punishment_review_outcome" | "communication_type") =>
-    memory.database
-      .selectFrom(table)
-      .select("identifier")
-      .orderBy("identifier")
-      .execute()
-      .then((rows) => rows.map(({ identifier }) => identifier));
-  expect(await identifiers("language")).toEqual(["en"]);
-  expect(await identifiers("communication")).toEqual([
-    "authentication-code",
+  // One table per type value: no table of type identifiers, no type id column. The tables with identifiers hold
+  // records (what accounts define), Communications (definitions) and branches (any git branch's name).
+  const withIdentifier = await sql<{ name: string }>`select table_name as name from information_schema.columns
+    where table_schema = 'index' and column_name = 'identifier' order by 1`.execute(memory.database);
+  expect(withIdentifier.rows.map(({ name }) => name)).toEqual([
+    "action",
+    "application",
+    "branch",
+    "communication",
+    "punishment",
+    "role",
+    "rule",
+  ]);
+  const typeColumns = await sql<{ name: string }>`select table_name || '.' || column_name as name
+    from information_schema.columns where table_schema = 'index'
+      and column_name ~ '(type|kind|stage|outcome|language|area|thing)(_id)?$' order by 1`.execute(memory.database);
+  expect(typeColumns.rows).toEqual([]);
+  expect(
+    await memory.database.selectFrom("communication").select("identifier").orderBy("identifier").execute(),
+  ).toEqual(
+    [
+      "authentication-code",
+      "contact-added",
+      "inactivity-warning",
+      "punishment-issued",
+      "punishment-lifted",
+      "punishment-review-decided",
+    ].map((identifier) => ({ identifier })),
+  );
+  // Every Communication goes on every type, but Authentication Codes only to Contacts.
+  const on = async (table: "communication_application" | "communication_contact") =>
+    (
+      await memory.database
+        .selectFrom(table)
+        .innerJoin(
+          "communication",
+          "communication.id",
+          `${table}.communication_id` as "communication_application.communication_id",
+        )
+        .select("communication.identifier")
+        .orderBy("communication.identifier")
+        .execute()
+    ).map(({ identifier }) => identifier);
+  expect(await on("communication_application")).toEqual([
     "contact-added",
     "inactivity-warning",
     "punishment-issued",
     "punishment-lifted",
     "punishment-review-decided",
   ]);
-  expect(await identifiers("punishment_review_outcome")).toEqual(["upheld"]);
-  expect(await identifiers("communication_type")).toEqual(["application", "contact"]);
-  // Every Communication goes on every type, but Authentication Codes only to Contacts.
-  expect(
-    await memory.database
-      .selectFrom("communication_communication_type")
-      .innerJoin("communication", "communication.id", "communication_communication_type.communication_id")
-      .innerJoin(
-        "communication_type",
-        "communication_type.id",
-        "communication_communication_type.communication_type_id",
-      )
-      .select(["communication.identifier as communication", "communication_type.identifier as type"])
-      .orderBy("communication.identifier")
-      .orderBy("communication_type.identifier")
-      .execute(),
-  ).toEqual([
-    { communication: "authentication-code", type: "contact" },
-    { communication: "contact-added", type: "application" },
-    { communication: "contact-added", type: "contact" },
-    { communication: "inactivity-warning", type: "application" },
-    { communication: "inactivity-warning", type: "contact" },
-    { communication: "punishment-issued", type: "application" },
-    { communication: "punishment-issued", type: "contact" },
-    { communication: "punishment-lifted", type: "application" },
-    { communication: "punishment-lifted", type: "contact" },
-    { communication: "punishment-review-decided", type: "application" },
-    { communication: "punishment-review-decided", type: "contact" },
+  expect(await on("communication_contact")).toEqual([
+    "authentication-code",
+    "contact-added",
+    "inactivity-warning",
+    "punishment-issued",
+    "punishment-lifted",
+    "punishment-review-decided",
   ]);
   // No name keeps the old word (tables, columns, constraints, indexes, functions), and none is cut at 63 characters.
   const long = await sql<{ name: string }>`select conname as name from pg_constraint
@@ -248,31 +271,6 @@ test("applies once, tracked in its own table, creating exactly the model's table
       .orderBy("communication.identifier")
       .execute(),
   ).toEqual([{ identifier: "authentication-code" }]);
-  expect(
-    await memory.database
-      .selectFrom("inactivity_warning_stage")
-      .select(["identifier", "months_before_deletion"])
-      .orderBy("months_before_deletion", "desc")
-      .execute(),
-  ).toEqual([
-    { identifier: "six-months", months_before_deletion: 6 },
-    { identifier: "three-months", months_before_deletion: 3 },
-    { identifier: "one-month", months_before_deletion: 1 },
-  ]);
-  expect(
-    await memory.database
-      .selectFrom("file_type")
-      .select(["identifier", "content_type", "extension"])
-      .orderBy("identifier")
-      .execute(),
-  ).toEqual([
-    { identifier: "avif", content_type: "image/avif", extension: "avif" },
-    { identifier: "gif", content_type: "image/gif", extension: "gif" },
-    { identifier: "jpeg", content_type: "image/jpeg", extension: "jpg" },
-    { identifier: "png", content_type: "image/png", extension: "png" },
-    { identifier: "svg", content_type: "image/svg+xml", extension: "svg" },
-    { identifier: "webp", content_type: "image/webp", extension: "webp" },
-  ]);
   // No column is null for a fact: only the audit columns naming who, null when nobody (a system job) or gone.
   const nullable = await sql<{ name: string }>`select distinct column_name as name from information_schema.columns
     where table_schema = 'index' and is_nullable = 'YES' order by 1`.execute(memory.database);
@@ -406,27 +404,26 @@ test("a method goes with its contact or device, and a contact method stays withi
   expect(methods).toEqual([{ id: ana.methodId }]);
 });
 
-/** The id of a kind's row, by its identifier. */
-const kind = (
-  table:
-    | "language"
-    | "communication"
-    | "communication_type"
-    | "punishment_review_outcome"
-    | "inactivity_warning_stage"
-    | "branch"
-    | "file_area"
-    | "file_thing"
-    | "file_type"
-    | "access_kind",
-  identifier: string,
-) =>
+/** The id of a Communication's or a branch's row, by its identifier. */
+const kind = (table: "communication" | "branch", identifier: string) =>
   memory.database
     .selectFrom(table)
     .select("id")
     .where("identifier", "=", identifier)
     .executeTakeFirstOrThrow()
     .then(({ id }) => id);
+
+/** An Access of the account in the Application, human, in one transaction (its type row with it). */
+const humanAccess = (accountId: string, applicationId: string, token_hash: string = crypto.randomUUID()) =>
+  memory.database.transaction().execute(async (transaction) => {
+    const access = await transaction
+      .insertInto("access")
+      .values({ account_id: accountId, application_id: applicationId, token_hash })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction.insertInto("access_human").values({ access_id: access.id }).execute();
+    return access;
+  });
 
 /** An application owned by an account, with a Rule carrying a Ban of the given length. */
 const application = async (ownerAccountId: string, identifier = "shop") => {
@@ -524,13 +521,23 @@ test("an issued Punishment keeps its Identifier and Contacts, is of its Rule's A
         .execute(),
     ),
   ).toMatch(/at most two reviews/);
-  await memory.database
-    .insertInto("punishment_review_decision")
-    .values({
-      punishment_review_id: second.id,
-      punishment_review_outcome_id: await kind("punishment_review_outcome", "upheld"),
-    })
-    .execute();
+  // A decision has exactly one outcome (upheld), checked at commit.
+  expect(
+    await failure(() =>
+      memory.database.insertInto("punishment_review_decision").values({ punishment_review_id: second.id }).execute(),
+    ),
+  ).toMatch(/punishment_review_decision has 0 type rows/);
+  await memory.database.transaction().execute(async (transaction) => {
+    const decision = await transaction
+      .insertInto("punishment_review_decision")
+      .values({ punishment_review_id: second.id })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("punishment_review_decision_upheld")
+      .values({ punishment_review_decision_id: decision.id })
+      .execute();
+  });
   // A Rule no longer carrying the Punishment keeps those issued; the Punishment deleted takes them with it.
   await memory.database.deleteFrom("rule_punishment").execute();
   expect(await memory.database.selectFrom("issued_punishment").select("id").execute()).toEqual([{ id: issued.id }]);
@@ -572,77 +579,71 @@ test("identifiers are unique without regard to case in their scope; system ones 
   );
 });
 
-test("every kind is a table of identifiers unique without regard to case; languages are BCP 47", async () => {
-  for (const table of [
-    "communication_type",
-    "communication",
-    "punishment_review_outcome",
-    "file_area",
-    "file_thing",
-    "access_kind",
-  ] as const) {
-    await memory.database.insertInto(table).values({ identifier: "some-kind" }).execute();
-    expect(await failure(() => memory.database.insertInto(table).values({ identifier: "some-kind" }).execute())).toBe(
-      `${table}_identifier_key`,
-    );
-    expect(await failure(() => memory.database.insertInto(table).values({ identifier: "Some Kind" }).execute())).toBe(
-      `${table}_identifier_check`,
-    );
-  }
+test("Communications and branches are rows of identifiers unique without regard to case; types are tables", async () => {
+  await memory.database.insertInto("communication").values({ identifier: "some-communication" }).execute();
   expect(
     await failure(() =>
-      memory.database
-        .insertInto("inactivity_warning_stage")
-        .values({ identifier: "Two-Months", months_before_deletion: 2 })
-        .execute(),
+      memory.database.insertInto("communication").values({ identifier: "some-communication" }).execute(),
     ),
-  ).toBe("inactivity_warning_stage_identifier_check");
+  ).toBe("communication_identifier_key");
   expect(
     await failure(() =>
-      memory.database
-        .insertInto("inactivity_warning_stage")
-        .values({ identifier: "two-months", months_before_deletion: 24 })
-        .execute(),
+      memory.database.insertInto("communication").values({ identifier: "Some Communication" }).execute(),
     ),
-  ).toBe("inactivity_warning_stage_months_before_deletion_check");
-  expect(
-    await failure(() =>
-      memory.database
-        .insertInto("inactivity_warning_stage")
-        .values({ identifier: "half-year", months_before_deletion: 6 })
-        .execute(),
-    ),
-  ).toBe("inactivity_warning_stage_months_before_deletion_key");
-  await memory.database.insertInto("language").values({ identifier: "pt-PT" }).execute();
-  expect(await failure(() => memory.database.insertInto("language").values({ identifier: "PT-pt" }).execute())).toBe(
-    "language_identifier_key",
-  );
-  for (const identifier of ["portuguese", "pt_PT", "p", "pt-", "x".repeat(36)])
-    expect(await failure(() => memory.database.insertInto("language").values({ identifier }).execute())).toBe(
-      "language_identifier_check",
-    );
-  await memory.database.insertInto("language").values({ identifier: "zh-Hant-TW" }).execute();
+  ).toBe("communication_identifier_check");
   await memory.database.insertInto("branch").values({ identifier: "feature.development" }).execute();
   for (const identifier of ["Index", "a..b", "x".repeat(101)])
     expect(await failure(() => memory.database.insertInto("branch").values({ identifier }).execute())).toBe(
       "branch_identifier_check",
     );
+  // Each type table names its thing once, gone with it.
+  const ana = await account("ana");
+  await memory.database.insertInto("inactivity_warning_six_months").values({ account_id: ana.accountId }).execute();
+  expect(
+    await failure(() =>
+      memory.database.insertInto("inactivity_warning_six_months").values({ account_id: ana.accountId }).execute(),
+    ),
+  ).toBe("inactivity_warning_six_months_account_id_key");
+  // An Authentication Method is a Contact's or a device's, exactly one.
+  const device = await memory.database.transaction().execute(async (transaction) => {
+    const method = await transaction
+      .insertInto("authentication_method")
+      .values({ account_id: ana.accountId })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("device_authentication_method")
+      .values({ authentication_method_id: method.id })
+      .execute();
+    return method.id;
+  });
+  const otherContact = await contact(memory.database, "ana.other@example.com");
+  const otherLink = await memory.database
+    .insertInto("account_contact")
+    .values({ account_id: ana.accountId, contact_id: otherContact })
+    .returning("id")
+    .executeTakeFirstOrThrow();
   expect(
     await failure(() =>
       memory.database
-        .insertInto("file_type")
-        .values({ identifier: "portable", content_type: "IMAGE/PNG", extension: "png" })
+        .insertInto("contact_authentication_method")
+        .values({ authentication_method_id: device, account_contact_id: otherLink.id })
         .execute(),
     ),
-  ).toBe("file_type_content_type_check");
+  ).toMatch(/authentication_method has 2 type rows \(exactly-one\)/);
   expect(
     await failure(() =>
-      memory.database
-        .insertInto("file_type")
-        .values({ identifier: "portable", content_type: "image/png", extension: "png" })
-        .execute(),
+      memory.database.insertInto("authentication_method").values({ account_id: ana.accountId }).execute(),
     ),
-  ).toBe("file_type_content_type_key");
+  ).toMatch(/authentication_method has 0 type rows \(exactly-one\)/);
+  // A Communication goes on at least one type.
+  const added = await kind("communication", "contact-added");
+  await memory.database.deleteFrom("communication_application").where("communication_id", "=", added).execute();
+  expect(
+    await failure(() =>
+      memory.database.deleteFrom("communication_contact").where("communication_id", "=", added).execute(),
+    ),
+  ).toMatch(/communication has 0 type rows \(at-least-one\)/);
 });
 
 test("the bell's Communications have a Communication on the application type; only a required one can't be turned off", async () => {
@@ -729,13 +730,10 @@ test("the bell's Communications have a Communication on the application type; on
     .values({ identifier: "welcome" })
     .returning("id")
     .executeTakeFirstOrThrow();
-  expect(
-    await memory.database
-      .selectFrom("communication_communication_type")
-      .select("communication_type_id")
-      .where("communication_id", "=", welcome.id)
-      .execute(),
-  ).toHaveLength(2);
+  for (const table of ["communication_application", "communication_contact"] as const)
+    expect(
+      await memory.database.selectFrom(table).select("id").where("communication_id", "=", welcome.id).execute(),
+    ).toHaveLength(1);
   // Making a communication required turns it back on for everyone, on every type.
   await memory.database.insertInto("required_communication").values({ communication_id: inactivity }).execute();
   expect(await memory.database.selectFrom("application_communication_disabled").selectAll().execute()).toEqual([]);
@@ -764,7 +762,8 @@ test("the bell's Communications have a Communication on the application type; on
   expect(await memory.database.selectFrom("application_communication").selectAll().execute()).toEqual([]);
   expect(await memory.database.selectFrom("application_communication_read").selectAll().execute()).toEqual([]);
   expect(await memory.database.selectFrom("required_communication").selectAll().execute()).toEqual([]);
-  expect(await memory.database.selectFrom("communication_communication_type").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("communication_application").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("communication_contact").selectAll().execute()).toEqual([]);
 });
 
 test("an account has an Application Account in each Application it uses; it takes what it has there with it", async () => {
@@ -786,15 +785,7 @@ test("an account has an Application Account in each Application it uses; it take
     .returning("id")
     .executeTakeFirstOrThrow();
   await memory.database.insertInto("account_role").values({ account_id: bea.accountId, role_id: role.id }).execute();
-  await memory.database
-    .insertInto("access")
-    .values({
-      account_id: bea.accountId,
-      application_id: shop,
-      token_hash: "one",
-      access_kind_id: await kind("access_kind", "human"),
-    })
-    .execute();
+  await humanAccess(bea.accountId, shop, "one");
   await memory.database
     .insertInto("authorization_code")
     .values({
@@ -843,20 +834,12 @@ test("an account has an Application Account in each Application it uses; it take
   // Deleting the account or the Application takes it too.
   await memory.database.deleteFrom("application").where("id", "=", blog).execute();
   expect(await accounts()).toEqual([]);
-  await memory.database
-    .insertInto("access")
-    .values({
-      account_id: bea.accountId,
-      application_id: shop,
-      token_hash: "two",
-      access_kind_id: await kind("access_kind", "human"),
-    })
-    .execute();
+  await humanAccess(bea.accountId, shop, "two");
   await memory.database.deleteFrom("account").where("id", "=", bea.accountId).execute();
   expect(await accounts()).toEqual([]);
 });
 
-test("a required method, a way needing authentication and an account's language are rows of their own", async () => {
+test("a required method, a way needing authentication and an account's language are rows of their own tables", async () => {
   const ana = await account("ana");
   await memory.database
     .insertInto("required_authentication_method")
@@ -877,45 +860,25 @@ test("a required method, a way needing authentication and an account's language 
     ways: ["read", "delete"],
     requiring: ["delete"],
   });
-  const english = await kind("language", "en");
-  const { id: portuguese } = await memory.database
-    .insertInto("language")
-    .values({ identifier: "pt-PT" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await memory.database
-    .insertInto("application_language")
-    .values([
-      { application_id: shop, language_id: english },
-      { application_id: shop, language_id: portuguese },
-    ])
-    .execute();
+  // Languages: one table each, for the Applications that speak it and the accounts that chose it (at most one each).
+  await memory.database.insertInto("application_language_english").values({ application_id: shop }).execute();
+  await memory.database.insertInto("application_language_portuguese").values({ application_id: shop }).execute();
   expect(
     await failure(() =>
-      memory.database
-        .insertInto("application_language")
-        .values({ application_id: shop, language_id: english })
-        .execute(),
+      memory.database.insertInto("application_language_english").values({ application_id: shop }).execute(),
     ),
-  ).toBe("application_language_application_id_language_id_key");
-  await memory.database
-    .insertInto("account_language")
-    .values({ account_id: ana.accountId, language_id: portuguese })
-    .execute();
+  ).toBe("application_language_english_application_id_key");
+  await memory.database.insertInto("account_language_portuguese").values({ account_id: ana.accountId }).execute();
   expect(
     await failure(() =>
-      memory.database
-        .insertInto("account_language")
-        .values({ account_id: ana.accountId, language_id: english })
-        .execute(),
+      memory.database.insertInto("account_language_english").values({ account_id: ana.accountId }).execute(),
     ),
-  ).toBe("account_language_account_id_key");
-  // A language that goes takes its choices with it (English is used then).
-  await memory.database.deleteFrom("language").where("id", "=", portuguese).execute();
-  expect(await memory.database.selectFrom("account_language").selectAll().execute()).toEqual([]);
-  expect(await memory.database.selectFrom("application_language").select("language_id").execute()).toEqual([
-    { language_id: english },
-  ]);
+  ).toMatch(/account has 2 type rows \(at-most-one\)/);
+  // Switching inside a transaction works.
+  await memory.database.transaction().execute(async (transaction) => {
+    await transaction.deleteFrom("account_language_portuguese").execute();
+    await transaction.insertInto("account_language_english").values({ account_id: ana.accountId }).execute();
+  });
   expect(await memory.database.selectFrom("authentication_required_action_delete").select("id").execute()).toHaveLength(
     1,
   );
@@ -923,6 +886,13 @@ test("a required method, a way needing authentication and an account's language 
   expect(await memory.database.selectFrom("authentication_required_action_delete").select("id").execute()).toEqual([]);
   await memory.database.deleteFrom("account").execute();
   expect(await memory.database.selectFrom("required_authentication_method").selectAll().execute()).toEqual([]);
+  // The account (and the Application it owned) gone take their languages with them.
+  for (const table of [
+    "account_language_english",
+    "application_language_english",
+    "application_language_portuguese",
+  ] as const)
+    expect(await memory.database.selectFrom(table).selectAll().execute()).toEqual([]);
 });
 
 test("Roles and Accesses stay within one Application; every Access belongs to one; an Action keeps a way", async () => {
@@ -973,16 +943,7 @@ test("Roles and Accesses stay within one Application; every Access belongs to on
       sql`insert into access (account_id, token_hash) values (${ana.accountId}, 'x')`.execute(memory.database),
     ),
   ).toMatch(/23502/);
-  const access = await memory.database
-    .insertInto("access")
-    .values({
-      account_id: ana.accountId,
-      application_id: shop,
-      token_hash: "hash",
-      access_kind_id: await kind("access_kind", "human"),
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const access = await humanAccess(ana.accountId, shop, "hash");
   expect(
     await failure(() =>
       memory.database.insertInto("access_action_read").values({ access_id: access.id, action_read_id: post }).execute(),
@@ -1015,21 +976,16 @@ test("an account has one activity day and each inactivity warning once", async (
         .execute(),
     ),
   ).toBe("account_activity_account_id_key");
-  const six = await kind("inactivity_warning_stage", "six-months");
-  await memory.database
-    .insertInto("inactivity_warning")
-    .values({ account_id: ana.accountId, inactivity_warning_stage_id: six })
-    .execute();
+  for (const table of ["inactivity_warning_six_months", "inactivity_warning_three_months"] as const)
+    await memory.database.insertInto(table).values({ account_id: ana.accountId }).execute();
   expect(
     await failure(() =>
-      memory.database
-        .insertInto("inactivity_warning")
-        .values({ account_id: ana.accountId, inactivity_warning_stage_id: six })
-        .execute(),
+      memory.database.insertInto("inactivity_warning_six_months").values({ account_id: ana.accountId }).execute(),
     ),
-  ).toBe("inactivity_warning_account_id_inactivity_warning_stage_id_key");
+  ).toBe("inactivity_warning_six_months_account_id_key");
   await memory.database.deleteFrom("account").execute();
-  expect(await memory.database.selectFrom("inactivity_warning").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("inactivity_warning_six_months").selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("inactivity_warning_three_months").selectAll().execute()).toEqual([]);
   expect(await memory.database.selectFrom("account_activity").selectAll().execute()).toEqual([]);
 });
 
@@ -1041,42 +997,24 @@ test("an avatar's file and account can't go before the avatar row; files keep th
     .values({ identifier: "feature.development" })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const { id: areaId } = await memory.database
-    .insertInto("file_area")
-    .values({ identifier: "account" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const { id: thingId } = await memory.database
-    .insertInto("file_thing")
-    .values({ identifier: "avatar" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const file = await memory.database
-    .insertInto("file")
-    .values({
-      application_id: applicationId,
-      branch_id: branchId,
-      file_area_id: areaId,
-      file_thing_id: thingId,
-      file_type_id: await kind("file_type", "png"),
-      byte_size: 10,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const file = await memory.database.transaction().execute(async (transaction) => {
+    const made = await transaction
+      .insertInto("file")
+      .values({ application_id: applicationId, branch_id: branchId, byte_size: 10 })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction.insertInto("file_account_avatar").values({ file_id: made.id }).execute();
+    await transaction.insertInto("file_png").values({ file_id: made.id }).execute();
+    return made;
+  });
   await memory.database.insertInto("account_avatar").values({ account_id: ana.accountId, file_id: file.id }).execute();
   expect(await failure(() => memory.database.deleteFrom("file").execute())).toBe("account_avatar_file_id_fkey");
   expect(await failure(() => memory.database.deleteFrom("application").execute())).toBe("file_application_id_fkey");
   expect(await failure(() => memory.database.deleteFrom("account").execute())).toMatch(
     /account_avatar_account_id_fkey|file_application_id_fkey/,
   );
-  // A file's kinds stay while it does: its object must go first.
-  for (const [table, constraint] of [
-    ["branch", "file_branch_id_fkey"],
-    ["file_area", "file_file_area_id_fkey"],
-    ["file_thing", "file_file_thing_id_fkey"],
-    ["file_type", "file_file_type_id_fkey"],
-  ] as const)
-    expect(await failure(() => memory.database.deleteFrom(table).execute())).toBe(constraint);
+  // A file's branch stays while it does: its object must go first.
+  expect(await failure(() => memory.database.deleteFrom("branch").execute())).toBe("file_branch_id_fkey");
   await memory.database.deleteFrom("account_avatar").execute();
   await memory.database.deleteFrom("file").execute();
   await memory.database.deleteFrom("branch").execute();
@@ -1482,6 +1420,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0010-audit-column-rename",
       "0011-ban-exception-add",
       "0012-access-kind",
+      "0013-type-table",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1522,7 +1461,7 @@ test("0006 adds punishment-lifted on both types, also where a sending added it a
         "0006-punishment-lifted",
       ]);
       expect(
-        await old.database
+        await (old.database as unknown as Kysely<EarlierDatabase>)
           .selectFrom("communication_communication_type")
           .innerJoin("communication", "communication.id", "communication_communication_type.communication_id")
           .innerJoin(
@@ -1663,6 +1602,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0010-audit-column-rename",
       "0011-ban-exception-add",
       "0012-access-kind",
+      "0013-type-table",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1909,6 +1849,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0010-audit-column-rename",
       "0011-ban-exception-add",
       "0012-access-kind",
+      "0013-type-table",
     ]);
     for (const table of [
       "account_migration",
@@ -1982,17 +1923,15 @@ test("a time that must come after a row's creation does: an issued Punishment's 
         .execute(),
     ),
   ).toMatch(/after/);
-  const { id: accessId } = await memory.database
-    .insertInto("access")
-    .values({
-      account_id: ana.accountId,
-      application_id: shop,
-      token_hash: "h",
-      created_at: new Date(10_000),
-      access_kind_id: await kind("access_kind", "human"),
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const { id: accessId } = await memory.database.transaction().execute(async (transaction) => {
+    const made = await transaction
+      .insertInto("access")
+      .values({ account_id: ana.accountId, application_id: shop, token_hash: "h", created_at: new Date(10_000) })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction.insertInto("access_human").values({ access_id: made.id }).execute();
+    return made;
+  });
   expect(
     await failure(() =>
       memory.database
@@ -2080,6 +2019,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       "0010-audit-column-rename",
       "0011-ban-exception-add",
       "0012-access-kind",
+      "0013-type-table",
     ]);
     const ways = async (application: string) =>
       (
@@ -2181,6 +2121,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       "0010-audit-column-rename",
       "0011-ban-exception-add",
       "0012-access-kind",
+      "0013-type-table",
     ]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
@@ -2355,7 +2296,11 @@ test("0011 lets a banned account download its data and read and change its Commu
       }
       return made;
     });
-    expect(await migrateAccount(old.database)).toEqual(["0011-ban-exception-add", "0012-access-kind"]);
+    expect(await migrateAccount(old.database)).toEqual([
+      "0011-ban-exception-add",
+      "0012-access-kind",
+      "0013-type-table",
+    ]);
     const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
       (
         await sql<{ link: string }>`select a.identifier || ':' || l.way as link from role r
@@ -2435,7 +2380,9 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
     const key = await access(null);
     const keyWithExpiry = await access(null, later);
     const keyAuthenticatedLater = await access({ authenticatedAt: later, createdAt: later });
-    expect(await migrateAccount(old.database)).toEqual(["0012-access-kind"]);
+    expect(await migrate(old.database, accountMigrations.slice(0, 12), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
+      "0012-access-kind",
+    ]);
     const kinds = async () =>
       Object.fromEntries(
         (
@@ -2488,8 +2435,235 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
     expect(
       await failure(() => sql`delete from access_kind where identifier = 'application'`.execute(old.database)),
     ).toBe("access_access_kind_id_fkey");
+    // 0013 carries the kinds over as type tables.
+    expect(await migrateAccount(old.database)).toEqual(["0013-type-table"]);
+    const types = async () =>
+      Object.fromEntries(
+        (
+          await sql<{ id: string; type: string }>`select access_id as id, 'human' as type from access_human
+            union all select access_id, 'artificial-intelligence' from access_artificial_intelligence
+            union all select access_id, 'application' from access_application`.execute(old.database)
+        ).rows.map((row) => [row.id, row.type]),
+      );
+    expect(await types()).toEqual({
+      [signIn]: "human",
+      [signInAuthenticatedAgain]: "human",
+      [signInCopied]: "human",
+      [key]: "application",
+      [keyWithExpiry]: "application",
+      [keyAuthenticatedLater]: "application",
+    });
     expect(await migrateAccount(old.database)).toEqual([]);
   } finally {
     await old.close();
+  }
+});
+
+test("0013 makes every type value a table of its own, carrying every row over; refuses what has no table", async () => {
+  const build = async () => {
+    const old = await createMemoryDatabase<AccountServerDatabase>();
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 12), { table: ACCOUNT_MIGRATION_TABLE });
+    const id = async (database: Kysely<AccountServerDatabase>, query: ReturnType<typeof sql<{ id: string }>>) =>
+      (await query.execute(database)).rows[0]!.id;
+    const person = (name: string) =>
+      old.database.transaction().execute(async (transaction) => {
+        const created = await id(transaction, sql`insert into account (name) values (${name}) returning id`);
+        await sql`with identifier_row as (insert into identifier (value) values (${name.toLowerCase()}) returning id)
+          insert into account_identifier (account_id, identifier_id) select ${created}, id from identifier_row`.execute(
+          transaction,
+        );
+        await sql`with contact_row as (insert into contact default values returning id),
+          email_row as (insert into email (contact_id, address) select id, ${`${name.toLowerCase()}@example.com`} from contact_row),
+          link as (insert into account_contact (account_id, contact_id) select ${created}, id from contact_row returning id),
+          method as (insert into authentication_method (account_id) values (${created}) returning id)
+          insert into contact_authentication_method (authentication_method_id, account_contact_id)
+          select method.id, link.id from method, link`.execute(transaction);
+        return created;
+      });
+    const ana = await person("Ana");
+    const bea = await person("Bea");
+    const site = await id(
+      old.database,
+      sql`insert into application (identifier, owner_account_id) values ('site', ${ana}) returning id`,
+    );
+    const made = new Date("2026-12-01T10:00:00Z");
+    const access = async (kind: string) =>
+      id(
+        old.database,
+        sql`insert into access (account_id, application_id, token_hash, created_at, access_kind_id)
+          values (${ana}, ${site}, ${crypto.randomUUID()}, ${made}, (select id from access_kind where identifier = ${kind}))
+          returning id`,
+      );
+    const accesses = {
+      human: await access("human"),
+      artificialIntelligence: await access("artificial-intelligence"),
+      application: await access("application"),
+    };
+    // A Communication only in the bell, besides those seeded (Authentication Codes only on Contacts).
+    const bellOnly = await id(
+      old.database,
+      sql`insert into communication (identifier) values ('welcome') returning id`,
+    );
+    await sql`delete from communication_communication_type where communication_id = ${bellOnly}
+      and communication_type_id = (select id from communication_type where identifier = 'contact')`.execute(
+      old.database,
+    );
+    // An upheld Punishment Review decision.
+    const rule = await id(
+      old.database,
+      sql`insert into rule (application_id, identifier) values (${site}, 'spam') returning id`,
+    );
+    const punishment = await id(
+      old.database,
+      sql`insert into punishment (application_id, identifier) values (${site}, 'warning') returning id`,
+    );
+    const issued = await id(
+      old.database,
+      sql`insert into issued_punishment (rule_id, punishment_id) values (${rule}, ${punishment}) returning id`,
+    );
+    const review = await id(
+      old.database,
+      sql`insert into punishment_review (issued_punishment_id, statement) values (${issued}, 'Not me.') returning id`,
+    );
+    const decision = await id(
+      old.database,
+      sql`insert into punishment_review_decision (punishment_review_id, punishment_review_outcome_id)
+        values (${review}, (select id from punishment_review_outcome where identifier = 'upheld')) returning id`,
+    );
+    // Inactivity warnings: Ana at six and three months, Bea at one.
+    for (const [account, stage] of [
+      [ana, "six-months"],
+      [ana, "three-months"],
+      [bea, "one-month"],
+    ] as const)
+      await sql`insert into inactivity_warning (account_id, inactivity_warning_stage_id)
+        values (${account}, (select id from inactivity_warning_stage where identifier = ${stage}))`.execute(
+        old.database,
+      );
+    // Languages: the site speaks English, Portuguese and French (only the first two have tables); Ana chose
+    // Portuguese, Bea French.
+    await sql`insert into language (identifier) values ('pt'), ('fr')`.execute(old.database);
+    await sql`insert into application_language (application_id, language_id)
+      select ${site}, id from language`.execute(old.database);
+    await sql`insert into account_language (account_id, language_id)
+      values (${ana}, (select id from language where identifier = 'pt')),
+        (${bea}, (select id from language where identifier = 'fr'))`.execute(old.database);
+    // An Avatar in PNG, kept with its creation time.
+    const branch = await id(old.database, sql`insert into branch (identifier) values ('development') returning id`);
+    const area = await id(old.database, sql`insert into file_area (identifier) values ('account') returning id`);
+    const thing = await id(old.database, sql`insert into file_thing (identifier) values ('avatar') returning id`);
+    const file = await id(
+      old.database,
+      sql`insert into file (application_id, branch_id, file_area_id, file_thing_id, file_type_id, byte_size, created_at)
+        values (${site}, ${branch}, ${area}, ${thing}, (select id from file_type where identifier = 'png'), 10, ${made})
+        returning id`,
+    );
+    return { old, id, site, branch, area, thing, ana, bea, accesses, bellOnly, decision, file, made };
+  };
+
+  const carried = await build();
+  const { old } = carried;
+  try {
+    expect(await migrateAccount(old.database)).toEqual(["0013-type-table"]);
+    const rows = async (table: string, column: string) =>
+      (
+        await sql<{ value: string }>`select ${sql.ref(column)} as value from ${sql.table(table)} order by 1`.execute(
+          old.database,
+        )
+      ).rows.map(({ value }) => value);
+    expect(await rows("access_human", "access_id")).toEqual([carried.accesses.human]);
+    expect(await rows("access_artificial_intelligence", "access_id")).toEqual([
+      carried.accesses.artificialIntelligence,
+    ]);
+    expect(await rows("access_application", "access_id")).toEqual([carried.accesses.application]);
+    // Carried with their Access's creation time.
+    expect((await sql<{ created_at: Date }>`select created_at from access_human`.execute(old.database)).rows).toEqual([
+      { created_at: carried.made },
+    ]);
+    const named = async (table: string) =>
+      (
+        await sql<{ identifier: string }>`select communication.identifier from ${sql.table(table)} pair
+          join communication on communication.id = pair.communication_id order by 1`.execute(old.database)
+      ).rows.map(({ identifier }) => identifier);
+    expect(await named("communication_application")).toEqual([
+      "contact-added",
+      "inactivity-warning",
+      "punishment-issued",
+      "punishment-lifted",
+      "punishment-review-decided",
+      "welcome",
+    ]);
+    expect(await named("communication_contact")).toEqual([
+      "authentication-code",
+      "contact-added",
+      "inactivity-warning",
+      "punishment-issued",
+      "punishment-lifted",
+      "punishment-review-decided",
+    ]);
+    expect(await rows("punishment_review_decision_upheld", "punishment_review_decision_id")).toEqual([
+      carried.decision,
+    ]);
+    expect(await rows("inactivity_warning_six_months", "account_id")).toEqual([carried.ana]);
+    expect(await rows("inactivity_warning_three_months", "account_id")).toEqual([carried.ana]);
+    expect(await rows("inactivity_warning_one_month", "account_id")).toEqual([carried.bea]);
+    expect(await rows("application_language_english", "application_id")).toEqual([carried.site]);
+    expect(await rows("application_language_portuguese", "application_id")).toEqual([carried.site]);
+    expect(await rows("account_language_portuguese", "account_id")).toEqual([carried.ana]);
+    // French has no table: Bea is written to in English, as before when the site stopped speaking it.
+    expect(await rows("account_language_english", "account_id")).toEqual([]);
+    expect(await rows("file_png", "file_id")).toEqual([carried.file]);
+    expect(await rows("file_account_avatar", "file_id")).toEqual([carried.file]);
+    // Nothing of the lookup tables is left.
+    const left = await sql<{ name: string }>`select table_name as name from information_schema.tables
+      where table_schema = 'index' and table_name in ('access_kind', 'communication_type',
+        'communication_communication_type', 'punishment_review_outcome', 'inactivity_warning', 'inactivity_warning_stage',
+        'file_type', 'file_area', 'file_thing', 'language', 'account_language', 'application_language')`.execute(
+      old.database,
+    );
+    expect(left.rows).toEqual([]);
+    // A new Communication still goes on every type, and the bell still takes only those on the application type.
+    const news = await carried.id(
+      old.database,
+      sql`insert into communication (identifier) values ('news') returning id`,
+    );
+    expect(await named("communication_contact")).toContain("news");
+    expect(await named("communication_application")).toContain("news");
+    await sql`insert into application_account (account_id, application_id) values (${carried.ana}, ${carried.site})
+      on conflict do nothing`.execute(old.database);
+    expect(
+      await failure(() =>
+        sql`insert into application_communication (account_id, application_id, communication_id)
+          values (${carried.ana}, ${carried.site}, (select id from communication where identifier = 'authentication-code'))`.execute(
+          old.database,
+        ),
+      ),
+    ).toMatch(/a communication goes only on its types/);
+    expect(news).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await migrateAccount(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+
+  // A file whose type or use has no table stops the migration, changing nothing.
+  for (const [what, message] of [
+    ["type", "a file has a type without its own table"],
+    ["use", "a file has a use without its own table"],
+  ] as const) {
+    const refused = await build();
+    try {
+      if (what === "type")
+        await sql`with made as (insert into file_type (identifier, content_type, extension)
+          values ('file-pdf', 'application/pdf', 'pdf') returning id)
+          update file set file_type_id = (select id from made)`.execute(refused.old.database);
+      else await sql`update file_thing set identifier = 'document'`.execute(refused.old.database);
+      expect(await failure(() => migrateAccount(refused.old.database))).toMatch(message);
+      expect(
+        await migrate(refused.old.database, accountMigrations.slice(0, 12), { table: ACCOUNT_MIGRATION_TABLE }),
+      ).toEqual([]);
+    } finally {
+      await refused.old.close();
+    }
   }
 });
