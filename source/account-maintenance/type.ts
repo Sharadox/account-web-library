@@ -5,7 +5,7 @@ export interface AccountMaintenanceReport extends InactiveAccountHandling {
   authenticationCodes: number;
   accesses: number;
   authorizationCodes: number;
-  punishments: number;
+  issuedPunishments: number;
   contacts: number;
   identifiers: number;
   rateLimitBuckets: number;

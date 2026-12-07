@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.12.0
+
+Roles instead of Authorization Groups, Actions as nouns done in four ways (create, read, write, delete; each way may require a recent Authentication), Role links per way as a Permission or a Prohibition (a Prohibition wins), Punishments as definitions giving Roles (no types; the Ban is the ban Punishment giving the ban Role) carried by Rules with durations, issued Punishments, and audit columns on every table (create_at, create_by, last_update_at, last_update_by; asActor). may takes a way and answers prohibition instead of ban. Migration 0007-role-and-way converts every Role, Access and Punishment, keeping what each could do; the account system's Actions are mapped to the new nouns and ways, and any other Action keeps its identifier with the write way. No null means a fact: access_expiry, access_authentication, rule_punishment_duration, issued_punishment_end. Pins protection-web-library 0.2.0-development.24 (protection-migrate, solution-redeem); the documentation script is documentation:build.
+
 ## 0.11.0
 
 Verb naming: module folders, components, functions, types, i18n keys and test names use direct verbs (account-delete, AccountDeleteCard, setAccountName, PunishmentLift…). Action identifiers in the database are unchanged. The Communication turn-off link is /communication/disable.

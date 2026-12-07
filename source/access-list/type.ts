@@ -1,3 +1,12 @@
+import type { Way } from "@sharadox/account-web-library/way/type";
+
+/** A specific Authorization of an Access: a way of an Application's Action. */
+export interface ListedAccessAction {
+  applicationIdentifier: string;
+  actionIdentifier: string;
+  way: Way;
+}
+
 /** An Access as Account Settings lists it. */
 export interface ListedAccess {
   id: string;
@@ -8,6 +17,6 @@ export interface ListedAccess {
   current: boolean;
   /** The one Application it works for. */
   applicationIdentifier: string;
-  /** Its specific Authorizations (empty: whatever the account may). */
-  actions: { applicationIdentifier: string; actionIdentifier: string }[];
+  /** Its specific Authorizations, ways of Actions (empty: whatever the account may). */
+  actions: ListedAccessAction[];
 }

@@ -18,22 +18,27 @@ test("everything an Application defines, one part under another", () => {
           id: "app",
           identifier: "shop",
           createdAt: "2026-12-06T10:00:00.000Z",
-          actions: [{ id: "1", identifier: "order-read", requiresAuthentication: false }],
-          authorizationGroups: [{ id: "g", identifier: "index", actionIdentifiers: [], members: [] }],
+          actions: [{ id: "1", identifier: "order", ways: [{ way: "read", requiresAuthentication: false }] }],
+          roles: [{ id: "g", identifier: "index", actions: [], members: [] }],
           rules: [{ id: "r", identifier: "spam", punishments: [] }],
           returnAddresses: ["https://shop.example.com/back"],
           hasSecret: true,
           languages: ["en"],
-          punishments: [],
+          punishments: [{ id: "p", identifier: "ban", roleIdentifiers: [] }],
+          issuedPunishments: [],
         }}
         defineAction={action}
         deleteAction={action}
-        createAuthorizationGroup={action}
-        deleteAuthorizationGroup={action}
-        grantAction={action}
-        revokeAction={action}
-        addMember={action}
-        removeMember={action}
+        createRole={action}
+        deleteRole={action}
+        setRoleAction={action}
+        deleteRoleAction={action}
+        addAccountRole={action}
+        removeAccountRole={action}
+        createPunishment={action}
+        deletePunishment={action}
+        addPunishmentRole={action}
+        removePunishmentRole={action}
         defineRule={action}
         deleteRule={action}
         addReturnAddress={action}
@@ -48,9 +53,10 @@ test("everything an Application defines, one part under another", () => {
   );
   expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
     "Actions",
-    "Authorization Groups",
-    "Rules",
+    "Roles",
     "Punishments",
+    "Rules",
+    "Issued Punishments",
     "Languages",
     "Return Addresses",
     "Secret",

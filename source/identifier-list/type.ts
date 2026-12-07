@@ -11,7 +11,7 @@ export interface IdentifierListItem {
   detail?: ReactNode;
   /** Its addition or removal is on its way: a loader, and no Delete. */
   pending: boolean;
-  /** It can't be deleted (the Index Authorization Group). */
+  /** It can't be deleted (the Index Role). */
   locked?: boolean;
   /** More inside its card (a group's Actions and members). */
   children?: ReactNode;

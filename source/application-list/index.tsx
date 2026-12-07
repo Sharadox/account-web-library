@@ -60,12 +60,13 @@ function ApplicationListView({
             identifier,
             createdAt: new Date().toISOString(),
             actions: [],
-            authorizationGroups: [],
+            roles: [],
             rules: [],
             returnAddresses: [],
             hasSecret: false,
             languages: ["en"],
             punishments: [],
+            issuedPunishments: [],
           },
           () => run(() => createApplication(identifier), common.created),
         )
@@ -85,7 +86,7 @@ function LoadedApplications({ applications, ...properties }: ApplicationListProp
 
 /**
  * The Applications an account owns, to use this Account system (Sign In with…): Create Application first, then one
- * card per Application with its identifier and creation date, and everything it defines (Actions, Authorization Groups with
+ * card per Application with its identifier and creation date, and everything it defines (Actions, Roles with
  * their Actions and members, Rules and their Punishments, return addresses, Secret). Deleting one asks first. Every
  * change shows at once with a loader and goes back if refused; the list shows at once, the Applications stream in.
  *

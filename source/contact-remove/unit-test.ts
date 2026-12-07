@@ -5,7 +5,7 @@ import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { removeContact } from "@sharadox/account-web-library/contact-remove";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -32,17 +32,9 @@ test("removes a Contact and its method; the Contact itself goes unless a Punishm
   const rule = await createTestRule(memory.database, {
     applicationId: application.id,
     identifier: "spam",
-    type: "warning",
+    punishment: "warning",
   });
-  const punishment = await memory.database
-    .insertInto("punishment")
-    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, ends_at: null })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await memory.database
-    .insertInto("punishment_contact")
-    .values({ punishment_id: punishment.id, contact_id: third.contactId })
-    .execute();
+  await issueTestPunishment(memory.database, { rule, contactIds: [third.contactId] });
   expect(await removeContact(memory.database, { accountId: ana.accountId, contactId: third.contactId })).toEqual({
     removed: true,
   });

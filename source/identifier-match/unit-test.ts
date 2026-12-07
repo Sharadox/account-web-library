@@ -36,14 +36,14 @@ test("names the unique index of an identifier column for an upsert, with or with
   const { id } = await memory.database.selectFrom("application").select("id").executeTakeFirstOrThrow();
   const define = (identifier: string) =>
     memory.database
-      .insertInto("action")
+      .insertInto("rule")
       .values({ application_id: id, identifier })
       .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
       .execute();
-  await define("Write");
-  await define("write");
+  await define("Spam");
+  await define("spam");
   expect(await memory.database.selectFrom("application").select("identifier").execute()).toEqual([
     { identifier: "Shop" },
   ]);
-  expect(await memory.database.selectFrom("action").select("identifier").execute()).toEqual([{ identifier: "Write" }]);
+  expect(await memory.database.selectFrom("rule").select("identifier").execute()).toEqual([{ identifier: "Spam" }]);
 });

@@ -21,7 +21,10 @@ test("the activity day is the UTC date of a moment", () => {
 test("records the day once, moves it forward only, and starts a new idle period then", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
-  await sql`update account set created_at = '2024-01-02T10:00:00Z' where id = ${accountId}`.execute(database);
+  // A row's creation time never changes (the audit trigger keeps it); a test sets it with the trigger off.
+  await sql`alter table account disable trigger audit`.execute(database);
+  await sql`update account set create_at = '2024-01-02T10:00:00Z' where id = ${accountId}`.execute(database);
+  await sql`alter table account enable trigger audit`.execute(database);
   expect(await readLastActiveDay(database, { accountId })).toBe("2024-01-02");
   await database
     .insertInto("inactivity_warning")

@@ -57,9 +57,9 @@ export async function deleteAccount(
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("punishment_identifier")
+            selectFrom("issued_punishment_identifier")
               .select("id")
-              .whereRef("punishment_identifier.identifier_id", "=", "identifier.id"),
+              .whereRef("issued_punishment_identifier.identifier_id", "=", "identifier.id"),
           ),
         ),
       )
@@ -74,7 +74,9 @@ export async function deleteAccount(
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("punishment_contact").select("id").whereRef("punishment_contact.contact_id", "=", "contact.id"),
+            selectFrom("issued_punishment_contact")
+              .select("id")
+              .whereRef("issued_punishment_contact.contact_id", "=", "contact.id"),
           ),
         ),
       )

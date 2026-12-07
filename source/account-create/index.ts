@@ -18,7 +18,7 @@ class Refusal extends Error {
 
 /**
  * Stores a new account, all at once: its Name, its Identifier (claimed: see `claimIdentifier`), its proven Contact
- * as a Contact Authentication Method, and membership of the Application's Index Authorization Group. Internal: the
+ * as a Contact Authentication Method, and membership of the Application's Index Role. Internal: the
  * Authentication flow calls it once the Contact's code was proven and a valid Name and Identifier were given.
  *
  * @example
@@ -34,7 +34,7 @@ export async function createAccount(
     return await inTransaction(database, async (transaction): Promise<AccountCreateResult> => {
       const account = await transaction
         .insertInto("account")
-        .values({ name: checked.name, created_at: new Date(now) })
+        .values({ name: checked.name, create_at: new Date(now) })
         .returning("id")
         .executeTakeFirstOrThrow();
       const link = await linkContact(transaction, { accountId: account.id, contactId });
@@ -46,18 +46,15 @@ export async function createAccount(
         .values({ account_id: account.id, identifier_id: claim.identifierId })
         .execute();
       if (applicationIdentifier) {
-        const group = await transaction
-          .selectFrom("authorization_group")
-          .innerJoin("application", "application.id", "authorization_group.application_id")
-          .select("authorization_group.id")
+        const role = await transaction
+          .selectFrom("role")
+          .innerJoin("application", "application.id", "role.application_id")
+          .select("role.id")
           .where(identifierIs("application.identifier", applicationIdentifier))
-          .where(identifierIs("authorization_group.identifier", "index"))
+          .where(identifierIs("role.identifier", "index"))
           .executeTakeFirst();
-        if (group)
-          await transaction
-            .insertInto("account_authorization_group")
-            .values({ account_id: account.id, authorization_group_id: group.id })
-            .execute();
+        if (role)
+          await transaction.insertInto("account_role").values({ account_id: account.id, role_id: role.id }).execute();
       }
       return {
         created: true,

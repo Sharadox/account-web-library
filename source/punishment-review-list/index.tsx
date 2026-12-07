@@ -8,6 +8,7 @@ import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
+import { punishmentWord } from "@sharadox/account-web-library/punishment-description";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
@@ -110,7 +111,7 @@ function LoadedReviews({ locale, punishmentReviews, words, decidePunishmentRevie
           <li key={item.id}>
             <ReviewCard
               locale={locale}
-              rule={identifierWord(words, item.ruleIdentifier, item.applicationIdentifier)}
+              rule={`${punishmentWord(words, item.punishmentIdentifier, locale, item.applicationIdentifier)} · ${identifierWord(words, item.ruleIdentifier, item.applicationIdentifier)}`}
               application={identifierWord(words, item.applicationIdentifier)}
               identifier={item.identifier === null ? "—" : `@${item.identifier}`}
               createdAt={formatAccountTime(item.createdAt, locale)}

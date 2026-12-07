@@ -1,13 +1,13 @@
-import type { PunishmentType } from "@sharadox/account-web-library/punishment-type/type";
-
-/** A Punishment in force on an account. */
-export interface ActivePunishment {
-  punishmentId: string;
+/** A Punishment issued to an account and in force. */
+export interface ActiveIssuedPunishment {
+  issuedPunishmentId: string;
   applicationIdentifier: string;
-  /** The Rule broken, as an identifier (the words come from internationalization). */
+  /** The Punishment (`ban`), as an identifier (the words come from internationalization). */
+  punishmentIdentifier: string;
+  /** The Rule broken, as an identifier. */
   ruleIdentifier: string;
-  /** Its type (`ban`). */
-  type: PunishmentType;
+  /** The Roles it gives while in force. */
+  roleIdentifiers: string[];
   createdAt: Date;
   /** Null: permanent. */
   endsAt: Date | null;
@@ -17,9 +17,9 @@ export interface ActivePunishment {
 
 /** A Punishment an Application issued, as its owner sees it. */
 export interface IssuedPunishmentView {
-  punishmentId: string;
+  issuedPunishmentId: string;
+  punishmentIdentifier: string;
   ruleIdentifier: string;
-  type: PunishmentType;
   createdAt: Date;
   /** Null: permanent. */
   endsAt: Date | null;

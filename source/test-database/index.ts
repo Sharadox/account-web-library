@@ -1,6 +1,6 @@
 import { createMemoryDatabase } from "@sharadox/database-web-library/memory-database";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
-import { migrateProtection } from "@sharadox/protection-web-library/protection-migration";
+import { migrateProtection } from "@sharadox/protection-web-library/protection-migrate";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { migrateAccount } from "@sharadox/account-web-library/account-migration";
 

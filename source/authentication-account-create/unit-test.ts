@@ -109,7 +109,7 @@ test("stores the account only once a valid Name and Identifier are given, and si
   });
 });
 
-test("joins the server's Application's Index Authorization Group", async () => {
+test("joins the server's Application's Index Role", async () => {
   const { ticket } = await provenEmail("zed@example.com");
   const created = await createAccountFromAuthentication(test_.server, {
     solution: await solve(),
@@ -123,7 +123,7 @@ test("joins the server's Application's Index Authorization Group", async () => {
   expect(created.expiresAt).toEqual(new Date(30 * 86_400_000));
   expect(
     await test_.server.database
-      .selectFrom("account_authorization_group")
+      .selectFrom("account_role")
       .select("account_id")
       .where("account_id", "=", created.accountId)
       .execute(),

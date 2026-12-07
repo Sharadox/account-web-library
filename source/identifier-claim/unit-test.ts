@@ -3,7 +3,7 @@ import type { MemoryDatabase } from "@sharadox/database-web-library/memory-datab
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { claimIdentifier } from "@sharadox/account-web-library/identifier-claim";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
-import { createTestRule } from "@sharadox/account-web-library/test-rule";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -46,17 +46,9 @@ test("refuses an invalid Identifier, one linked to an account, or one held by so
   const rule = await createTestRule(memory.database, {
     applicationId: application.id,
     identifier: "spam",
-    type: "warning",
+    punishment: "warning",
   });
-  const punishment = await memory.database
-    .insertInto("punishment")
-    .values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id, ends_at: null })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await memory.database
-    .insertInto("punishment_identifier")
-    .values({ punishment_id: punishment.id, identifier_id: identifier.id })
-    .execute();
+  await issueTestPunishment(memory.database, { rule, identifierIds: [identifier.id] });
   expect(await claimIdentifier(memory.database, { value: "held", contactIds: [] })).toEqual({
     claimed: false,
     reason: "punishment",

@@ -1,5 +1,6 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
+import type { ListedAccessAction } from "@sharadox/account-web-library/access-list/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
 /** An Access as the list shows it (`listAccesses`, its dates as ISO strings). */
@@ -12,8 +13,8 @@ export interface ListedAccessView {
   current: boolean;
   /** The one Application it works for. */
   applicationIdentifier: string;
-  /** Its specific Authorizations (empty: whatever the account's Authorization Groups allow). */
-  actions: { applicationIdentifier: string; actionIdentifier: string }[];
+  /** Its specific Authorizations, ways of Actions (empty: whatever the account's Roles permit). */
+  actions: ListedAccessAction[];
 }
 
 export interface AccessPanelProperties {

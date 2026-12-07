@@ -5,6 +5,511 @@ import type { Migration } from "@sharadox/database-web-library/migration/type";
 /** The table that records which account migrations a database has applied (apart from the application's own). */
 export const ACCOUNT_MIGRATION_TABLE = "account_migration";
 
+/** The four ways of an Action, as 0007 makes their tables (frozen with the migration). */
+const ROLE_AND_WAY_WAYS = ["create", "read", "write", "delete"] as const;
+
+/**
+ * How 0007 converts the account system's Actions of 0.11 (in an Application that has any of them) to an Action and a
+ * way; `null` drops it (nothing checked it). Any other Action keeps its identifier and gets the `write` way.
+ */
+const ROLE_AND_WAY_ACTIONS: readonly (readonly [string, string, string] | readonly [string, null, null])[] = [
+  ["account-read", "account", "read"],
+  ["account-language-read", "account-language", "read"],
+  ["identifier-availability", "identifier-availability", "read"],
+  ["avatar-read", "avatar", "read"],
+  ["authentication-method-list", "authentication-method", "read"],
+  ["access-list", "access", "read"],
+  ["communication-list", "communication", "read"],
+  ["communication-setting-list", "communication-setting", "read"],
+  ["authorization-group-membership-list", "account-role", "read"],
+  ["application-list", "application", "read"],
+  ["application-detail", "application", "read"],
+  ["application-language-list", "application-language", "read"],
+  ["application-account-list", "application-account", "read"],
+  ["rule-list", "rule", "read"],
+  ["punishment-list", "issued-punishment", "read"],
+  ["punishment-review-list", "punishment-review", "read"],
+  ["authentication-method-requirement", "authentication-method-requirement", "write"],
+  ["authenticator-application-addition", "authenticator-application", "create"],
+  ["authenticator-application-removal", "authenticator-application", "delete"],
+  ["access-deletion", "access", "delete"],
+  ["access-deletion-all", "access", "delete"],
+  ["communication-read", "communication", "write"],
+  ["communication-deletion", "communication", "delete"],
+  ["communication-disabling", "communication-setting", "write"],
+  ["communication-enabling", "communication-setting", "write"],
+  ["avatar-change", "avatar", "write"],
+  ["avatar-removal", "avatar", "delete"],
+  ["application-creation", "application", "create"],
+  ["application-deletion", "application", "delete"],
+  ["application-address-addition", "application-address", "create"],
+  ["application-address-removal", "application-address", "delete"],
+  ["application-secret-creation", "application-secret", "create"],
+  ["application-secret-removal", "application-secret", "delete"],
+  ["application-language-change", "application-language", "write"],
+  ["action-definition", "action", "write"],
+  ["action-deletion", "action", "delete"],
+  ["authorization-group-creation", "role", "create"],
+  ["authorization-group-deletion", "role", "delete"],
+  ["authorization-group-grant", "role-action", "write"],
+  ["authorization-group-revocation", "role-action", "delete"],
+  ["authorization-group-member-addition", "role-assignment", "create"],
+  ["authorization-group-member-removal", "role-assignment", "delete"],
+  ["rule-definition", "rule", "write"],
+  ["rule-deletion", "rule", "delete"],
+  ["punishment-issue", "issued-punishment", "create"],
+  ["punishment-lifting", "issued-punishment", "delete"],
+  ["punishment-review-decision", "punishment-review-decision", "create"],
+  ["account-name-change", "account-name", "write"],
+  ["account-language-change", "account-language", "write"],
+  ["identifier-change", "identifier", "write"],
+  ["contact-addition", "contact", "create"],
+  ["contact-removal", "contact", "delete"],
+  ["access-creation", "access", "create"],
+  ["account-deletion", "account", "delete"],
+  ["application-account-deletion", "application-account", "delete"],
+  ["account-export", "account-export", "read"],
+  ["punishment-review-request", "punishment-review", "create"],
+  ["ban-read", "account-punishment", "read"],
+  ["sign-out", "sign-in", "delete"],
+  ["account-addition", null, null],
+];
+
+/** The tables 0007 leaves to the libraries that own them: no audit columns there. */
+const ROLE_AND_WAY_UNAUDITED = [
+  "account_migration",
+  "protection_migration",
+  "rate_limit_bucket",
+  "spending_cap_usage",
+  "used_challenge",
+];
+
+const quote = (value: string | null) => (value === null ? "null" : `'${value}'`);
+
+/** Each way's tables and checks. */
+const wayTables = (way: string) => `
+      create table action_${way} (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        action_id uuid not null unique references action (id) on delete cascade
+      );
+      create constraint trigger action_${way}_action_way after delete or update on action_${way}
+        deferrable initially deferred for each row execute function action_way_gone();
+
+      create table authentication_required_action_${way} (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        action_${way}_id uuid not null unique references action_${way} (id) on delete cascade
+      );
+
+      create table role_action_${way} (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        role_id uuid not null references role (id) on delete cascade,
+        action_${way}_id uuid not null references action_${way} (id) on delete cascade,
+        constraint role_action_${way}_key unique (role_id, action_${way}_id)
+      );
+      create index role_action_${way}_action on role_action_${way} (action_${way}_id);
+      create trigger role_action_${way}_same_application before insert or update on role_action_${way}
+        for each row execute function way_same_application('${way}', 'role');
+      create table role_action_${way}_permission (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        role_action_${way}_id uuid not null unique references role_action_${way} (id) on delete cascade
+      );
+      create table role_action_${way}_prohibition (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        role_action_${way}_id uuid not null unique references role_action_${way} (id) on delete cascade
+      );
+      create constraint trigger role_action_${way}_type after insert or update on role_action_${way}
+        deferrable initially deferred for each row execute function role_action_type_check('${way}');
+      create constraint trigger role_action_${way}_permission_type after insert or update or delete
+        on role_action_${way}_permission
+        deferrable initially deferred for each row execute function role_action_type_check('${way}');
+      create constraint trigger role_action_${way}_prohibition_type after insert or update or delete
+        on role_action_${way}_prohibition
+        deferrable initially deferred for each row execute function role_action_type_check('${way}');
+
+      create table access_action_${way} (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        access_id uuid not null references access (id) on delete cascade,
+        action_${way}_id uuid not null references action_${way} (id) on delete cascade,
+        constraint access_action_${way}_key unique (access_id, action_${way}_id)
+      );
+      create index access_action_${way}_action on access_action_${way} (action_${way}_id);
+      create trigger access_action_${way}_same_application before insert or update on access_action_${way}
+        for each row execute function way_same_application('${way}', 'access');
+
+      -- The converted Actions: one way row per Action and way, its requirement, the grants and the Accesses.
+      insert into action_${way} (action_id)
+        select distinct survivor_id from action_conversion where way = '${way}';
+      insert into authentication_required_action_${way} (action_${way}_id)
+        select action_${way}.id from action_${way} join action_conversion on action_conversion.survivor_id = action_${way}.action_id
+        where action_conversion.way = '${way}' group by action_${way}.id having bool_or(action_conversion.required);
+      insert into role_action_${way} (role_id, action_${way}_id)
+        select distinct grant_row.role_id, action_${way}.id from authorization_group_action grant_row
+        join action_conversion on action_conversion.old_id = grant_row.action_id and action_conversion.way = '${way}'
+        join action_${way} on action_${way}.action_id = action_conversion.survivor_id;
+      insert into role_action_${way}_permission (role_action_${way}_id) select id from role_action_${way};
+      insert into access_action_${way} (access_id, action_${way}_id)
+        select distinct access_action.access_id, action_${way}.id from access_action
+        join action_conversion on action_conversion.old_id = access_action.action_id and action_conversion.way = '${way}'
+        join action_${way} on action_${way}.action_id = action_conversion.survivor_id;
+`;
+
+const roleAndWay = `
+      -- Authorization Groups are Roles.
+      alter table authorization_group rename to role;
+      alter table account_authorization_group rename to account_role;
+      alter table account_role rename column authorization_group_id to role_id;
+      alter table authorization_group_action rename column authorization_group_id to role_id;
+      do $$
+      declare item record;
+      begin
+        for item in select conname, conrelid::regclass as owner from pg_constraint
+          where connamespace = 'index'::regnamespace and conrelid in ('role'::regclass, 'account_role'::regclass) loop
+          execute format('alter table %s rename constraint %I to %I', item.owner, item.conname,
+            replace(replace(item.conname, 'authorization_group_id', 'role_id'), 'authorization_group', 'role'));
+        end loop;
+        for item in select indexname from pg_indexes
+          where schemaname = 'index' and tablename in ('role', 'account_role') and indexname like '%authorization_group%' loop
+          execute format('alter index %I rename to %I', item.indexname,
+            replace(replace(item.indexname, 'account_authorization_group_group', 'account_role_role'),
+              'authorization_group', 'role'));
+        end loop;
+      end $$;
+      alter table account_role rename constraint account_role_account_id_role__key to account_role_key;
+      drop trigger account_authorization_group_application_account on account_role;
+      drop function membership_application_account();
+      create function account_role_application_account() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        insert into application_account (account_id, application_id)
+          select new.account_id, application_id from role where id = new.role_id
+          on conflict (account_id, application_id) do nothing;
+        return new;
+      end $$;
+      create trigger account_role_application_account before insert on account_role
+        for each row execute function account_role_application_account();
+      create or replace function application_account_gone() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        delete from account_role where account_id = old.account_id and role_id in
+          (select id from role where application_id = old.application_id);
+        delete from access where account_id = old.account_id and application_id = old.application_id;
+        delete from authorization_code where account_id = old.account_id and application_id = old.application_id;
+        return null;
+      end $$;
+
+      -- Issued Punishments: the Punishments given to accounts (until now "punishment").
+      alter table punishment rename to issued_punishment;
+      alter table punishment_identifier rename to issued_punishment_identifier;
+      alter table issued_punishment_identifier rename column punishment_id to issued_punishment_id;
+      alter table punishment_contact rename to issued_punishment_contact;
+      alter table issued_punishment_contact rename column punishment_id to issued_punishment_id;
+      alter table punishment_review rename column punishment_id to issued_punishment_id;
+      alter table issued_punishment drop constraint punishment_rule_punishment_fkey;
+      drop index punishment_rule;
+      do $$
+      declare item record;
+      begin
+        for item in select conname, conrelid::regclass as owner from pg_constraint
+          where connamespace = 'index'::regnamespace and (conrelid in
+            ('issued_punishment'::regclass, 'issued_punishment_identifier'::regclass, 'issued_punishment_contact'::regclass)
+            or (conrelid = 'punishment_review'::regclass and conname like '%\\_punishment\\_id%')) loop
+          execute format('alter table %s rename constraint %I to %I', item.owner, item.conname,
+            case
+              when item.conname = 'punishment_identifier_punishment_id_identifier_id_key' then 'issued_punishment_identifier_key'
+              when item.conname = 'punishment_contact_punishment_id_contact_id_key' then 'issued_punishment_contact_key'
+              when item.owner::text = 'punishment_review' then replace(item.conname, '_punishment_id', '_issued_punishment_id')
+              else 'issued_' || replace(item.conname, '_punishment_id', '_issued_punishment_id')
+            end);
+        end loop;
+      end $$;
+      alter index punishment_identifier_identifier rename to issued_punishment_identifier_identifier;
+      alter index punishment_contact_contact rename to issued_punishment_contact_contact;
+      alter index punishment_review_punishment rename to punishment_review_issued_punishment;
+      alter table issued_punishment add constraint issued_punishment_rule_id_fkey
+        foreign key (rule_id) references rule (id) on delete cascade;
+      create index issued_punishment_rule on issued_punishment (rule_id);
+      create or replace function punishment_review_at_most_two() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        perform 1 from issued_punishment where id = new.issued_punishment_id for update;
+        if (select count(*) from punishment_review where issued_punishment_id = new.issued_punishment_id) >= 2 then
+          raise exception 'a punishment has at most two reviews' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+
+      -- Punishments: an Application's definitions, by identifier, each giving Roles; Rules link to them.
+      create table punishment (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        application_id uuid not null references application (id) on delete cascade,
+        identifier text not null constraint punishment_identifier_check check (account_defined_identifier(identifier))
+      );
+      create unique index punishment_identifier_key on punishment (application_id, lower(identifier));
+
+      create function punishment_same_application() returns trigger
+      language plpgsql set search_path = index as $$
+      declare
+        row_value jsonb := to_jsonb(new);
+        first_application uuid;
+        second_application uuid;
+      begin
+        select application_id into first_application from punishment where id = (row_value ->> 'punishment_id')::uuid;
+        execute format('select application_id from %I where id = $1', tg_argv[0])
+          into second_application using (row_value ->> (tg_argv[0] || '_id'))::uuid;
+        if first_application is distinct from second_application then
+          raise exception 'a punishment links only its own application''s %', tg_argv[0] using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+
+      create table punishment_role (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        punishment_id uuid not null references punishment (id) on delete cascade,
+        role_id uuid not null references role (id) on delete cascade,
+        constraint punishment_role_key unique (punishment_id, role_id)
+      );
+      create index punishment_role_role on punishment_role (role_id);
+      create trigger punishment_role_same_application before insert or update on punishment_role
+        for each row execute function punishment_same_application('role');
+
+      -- Each Punishment type in use in an Application becomes a Punishment there, giving a Role of the same identifier.
+      create temporary table punishment_conversion on commit drop as
+        select distinct rule.application_id, punishment_type.id as punishment_type_id, punishment_type.identifier
+        from rule_punishment join rule on rule.id = rule_punishment.rule_id
+        join punishment_type on punishment_type.id = rule_punishment.punishment_type_id
+        union select rule.application_id, punishment_type.id, punishment_type.identifier from issued_punishment
+        join rule on rule.id = issued_punishment.rule_id
+        join punishment_type on punishment_type.id = issued_punishment.punishment_type_id;
+      insert into punishment (application_id, identifier) select application_id, identifier from punishment_conversion;
+      insert into role (application_id, identifier) select application_id, identifier from punishment_conversion
+        on conflict (application_id, lower(identifier)) do nothing;
+      insert into punishment_role (punishment_id, role_id)
+        select punishment.id, role.id from punishment
+        join role on role.application_id = punishment.application_id and lower(role.identifier) = lower(punishment.identifier);
+
+      alter table rule_punishment add column punishment_id uuid references punishment (id) on delete cascade;
+      update rule_punishment set punishment_id = punishment.id from rule, punishment_type, punishment
+        where rule.id = rule_punishment.rule_id and punishment_type.id = rule_punishment.punishment_type_id
+          and punishment.application_id = rule.application_id and lower(punishment.identifier) = lower(punishment_type.identifier);
+      alter table rule_punishment alter column punishment_id set not null;
+      create table rule_punishment_duration (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        rule_punishment_id uuid not null unique references rule_punishment (id) on delete cascade,
+        seconds integer not null check (seconds > 0)
+      );
+      insert into rule_punishment_duration (rule_punishment_id, seconds)
+        select id, duration_seconds from rule_punishment where duration_seconds is not null;
+      alter table rule_punishment drop column duration_seconds, drop column punishment_type_id;
+      alter table rule_punishment_duration
+        rename constraint rule_punishment_duration_seconds_check1 to rule_punishment_duration_seconds_check;
+      alter table rule_punishment add constraint rule_punishment_key unique (rule_id, punishment_id);
+      create index rule_punishment_punishment on rule_punishment (punishment_id);
+      create trigger rule_punishment_same_application before insert or update on rule_punishment
+        for each row execute function punishment_same_application('rule');
+
+      alter table issued_punishment add column punishment_id uuid references punishment (id) on delete cascade;
+      update issued_punishment set punishment_id = punishment.id from rule, punishment_type, punishment
+        where rule.id = issued_punishment.rule_id and punishment_type.id = issued_punishment.punishment_type_id
+          and punishment.application_id = rule.application_id and lower(punishment.identifier) = lower(punishment_type.identifier);
+      alter table issued_punishment alter column punishment_id set not null;
+      create index issued_punishment_punishment on issued_punishment (punishment_id);
+      create trigger issued_punishment_same_application before insert or update on issued_punishment
+        for each row execute function punishment_same_application('rule');
+      create table issued_punishment_end (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        issued_punishment_id uuid not null unique references issued_punishment (id) on delete cascade,
+        ends_at timestamptz not null
+      );
+      create index issued_punishment_end_ends_at on issued_punishment_end (ends_at);
+      insert into issued_punishment_end (issued_punishment_id, ends_at)
+        select id, ends_at from issued_punishment where ends_at is not null;
+      alter table issued_punishment drop column ends_at, drop column punishment_type_id;
+      drop table punishment_type;
+
+      -- Actions are things with up to four ways (create, read, write, delete), at least one.
+      create function action_way_require(target uuid) returns void
+      language plpgsql set search_path = index as $$
+      begin
+        if exists (select 1 from action where id = target)
+          and not exists (select 1 from action_create where action_id = target)
+          and not exists (select 1 from action_read where action_id = target)
+          and not exists (select 1 from action_write where action_id = target)
+          and not exists (select 1 from action_delete where action_id = target) then
+          raise exception 'an action has at least one way' using errcode = '23514';
+        end if;
+      end $$;
+      create function action_way_added() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        perform action_way_require(new.id);
+        return null;
+      end $$;
+      create function action_way_gone() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        perform action_way_require(old.action_id);
+        return null;
+      end $$;
+      -- A Role's link to a way and an Access's specific Authorization stay within one Application.
+      create function way_same_application() returns trigger
+      language plpgsql set search_path = index as $$
+      declare
+        row_value jsonb := to_jsonb(new);
+        found boolean;
+      begin
+        execute format('select exists (select 1 from %I owner join action on action.application_id = owner.application_id
+            join %I way on way.action_id = action.id where owner.id = $1 and way.id = $2)',
+          tg_argv[1], 'action_' || tg_argv[0])
+          into found using (row_value ->> (tg_argv[1] || '_id'))::uuid, (row_value ->> ('action_' || tg_argv[0] || '_id'))::uuid;
+        if not found then
+          raise exception 'a % reaches only its own application''s actions', tg_argv[1] using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      -- A Role's link to a way is a Permission or a Prohibition: exactly one (checked at commit).
+      create function role_action_type_check() returns trigger
+      language plpgsql set search_path = index as $$
+      declare
+        link uuid;
+        kinds integer;
+      begin
+        link := case when tg_table_name = 'role_action_' || tg_argv[0]
+          then (to_jsonb(case when tg_op = 'DELETE' then old else new end) ->> 'id')::uuid
+          else (to_jsonb(case when tg_op = 'DELETE' then old else new end) ->> ('role_action_' || tg_argv[0] || '_id'))::uuid end;
+        execute format('select (select count(*) from %I where %I = $1) + (select count(*) from %I where %I = $1)
+            from %I where id = $1',
+          'role_action_' || tg_argv[0] || '_permission', 'role_action_' || tg_argv[0] || '_id',
+          'role_action_' || tg_argv[0] || '_prohibition', 'role_action_' || tg_argv[0] || '_id',
+          'role_action_' || tg_argv[0])
+          into kinds using link;
+        if kinds is not null and kinds <> 1 then
+          raise exception 'a role''s link to an action is either a permission or a prohibition' using errcode = '23514';
+        end if;
+        return null;
+      end $$;
+
+      -- How each Action of 0.11 becomes an Action and a way (see ROLE_AND_WAY_ACTIONS).
+      create temporary table action_map (old text, new text, way text) on commit drop;
+      insert into action_map (old, new, way) values
+        ${ROLE_AND_WAY_ACTIONS.map(([old, identifier, way]) => `(${quote(old)}, ${quote(identifier)}, ${quote(way)})`).join(",\n        ")};
+      create temporary table action_conversion on commit drop as
+        select action.id as old_id, action.application_id,
+          coalesce(action_map.new, action.identifier) as identifier,
+          case when action_map.old is null then 'write' else action_map.way end as way,
+          exists (select 1 from authentication_required_action where action_id = action.id) as required
+        from action left join action_map on action_map.old = action.identifier and action.application_id in (
+          select application_id from action where identifier in ('sign-out', 'account-deletion', 'identifier-change'));
+      alter table action_conversion add column survivor_id uuid;
+      update action_conversion set survivor_id = first.survivor_id from (
+        select old_id, first_value(old_id) over (partition by application_id, lower(identifier) order by old_id) as survivor_id
+        from action_conversion where way is not null) first where first.old_id = action_conversion.old_id;
+      -- An Access limited to dropped Actions only would be allowed everything without them: it goes.
+      delete from access where id in (select access_action.access_id from access_action
+        join action_conversion on action_conversion.old_id = access_action.action_id
+        group by access_action.access_id having bool_and(action_conversion.way is null));
+      ${ROLE_AND_WAY_WAYS.map(wayTables).join("")}
+      drop table authorization_group_action, access_action, authentication_required_action;
+      drop function authorization_group_action_same_application();
+      drop function access_action_same_application();
+      delete from action where id in (select old_id from action_conversion where survivor_id is distinct from old_id);
+      update action set identifier = 'migrating-' || action.id from action_conversion
+        where action_conversion.old_id = action.id and action.identifier <> action_conversion.identifier;
+      update action set identifier = action_conversion.identifier from action_conversion
+        where action_conversion.old_id = action.id and action.identifier like 'migrating-%';
+      create constraint trigger action_way after insert or update on action
+        deferrable initially deferred for each row execute function action_way_added();
+
+      -- No null stands for a fact: an Access's expiry and its last Authentication are rows of their own.
+      create table access_expiry (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        access_id uuid not null unique references access (id) on delete cascade,
+        expires_at timestamptz not null
+      );
+      create index access_expiry_expires_at on access_expiry (expires_at);
+      insert into access_expiry (access_id, expires_at) select id, expires_at from access where expires_at is not null;
+      create table access_authentication (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        access_id uuid not null unique references access (id) on delete cascade,
+        authenticated_at timestamptz not null
+      );
+      insert into access_authentication (access_id, authenticated_at)
+        select id, authenticated_at from access where authenticated_at is not null;
+      alter table access drop column expires_at, drop column authenticated_at;
+
+      -- Audit: when and by which Application Account every row was made and last changed. The checks the conversion
+      -- left for the commit run now (a table can't change with checks pending), then wait for the commit again.
+      set constraints all immediate;
+      set constraints all deferred;
+      alter table access rename column created_at to create_at;
+      alter table account rename column created_at to create_at;
+      alter table application rename column created_at to create_at;
+      alter table application_account rename column created_at to create_at;
+      alter table application_communication rename column created_at to create_at;
+      alter index application_communication_account rename to application_communication_account_create_at;
+      alter table application_communication_read rename column read_at to create_at;
+      alter table authentication_code rename column created_at to create_at;
+      alter table authentication_method rename column created_at to create_at;
+      alter table contact rename column created_at to create_at;
+      alter table file rename column created_at to create_at;
+      alter table identifier rename column created_at to create_at;
+      alter table inactivity_warning rename column sent_at to create_at;
+      alter table issued_punishment rename column created_at to create_at;
+      alter table punishment_review rename column created_at to create_at;
+      alter table punishment_review_decision rename column decided_at to create_at;
+      do $$
+      declare item record;
+      begin
+        for item in select conname, conrelid::regclass as owner from pg_constraint
+          where connamespace = 'index'::regnamespace and contype = 'n'
+            and conname ~ '_(created|read|sent|decided)_at_not_null$' loop
+          execute format('alter table %s rename constraint %I to %I', item.owner, item.conname,
+            regexp_replace(item.conname, '_(created|read|sent|decided)_at_not_null$', '_create_at_not_null'));
+        end loop;
+      end $$;
+      create function audit_row() returns trigger
+      language plpgsql set search_path = index as $$
+      declare actor uuid := nullif(current_setting('index.actor', true), '')::uuid;
+      begin
+        if tg_op = 'INSERT' then
+          new.create_by := coalesce(new.create_by, actor);
+          new.last_update_at := new.create_at;
+          new.last_update_by := new.create_by;
+          return new;
+        end if;
+        -- Nothing changed but who made it (an Application Account that went): not an update of the row.
+        if (to_jsonb(new) - array['create_by', 'last_update_by']) = (to_jsonb(old) - array['create_by', 'last_update_by']) then
+          return new;
+        end if;
+        new.create_at := old.create_at;
+        new.create_by := old.create_by;
+        new.last_update_at := now();
+        new.last_update_by := actor;
+        return new;
+      end $$;
+      create function audit_columns(target text) returns void
+      language plpgsql set search_path = index as $$
+      begin
+        -- Filling the new columns changes nothing the table's own triggers check.
+        execute format('alter table %I disable trigger user', target);
+        if not exists (select 1 from information_schema.columns
+          where table_schema = 'index' and table_name = target and column_name = 'create_at') then
+          execute format('alter table %I add column create_at timestamptz not null default now()', target);
+          execute format('update %I set create_at = uuid_extract_timestamp(id)', target);
+        end if;
+        execute format('alter table %I alter column create_at set default now(),
+          add column create_by uuid constraint %I references application_account (id) on delete set null,
+          add column last_update_at timestamptz,
+          add column last_update_by uuid constraint %I references application_account (id) on delete set null',
+          target, target || '_create_by_fkey', target || '_last_update_by_fkey');
+        execute format('update %I set last_update_at = create_at', target);
+        execute format('alter table %I alter column last_update_at set not null', target);
+        execute format('alter table %I enable trigger user', target);
+        execute format('create trigger audit before insert or update on %I for each row execute function audit_row()', target);
+      end $$;
+      select audit_columns(tablename) from pg_tables where schemaname = 'index'
+        and tablename not in (${ROLE_AND_WAY_UNAUDITED.map(quote).join(", ")});
+`;
+
 /**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
@@ -1059,6 +1564,12 @@ export const accountMigrations: Migration[] = [
       -- Lifting a Punishment directly tells the account, on both types (the trigger adds them), like a lifted review.
       insert into communication (identifier) values ('punishment-lifted') on conflict ((lower(identifier))) do nothing;
     `,
+  },
+  {
+    // Roles (Authorization Groups were), Actions with ways, Punishments as definitions giving Roles, no null that
+    // stands for a fact, and who made and changed every row.
+    name: "0007-role-and-way",
+    sql: roleAndWay,
   },
 ];
 

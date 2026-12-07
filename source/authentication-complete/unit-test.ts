@@ -88,7 +88,7 @@ test("signing in, once complete, creates an Access without specific Authorizatio
   expect(access).toMatchObject({
     id: done.accessId,
     accountId: ana.accountId,
-    actionIds: [],
+    authorizations: [],
     authenticatedAt: new Date(1_000),
   });
   expect(

@@ -4,7 +4,7 @@ import type { AccountServerDatabase } from "@sharadox/account-web-library/accoun
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { listAccesses } from "@sharadox/account-web-library/access-list";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
-import { createTestApplication } from "@sharadox/account-web-library/test-application";
+import { createTestAction, createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -19,11 +19,12 @@ test("an account's Accesses in force, newest first, with which is current, their
     .values({ identifier: "shop", owner_account_id: ana.accountId })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const action = await memory.database
-    .insertInto("action")
-    .values({ application_id: application.id, identifier: "order" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  const order = await createTestAction(memory.database, {
+    applicationId: application.id,
+    identifier: "order",
+    ways: ["read", "delete"],
+  });
+  const browse = await createTestAction(memory.database, { applicationId: application.id, identifier: "browse" });
   const current = await createAccess(memory.database, {
     accountId: ana.accountId,
     applicationId: application.id,
@@ -33,7 +34,11 @@ test("an account's Accesses in force, newest first, with which is current, their
   const key = await createAccess(memory.database, {
     accountId: ana.accountId,
     now: 2_000,
-    actionIds: [action.id],
+    authorizations: [
+      { actionId: order, way: "delete" },
+      { actionId: browse, way: "write" },
+      { actionId: order, way: "read" },
+    ],
     applicationId: application.id,
   });
   await createAccess(memory.database, {
@@ -56,7 +61,11 @@ test("an account's Accesses in force, newest first, with which is current, their
       expiresAt: null,
       current: false,
       applicationIdentifier: "shop",
-      actions: [{ applicationIdentifier: "shop", actionIdentifier: "order" }],
+      actions: [
+        { applicationIdentifier: "shop", actionIdentifier: "browse", way: "write" },
+        { applicationIdentifier: "shop", actionIdentifier: "order", way: "read" },
+        { applicationIdentifier: "shop", actionIdentifier: "order", way: "delete" },
+      ],
     },
     {
       id: current.accessId,

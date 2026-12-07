@@ -4,7 +4,7 @@ export interface AccountCreate {
   identifier: string;
   /** The proven Contact (its Authentication Code), the account's first Contact Authentication Method. */
   contactId: string;
-  /** The Application whose Index Authorization Group the account joins (when it exists). */
+  /** The Application whose Index Role the account joins (when it exists). */
   applicationIdentifier?: string;
   now?: number;
 }

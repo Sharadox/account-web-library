@@ -1,5 +1,6 @@
-/** A test Rule: its id and its Punishment type's id. */
+/** A test Rule: its id, and the Punishment it carries and the Role that Punishment gives. */
 export interface TestRule {
   id: string;
-  punishment_type_id: string;
+  punishmentId: string;
+  roleId: string;
 }

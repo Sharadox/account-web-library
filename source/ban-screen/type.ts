@@ -2,10 +2,12 @@ import type { AccountLocale } from "@sharadox/account-web-library/account-words/
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-/** A Punishment in force, as the Ban screen shows it (`ActivePunishment` with ISO dates). */
+/** An issued Punishment in force, as the Ban screen shows it (`ActiveIssuedPunishment` with ISO dates). */
 export interface BanPunishment {
-  punishmentId: string;
+  issuedPunishmentId: string;
   applicationIdentifier: string;
+  /** The Punishment (`ban`). */
+  punishmentIdentifier: string;
   /** The Rule broken (its words come from `words`). */
   ruleIdentifier: string;
   /** Null: permanent. */
@@ -22,12 +24,12 @@ export interface BanView {
 
 export interface BanScreenProperties {
   locale: AccountLocale;
-  /** The Ban (`banState`, `activePunishments`), on its way (not awaited: the screen shows at once). */
+  /** The Ban (`banState`, `activeIssuedPunishments`), on its way (not awaited: the screen shows at once). */
   ban: Promise<BanView>;
   /** The Applications' words for their Rules (`"<application identifier>.<rule identifier>"` or `"<rule identifier>"`). */
   words: IdentifierWords;
   /** The server action around `requestPunishmentReview`. */
-  requestPunishmentReview: (request: { punishmentId: string; statement: string }) => Promise<ScreenAnswer>;
+  requestPunishmentReview: (request: { issuedPunishmentId: string; statement: string }) => Promise<ScreenAnswer>;
   /** The server action around `deleteAccount` (then signs out and leaves). */
   deleteAccount: () => Promise<ScreenAnswer>;
   /** The server action that signs the account out. */

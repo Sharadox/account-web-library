@@ -42,12 +42,20 @@ const introspect = (
 
 test("an Access given to the Application is active, with its account, times and Actions", async () => {
   const { database } = context.server;
-  const order = await defineAction(database, { actorAccountId: owner, applicationId, identifier: "order" });
+  const order = await defineAction(database, {
+    actorAccountId: owner,
+    applicationId,
+    identifier: "order",
+    ways: { read: { requiresAuthentication: false }, delete: { requiresAuthentication: true } },
+  });
   if (!order.defined) throw new Error(order.reason);
   const limited = await createAccess(database, {
     accountId: owner,
     applicationId,
-    actionIds: [order.actionId],
+    authorizations: [
+      { actionId: order.actionId, way: "read" },
+      { actionId: order.actionId, way: "delete" },
+    ],
     expiresAt: new Date(10_000),
     now: 2_000,
   });
@@ -59,7 +67,7 @@ test("an Access given to the Application is active, with its account, times and 
     client_id: "shop",
     iat: 2,
     exp: 10,
-    scope: "order",
+    scope: "order:delete order:read",
     token_type: "Bearer",
   });
   const open = await createAccess(database, { accountId: owner, applicationId, now: 3_000 });

@@ -18,8 +18,8 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
   const device = await memory.database.transaction().execute(async (transaction) => {
     const method = await transaction
       .insertInto("authentication_method")
-      .values({ account_id: ana.accountId, created_at: new Date(Date.now() + 60_000) })
-      .returning(["id", "created_at"])
+      .values({ account_id: ana.accountId, create_at: new Date(Date.now() + 60_000) })
+      .returning(["id", "create_at"])
       .executeTakeFirstOrThrow();
     const part = await transaction
       .insertInto("device_authentication_method")
@@ -50,6 +50,6 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
       required: true,
       createdAt: expect.any(Date),
     },
-    { id: device.id, kind: "authenticator-application", required: false, createdAt: device.created_at },
+    { id: device.id, kind: "authenticator-application", required: false, createdAt: device.create_at },
   ]);
 });

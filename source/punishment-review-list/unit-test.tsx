@@ -12,7 +12,8 @@ afterEach(cleanup);
 
 const review = (id: string, decided = false): PunishmentReviewView => ({
   id,
-  punishmentId: `punishment-${id}`,
+  issuedPunishmentId: `punishment-${id}`,
+  punishmentIdentifier: "ban",
   applicationIdentifier: "shop",
   ruleIdentifier: "spam",
   identifier: id === "1" ? "ana" : null,
@@ -44,7 +45,7 @@ test("each review: the Rule, the Application, who, when and why; Uphold and Lift
   let finish: (value: null | { reason: string }) => void = () => {};
   const decidePunishmentReview = vi.fn(() => new Promise<null | { reason: string }>((resolve) => (finish = resolve)));
   await act(async () => render(list({ decidePunishmentReview })));
-  expect(screen.getAllByText("No Spam")).toHaveLength(3);
+  expect(screen.getAllByText("Ban · No Spam")).toHaveLength(3);
   expect(screen.getAllByText("Shop")).toHaveLength(3);
   expect(screen.getByText("@ana")).toBeTruthy();
   expect(screen.getByText("Statement 1")).toBeTruthy();

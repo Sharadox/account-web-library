@@ -32,30 +32,31 @@ export async function identifierStatus(
   if (row.account_id !== null)
     return row.account_id === accountId ? { status: "own", identifierId: row.id } : { status: "taken" };
   const unshared = await database
-    .selectFrom("punishment_identifier")
-    .innerJoin("punishment", "punishment.id", "punishment_identifier.punishment_id")
-    .select("punishment.id")
-    .where("punishment_identifier.identifier_id", "=", row.id)
+    .selectFrom("issued_punishment_identifier")
+    .innerJoin("issued_punishment", "issued_punishment.id", "issued_punishment_identifier.issued_punishment_id")
+    .leftJoin("issued_punishment_end", "issued_punishment_end.issued_punishment_id", "issued_punishment.id")
+    .select("issued_punishment.id")
+    .where("issued_punishment_identifier.identifier_id", "=", row.id)
     .where((expression) =>
       expression.or([
-        expression("punishment.ends_at", "is", null),
-        expression("punishment.ends_at", ">", new Date(now)),
+        expression("issued_punishment_end.ends_at", "is", null),
+        expression("issued_punishment_end.ends_at", ">", new Date(now)),
       ]),
     )
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(
-          selectFrom("punishment_contact")
-            .select("punishment_contact.id")
-            .whereRef("punishment_contact.punishment_id", "=", "punishment.id")
+          selectFrom("issued_punishment_contact")
+            .select("issued_punishment_contact.id")
+            .whereRef("issued_punishment_contact.issued_punishment_id", "=", "issued_punishment.id")
             .where((expression) =>
               expression.or([
-                expression("punishment_contact.contact_id", "in", [
+                expression("issued_punishment_contact.contact_id", "in", [
                   ...contactIds,
                   "00000000-0000-7000-8000-000000000000",
                 ]),
                 expression(
-                  "punishment_contact.contact_id",
+                  "issued_punishment_contact.contact_id",
                   "in",
                   expression
                     .selectFrom("account_contact")

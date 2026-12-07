@@ -22,7 +22,7 @@ const key: ListedAccessView = {
   expiresAt: null,
   current: false,
   applicationIdentifier: "shop",
-  actions: [{ applicationIdentifier: "shop", actionIdentifier: "order-refund" }],
+  actions: [{ applicationIdentifier: "shop", actionIdentifier: "order", way: "delete" }],
 };
 
 const list = (properties: Partial<AccessPanelProperties> = {}) => (
@@ -30,7 +30,7 @@ const list = (properties: Partial<AccessPanelProperties> = {}) => (
     <AccessPanel
       locale="en"
       accesses={Promise.resolve([browser, key])}
-      words={{ shop: "Shop", "shop.order-refund": "Refund an Order" }}
+      words={{ shop: "Shop", "shop.order": "Orders" }}
       deleteAccess={vi.fn(async () => null)}
       deleteAllAccesses={vi.fn(async () => null)}
       {...properties}
@@ -54,11 +54,11 @@ test("one card per Access: dates, the current one marked, its Application and sp
   expect(within(cards[0]!).getByText("Current")).toBeTruthy();
   expect(within(cards[0]!).getByText("Dec 1, 2026, 10:00 AM")).toBeTruthy();
   expect(within(cards[0]!).getByText("Mar 1, 2027, 10:00 AM")).toBeTruthy();
-  expect(within(cards[0]!).getByText("Everything your Authorization Groups allow")).toBeTruthy();
+  expect(within(cards[0]!).getByText("Everything your Roles permit")).toBeTruthy();
   expect(within(cards[1]!).queryByText("Current")).toBeNull();
   expect(within(cards[1]!).getByText("No Expiration")).toBeTruthy();
   expect(within(cards[1]!).getByText("Shop")).toBeTruthy();
-  expect(within(cards[1]!).getByText("Refund an Order")).toBeTruthy();
+  expect(within(cards[1]!).getByText("Orders · Delete")).toBeTruthy();
 });
 
 test("deleting one: a loader on it at once, gone once done; a refusal brings it back and says why", async () => {

@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   ACCOUNT_ACTIONS,
-  BANNED_ACCOUNT_ACTIONS,
-  REPLACED_ACCOUNT_ACTIONS,
+  BAN_EXCEPTIONS,
+  OBSOLETE_ACCOUNT_ACTIONS,
   serverApplicationId,
   setUpAccountApplication,
 } from "@sharadox/account-web-library/account-application";
-import { listActions } from "@sharadox/account-web-library/action";
+import { defineAction, listActions } from "@sharadox/account-web-library/action";
 import { listApplicationLanguages } from "@sharadox/account-web-library/application-language";
-import { listApplicationAuthorizationGroups } from "@sharadox/account-web-library/authorization-group";
+import { listPunishments } from "@sharadox/account-web-library/punishment";
+import { listApplicationRoles } from "@sharadox/account-web-library/role";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
@@ -17,148 +18,70 @@ let context: TestServer;
 beforeEach(async () => (context = await createTestServer()));
 afterEach(() => context.close());
 
-test("the account system's own Actions, those requiring Authentication, and those a banned account keeps", () => {
+test("the account system's own Actions are nouns with ways; the Ban exceptions are among them", () => {
   const keys = ACCOUNT_ACTIONS.map(({ identifier }) => identifier);
   expect(new Set(keys).size).toBe(keys.length);
-  for (const key of BANNED_ACCOUNT_ACTIONS) expect(keys).toContain(key);
-  expect(ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "account-deletion")?.requiresAuthentication).toBe(
-    true,
-  );
-  expect(ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "sign-out")?.requiresAuthentication).toBe(false);
-  expect(
-    ACCOUNT_ACTIONS.find(({ identifier }) => identifier === "account-language-change")?.requiresAuthentication,
-  ).toBe(false);
+  expect(keys).toEqual([...keys].sort());
+  for (const { ways } of ACCOUNT_ACTIONS) expect(Object.keys(ways).length).toBeGreaterThan(0);
+  const ways = (identifier: string) => ACCOUNT_ACTIONS.find((action) => action.identifier === identifier)!.ways;
+  for (const { actionIdentifier, way } of BAN_EXCEPTIONS) expect(ways(actionIdentifier)[way]).toBeDefined();
+  expect(ways("account")).toEqual({
+    read: { requiresAuthentication: false },
+    delete: { requiresAuthentication: true },
+  });
+  expect(ways("sign-in")).toEqual({ delete: { requiresAuthentication: false } });
+  expect(ways("identifier").write?.requiresAuthentication).toBe(true);
+  expect(OBSOLETE_ACCOUNT_ACTIONS).toEqual(["account-addition"]);
+  for (const obsolete of OBSOLETE_ACCOUNT_ACTIONS) expect(keys).not.toContain(obsolete);
 });
 
-test("every Action is single: each Action it replaced has successors with its own requirement", () => {
-  const required = new Map(
-    ACCOUNT_ACTIONS.map(({ identifier, requiresAuthentication }) => [identifier, requiresAuthentication]),
-  );
-  const before: Record<string, boolean> = {
-    "account-read": false,
-    "authentication-method-change": true,
-    "access-deletion": false,
-    "notification-management": false,
-    "communication-management": false,
-    "avatar-change": false,
-    "application-management": true,
-  };
-  expect(Object.keys(REPLACED_ACCOUNT_ACTIONS).sort()).toEqual(Object.keys(before).sort());
-  for (const [old, successors] of Object.entries(REPLACED_ACCOUNT_ACTIONS))
-    for (const successor of successors)
-      expect([old, successor, required.get(successor)]).toEqual([old, successor, before[old]]);
-  // None of the old shared ones is left but those that stay one operation's.
-  for (const gone of [
-    "authentication-method-change",
-    "notification-management",
-    "communication-management",
-    "application-management",
-  ])
-    expect(required.has(gone)).toBe(false);
-  expect(REPLACED_ACCOUNT_ACTIONS["account-read"]).toHaveLength(16);
-  expect(REPLACED_ACCOUNT_ACTIONS["application-management"]).toHaveLength(20);
-  expect(required.get("application-account-deletion")).toBe(true);
-});
-
-test("on a database made with the shared Actions, each one's grants and Accesses go to its successors, once", async () => {
+test("sets up the server's Application once: Actions and ways, the Index Role, the Ban Role and Punishment", async () => {
   const { server } = context;
   const { database } = server;
   const owner = await createTestAccount(database, "owner");
-  // The Application as an older version set it up: the shared Actions, a group and an Access limited to some.
-  const application = await database
-    .insertInto("application")
-    .values({ identifier: "example", owner_account_id: owner.accountId })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const old = await database
-    .insertInto("action")
-    .values(
-      ["account-read", "application-management", "sign-out"].map((identifier) => ({
-        application_id: application.id,
-        identifier,
-      })),
-    )
-    .returning(["id", "identifier"])
-    .execute();
-  const id = (identifier: string) => old.find((action) => action.identifier === identifier)!.id;
-  const staff = await database
-    .insertInto("authorization_group")
-    .values({ application_id: application.id, identifier: "staff" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await database
-    .insertInto("authorization_group_action")
-    .values({ authorization_group_id: staff.id, action_id: id("application-management") })
-    .execute();
-  const access = await database
-    .insertInto("access")
-    .values({ account_id: owner.accountId, application_id: application.id, token_hash: "h" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await database
-    .insertInto("access_action")
-    .values([
-      { access_id: access.id, action_id: id("account-read") },
-      { access_id: access.id, action_id: id("sign-out") },
-    ])
-    .execute();
-  await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
-  const identifiers = (rows: { identifier: string }[]) => rows.map(({ identifier }) => identifier).sort();
-  const granted = await database
-    .selectFrom("authorization_group_action")
-    .innerJoin("action", "action.id", "authorization_group_action.action_id")
-    .select("action.identifier")
-    .where("authorization_group_id", "=", staff.id)
-    .execute();
-  expect(identifiers(granted)).toEqual([...REPLACED_ACCOUNT_ACTIONS["application-management"]!].sort());
-  const allowed = async () =>
-    identifiers(
-      await database
-        .selectFrom("access_action")
-        .innerJoin("action", "action.id", "access_action.action_id")
-        .select("action.identifier")
-        .where("access_id", "=", access.id)
-        .execute(),
-    );
-  expect(await allowed()).toEqual([...REPLACED_ACCOUNT_ACTIONS["account-read"]!, "sign-out"].sort());
-  // The shared Action is gone; one that stays an operation's keeps its row.
-  const actions = identifiers(await database.selectFrom("action").select("identifier").execute());
-  expect(actions).not.toContain("application-management");
-  expect(actions).toContain("account-read");
-  // Once: taking an Action away from the Access isn't undone by the next start.
-  await database
-    .deleteFrom("access_action")
-    .where("access_id", "=", access.id)
-    .where("action_id", "in", database.selectFrom("action").select("id").where("identifier", "=", "access-list"))
-    .execute();
-  await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
-  expect(await allowed()).not.toContain("access-list");
-});
-
-test("sets up the server's Application once: its Actions, all granted to its Index group, every account in it", async () => {
-  const { server } = context;
-  const owner = await createTestAccount(server.database, "owner");
-  await createTestAccount(server.database, "ana");
+  await createTestAccount(database, "ana");
   const first = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
+  // An obsolete Action of an earlier version, found by the next start, goes.
+  await defineAction(database, {
+    actorAccountId: owner.accountId,
+    applicationId: first.applicationId,
+    identifier: "account-addition",
+    ways: { write: { requiresAuthentication: false } },
+  });
   const second = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
   expect(second).toEqual(first);
-  const application = await server.database.selectFrom("application").selectAll().executeTakeFirstOrThrow();
+  const application = await database.selectFrom("application").selectAll().executeTakeFirstOrThrow();
   expect(application).toMatchObject({
     id: first.applicationId,
     identifier: "example",
     owner_account_id: owner.accountId,
   });
-  const actions = await listActions(server.database, { applicationId: first.applicationId });
-  expect(actions.map(({ identifier, requiresAuthentication }) => ({ identifier, requiresAuthentication }))).toEqual(
-    [...ACCOUNT_ACTIONS].sort((a, b) => a.identifier.localeCompare(b.identifier)),
-  );
-  const [index] = await listApplicationAuthorizationGroups(server.database, { applicationId: first.applicationId });
-  expect(index).toMatchObject({ identifier: "index", memberCount: 2 });
-  expect(index!.actionIdentifiers).toHaveLength(ACCOUNT_ACTIONS.length);
-  // An account made later joins through createAccount's applicationIdentifier.
-  await createTestAccount(server.database, "bea", { applicationIdentifier: "example" });
-  const [after] = await listApplicationAuthorizationGroups(server.database, { applicationId: first.applicationId });
-  expect(after!.memberCount).toBe(3);
+  const actions = await listActions(database, { applicationId: first.applicationId });
+  expect(
+    actions.map(({ identifier, ways }) => ({
+      identifier,
+      ways: Object.fromEntries(ways.map(({ way, requiresAuthentication }) => [way, { requiresAuthentication }])),
+    })),
+  ).toEqual(ACCOUNT_ACTIONS);
+  const wayCount = ACCOUNT_ACTIONS.reduce((count, { ways }) => count + Object.keys(ways).length, 0);
+  const roles = await listApplicationRoles(database, { applicationId: first.applicationId });
+  const index = roles.find(({ identifier }) => identifier === "index")!;
+  expect(index.memberCount).toBe(2);
+  expect(index.actions).toHaveLength(wayCount);
+  expect(index.actions.every(({ effect }) => effect === "permission")).toBe(true);
+  const ban = roles.find(({ identifier }) => identifier === "ban")!;
+  expect(ban.memberCount).toBe(0);
+  expect(ban.actions).toHaveLength(wayCount - BAN_EXCEPTIONS.length);
+  expect(ban.actions.every(({ effect }) => effect === "prohibition")).toBe(true);
+  for (const { actionIdentifier, way } of BAN_EXCEPTIONS)
+    expect(ban.actions).not.toContainEqual({ actionIdentifier, way, effect: "prohibition" });
+  expect(await listPunishments(database, { applicationId: first.applicationId })).toEqual([
+    { id: expect.any(String), identifier: "ban", roleIdentifiers: ["ban"] },
+  ]);
+  // An account made later gets the Index Role through createAccount's applicationIdentifier.
+  await createTestAccount(database, "bea", { applicationIdentifier: "example" });
+  const after = await listApplicationRoles(database, { applicationId: first.applicationId });
+  expect(after.find(({ identifier }) => identifier === "index")!.memberCount).toBe(3);
 });
 
 test("the server's Application id, once set up; before, an error says what to do", async () => {

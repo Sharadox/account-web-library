@@ -65,13 +65,13 @@ function BanScreenView({
   const punishments = ban?.punishments ?? [undefined];
 
   const sendReview = async () => {
-    const punishmentId = reviewing!;
+    const issuedPunishmentId = reviewing!;
     const text = statement.trim();
     setReviewing(null);
     setStatement("");
-    setAsked((before) => ({ ...before, [punishmentId]: (before[punishmentId] ?? 0) + 1 }));
-    const done = await run(() => requestPunishmentReview({ punishmentId, statement: text }), words.asked);
-    if (!done) setAsked((before) => ({ ...before, [punishmentId]: before[punishmentId]! - 1 }));
+    setAsked((before) => ({ ...before, [issuedPunishmentId]: (before[issuedPunishmentId] ?? 0) + 1 }));
+    const done = await run(() => requestPunishmentReview({ issuedPunishmentId, statement: text }), words.asked);
+    if (!done) setAsked((before) => ({ ...before, [issuedPunishmentId]: before[issuedPunishmentId]! - 1 }));
   };
 
   const confirmDelete = async () => {
@@ -90,13 +90,20 @@ function BanScreenView({
       <div className={styles.punishments}>
         {punishments.map((punishment, index) => {
           const left = punishment
-            ? Math.max(0, PUNISHMENT_REVIEW_LIMIT - punishment.reviewCount - (asked[punishment.punishmentId] ?? 0))
+            ? Math.max(
+                0,
+                PUNISHMENT_REVIEW_LIMIT - punishment.reviewCount - (asked[punishment.issuedPunishmentId] ?? 0),
+              )
             : undefined;
           return (
-            <article key={punishment?.punishmentId ?? index} className={styles.punishment}>
+            <article key={punishment?.issuedPunishmentId ?? index} className={styles.punishment}>
               <Card
                 action={
-                  <Button look="secondary" disabled={!left} onClick={() => setReviewing(punishment!.punishmentId)}>
+                  <Button
+                    look="secondary"
+                    disabled={!left}
+                    onClick={() => setReviewing(punishment!.issuedPunishmentId)}
+                  >
                     {say(words.askReview, locale)}
                   </Button>
                 }

@@ -43,7 +43,7 @@ export async function handleInactiveAccounts(
   const { rows } = await sql<Idle>`
     with last as (
       select account.id as account_id,
-        coalesce(account_activity.active_on, (account.created_at at time zone 'UTC')::date) as active_on
+        coalesce(account_activity.active_on, (account.create_at at time zone 'UTC')::date) as active_on
       from account
       left join account_activity on account_activity.account_id = account.id
     )

@@ -1,44 +1,101 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { identifierConflict } from "@sharadox/account-web-library/identifier-match";
+import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { TestRule } from "@sharadox/account-web-library/test-rule/type";
 
+/** The id of an Application's row of a table by identifier, made when missing. */
+const definedId = async (
+  database: Kysely<AccountDatabase>,
+  table: "punishment" | "role",
+  applicationId: string,
+  identifier: string,
+) => {
+  await database
+    .insertInto(table)
+    .values({ application_id: applicationId, identifier })
+    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+    .execute();
+  return (
+    await database
+      .selectFrom(table)
+      .select("id")
+      .where("application_id", "=", applicationId)
+      .where(identifierIs("identifier", identifier))
+      .executeTakeFirstOrThrow()
+  ).id;
+};
+
 /**
- * For tests: a Rule of an Application carrying one Punishment of a type (`ban` by default; any other identifier adds
- * that type to the database, to stand for the types still to come), lasting `seconds` (null, the default:
- * permanent). Answers the Rule's id and the type's id, as a `punishment` row needs them.
+ * For tests: a Rule of an Application carrying one Punishment (`ban` by default), which gives a Role of the same
+ * identifier (both made when missing), lasting `seconds` (null, the default: permanent).
  *
  * @example
  * const rule = await createTestRule(database, { applicationId, identifier: "spam", seconds: 60 });
- * await database.insertInto("punishment").values({ rule_id: rule.id, punishment_type_id: rule.punishment_type_id });
  */
 export async function createTestRule(
   database: Kysely<AccountDatabase>,
   {
     applicationId,
     identifier,
-    type = "ban",
+    punishment = "ban",
     seconds = null,
-  }: { applicationId: string; identifier: string; type?: string; seconds?: number | null },
+  }: { applicationId: string; identifier: string; punishment?: string; seconds?: number | null },
 ): Promise<TestRule> {
+  const punishmentId = await definedId(database, "punishment", applicationId, punishment);
+  const roleId = await definedId(database, "role", applicationId, punishment);
   await database
-    .insertInto("punishment_type")
-    .values({ identifier: type })
-    .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
+    .insertInto("punishment_role")
+    .values({ punishment_id: punishmentId, role_id: roleId })
+    .onConflict((conflict) => conflict.columns(["punishment_id", "role_id"]).doNothing())
     .execute();
-  const kind = await database
-    .selectFrom("punishment_type")
-    .select("id")
-    .where("identifier", "=", type)
-    .executeTakeFirstOrThrow();
   const rule = await database
     .insertInto("rule")
     .values({ application_id: applicationId, identifier })
     .returning("id")
     .executeTakeFirstOrThrow();
-  await database
+  const link = await database
     .insertInto("rule_punishment")
-    .values({ rule_id: rule.id, punishment_type_id: kind.id, duration_seconds: seconds })
-    .execute();
-  return { id: rule.id, punishment_type_id: kind.id };
+    .values({ rule_id: rule.id, punishment_id: punishmentId })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  if (seconds !== null)
+    await database.insertInto("rule_punishment_duration").values({ rule_punishment_id: link.id, seconds }).execute();
+  return { id: rule.id, punishmentId, roleId };
+}
+
+/**
+ * For tests: an issued Punishment of a test Rule, held by Identifiers and Contacts, made at `createAt` and ending at
+ * `endsAt` (null, the default: permanent). Answers its id.
+ *
+ * @example
+ * const issuedPunishmentId = await issueTestPunishment(database, { rule, identifierIds: [ana.identifierId] });
+ */
+export async function issueTestPunishment(
+  database: Kysely<AccountDatabase>,
+  {
+    rule,
+    identifierIds = [],
+    contactIds = [],
+    createAt,
+    endsAt = null,
+  }: { rule: TestRule; identifierIds?: string[]; contactIds?: string[]; createAt?: Date; endsAt?: Date | null },
+): Promise<string> {
+  const { id } = await database
+    .insertInto("issued_punishment")
+    .values({ rule_id: rule.id, punishment_id: rule.punishmentId, ...(createAt ? { create_at: createAt } : {}) })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  if (endsAt)
+    await database.insertInto("issued_punishment_end").values({ issued_punishment_id: id, ends_at: endsAt }).execute();
+  for (const identifierId of identifierIds)
+    await database
+      .insertInto("issued_punishment_identifier")
+      .values({ issued_punishment_id: id, identifier_id: identifierId })
+      .execute();
+  for (const contactId of contactIds)
+    await database
+      .insertInto("issued_punishment_contact")
+      .values({ issued_punishment_id: id, contact_id: contactId })
+      .execute();
+  return id;
 }

@@ -21,12 +21,13 @@ const shop: ApplicationDetail = {
   identifier: "shop",
   createdAt: "2026-07-01T12:05:00.000Z",
   actions: [],
-  authorizationGroups: [],
+  roles: [],
   rules: [],
   returnAddresses: [],
   hasSecret: false,
   languages: ["en"],
   punishments: [],
+  issuedPunishments: [],
 };
 
 const list = (properties: Partial<ApplicationListProperties>) => (
@@ -39,12 +40,16 @@ const list = (properties: Partial<ApplicationListProperties>) => (
       deleteApplication={action}
       defineAction={action}
       deleteAction={action}
-      createAuthorizationGroup={action}
-      deleteAuthorizationGroup={action}
-      grantAction={action}
-      revokeAction={action}
-      addMember={action}
-      removeMember={action}
+      createRole={action}
+      deleteRole={action}
+      setRoleAction={action}
+      deleteRoleAction={action}
+      addAccountRole={action}
+      removeAccountRole={action}
+      createPunishment={action}
+      deletePunishment={action}
+      addPunishmentRole={action}
+      removePunishmentRole={action}
       defineRule={action}
       deleteRule={action}
       addReturnAddress={action}
@@ -90,9 +95,7 @@ test("a new Application shows at once (what it defines once the page has it); de
   cleanup();
   await act(async () => render(list({ deleteApplication })));
   fireEvent.click(screen.getByRole("button", { name: "Delete Shop" }));
-  expect(
-    screen.getByText("Deletes the Application with its Actions, Authorization Groups, Rules and Punishments."),
-  ).toBeTruthy();
+  expect(screen.getByText("Deletes the Application with its Actions, Roles, Rules and Punishments.")).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Application" })));
   expect(deleteApplication).toHaveBeenCalledWith("app");
   expect(screen.queryByText("Shop")).toBeNull();

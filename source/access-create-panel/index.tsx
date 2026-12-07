@@ -10,6 +10,7 @@ import { useToast } from "@sharadox/interface-web-library/toast";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
+import type { Way } from "@sharadox/account-web-library/way/type";
 import type {
   AccessCreatePanelProperties,
   ActionReference,
@@ -49,7 +50,13 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const actionIdentifiers = form.getAll("action").map(String);
+    const authorizations = form
+      .getAll("action")
+      .map(String)
+      .map((value) => {
+        const split = value.lastIndexOf(":");
+        return { actionIdentifier: value.slice(0, split), way: value.slice(split + 1) as Way };
+      });
     let expiresAt: string | null = null;
     if (dated) {
       const moment = new Date(String(form.get("expiresAt")));
@@ -59,7 +66,7 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
     }
     setPending(true);
     setError(null);
-    const answer = await createAccess({ applicationIdentifier: chosenApplication, actionIdentifiers, expiresAt });
+    const answer = await createAccess({ applicationIdentifier: chosenApplication, authorizations, expiresAt });
     setPending(false);
     if ("token" in answer) {
       setToken(answer.token);
@@ -94,10 +101,10 @@ function CreateView({ locale, actions, words, createAccess }: Shown) {
             <legend>{say(text.specificActions, locale)}</legend>
             {shown.map((action) => (
               <Checkbox
-                key={`${chosenApplication}.${action.actionIdentifier}`}
+                key={`${chosenApplication}.${action.actionIdentifier}:${action.way}`}
                 name="action"
-                value={action.actionIdentifier}
-                label={identifierWord(words, action.actionIdentifier, chosenApplication)}
+                value={`${action.actionIdentifier}:${action.way}`}
+                label={`${identifierWord(words, action.actionIdentifier, chosenApplication)} · ${say(ACCOUNT_WORDS.way[action.way], locale)}`}
               />
             ))}
           </fieldset>

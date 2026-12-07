@@ -1,10 +1,18 @@
+import type { Way } from "@sharadox/account-web-library/way/type";
+
+/** A specific Authorization of an Access: one way of one of its Application's Actions. */
+export interface AccessAuthorization {
+  actionId: string;
+  way: Way;
+}
+
 /** What a new Access is given. */
 export interface AccessCreate {
   accountId: string;
   /** Null (by default): it never expires. */
   expiresAt?: Date | null;
-  /** Its specific Authorizations: with any, it may do only these Actions; without, whatever the account may. */
-  actionIds?: string[];
+  /** Its specific Authorizations: with any, it may do only these ways of Actions; without, whatever the account may. */
+  authorizations?: AccessAuthorization[];
   /** The one Application it works for (the site's own for a Sign In there; another for Sign In with…). */
   applicationId: string;
   /** When an Authentication completed for it (signing in). */

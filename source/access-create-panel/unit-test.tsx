@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { AccessCreatePanel } from "@sharadox/account-web-library/access-create-panel";
+import type { ActionReference } from "@sharadox/account-web-library/access-create-panel/type";
 import type { AccessCreatePanelProperties } from "@sharadox/account-web-library/access-create-panel/type";
 
 afterEach(() => {
@@ -10,10 +11,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const actions = [
-  { applicationIdentifier: "shop", actionIdentifier: "order-refund" },
-  { applicationIdentifier: "shop", actionIdentifier: "order-read" },
-  { applicationIdentifier: "account", actionIdentifier: "account-read" },
+const actions: ActionReference[] = [
+  { applicationIdentifier: "shop", actionIdentifier: "order", way: "delete" },
+  { applicationIdentifier: "shop", actionIdentifier: "order", way: "read" },
+  { applicationIdentifier: "account", actionIdentifier: "account", way: "read" },
 ];
 
 const panel = (properties: Partial<AccessCreatePanelProperties> = {}) => (
@@ -21,7 +22,7 @@ const panel = (properties: Partial<AccessCreatePanelProperties> = {}) => (
     <AccessCreatePanel
       locale="en"
       actions={Promise.resolve(actions)}
-      words={{ shop: "Shop", "shop.order-refund": "Refund an Order", account: "Account" }}
+      words={{ shop: "Shop", "shop.order": "Orders", account: "Account" }}
       createAccess={vi.fn(async () => ({ status: "created" as const, token: "secret-token" }))}
       {...properties}
     />
@@ -40,13 +41,13 @@ test("no specific Actions and no expiration: the token shown once, with a copy b
   fireEvent.click(screen.getByRole("button", { name: "Create Access" }));
   expect(screen.getByRole("combobox", { name: "Application" }).textContent).toContain("Shop");
   const shop = screen.getByRole("group", { name: "Only These Actions" });
-  expect(within(shop).getByRole("checkbox", { name: "Refund an Order" })).toBeTruthy();
-  expect(within(shop).getByRole("checkbox", { name: "order-read" })).toBeTruthy();
-  expect(screen.queryByRole("checkbox", { name: "account-read" })).toBeNull();
+  expect(within(shop).getByRole("checkbox", { name: "Orders · Delete" })).toBeTruthy();
+  expect(within(shop).getByRole("checkbox", { name: "Orders · Read" })).toBeTruthy();
+  expect(screen.queryByRole("checkbox", { name: "Account · Read" })).toBeNull();
   expect(screen.getByRole("combobox", { name: "Expiration" }).textContent).toContain("No Expiration");
   expect(screen.queryByLabelText("Date and Time")).toBeNull();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
-  expect(createAccess).toHaveBeenCalledWith({ applicationIdentifier: "shop", actionIdentifiers: [], expiresAt: null });
+  expect(createAccess).toHaveBeenCalledWith({ applicationIdentifier: "shop", authorizations: [], expiresAt: null });
   expect(screen.getByText("secret-token")).toBeTruthy();
   expect(screen.getByText(/shown only once/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
@@ -60,15 +61,15 @@ test("an Access is for one Application: choosing another shows its Actions and f
   const createAccess = vi.fn(async () => ({ status: "created" as const, token: "secret-token" }));
   await act(async () => render(panel({ createAccess })));
   fireEvent.click(screen.getByRole("button", { name: "Create Access" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Refund an Order" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Orders · Delete" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Application" }));
   fireEvent.click(screen.getByRole("option", { name: "Account" }));
-  expect(screen.queryByRole("checkbox", { name: "Refund an Order" })).toBeNull();
-  fireEvent.click(screen.getByRole("checkbox", { name: "account-read" }));
+  expect(screen.queryByRole("checkbox", { name: "Orders · Delete" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Account · Read" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
   expect(createAccess).toHaveBeenCalledWith({
     applicationIdentifier: "account",
-    actionIdentifiers: ["account-read"],
+    authorizations: [{ actionIdentifier: "account", way: "read" }],
     expiresAt: null,
   });
 });
@@ -83,7 +84,7 @@ test("specific Actions and a date: sent as ISO; a past date is refused here; a r
   const createAccess = vi.fn(async () => ({ reason: "authorization" }) as const);
   await act(async () => render(panel({ createAccess })));
   fireEvent.click(screen.getByRole("button", { name: "Create Access" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Refund an Order" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Orders · Delete" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Expiration" }));
   fireEvent.click(screen.getByRole("option", { name: "On a Date and Time" }));
   const date = screen.getByLabelText("Date and Time");
@@ -96,7 +97,7 @@ test("specific Actions and a date: sent as ISO; a past date is refused here; a r
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
   expect(createAccess).toHaveBeenCalledWith({
     applicationIdentifier: "shop",
-    actionIdentifiers: ["order-refund"],
+    authorizations: [{ actionIdentifier: "order", way: "delete" }],
     expiresAt: new Date("2027-01-01T10:00").toISOString(),
   });
   expect(screen.getByRole("alert").textContent).toBe("Your Access isn't allowed to do that.");

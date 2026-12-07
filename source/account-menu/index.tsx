@@ -7,7 +7,7 @@ import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { CHOOSE_ACCOUNT } from "@sharadox/account-web-library/account-area";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { INDEX_AUTHORIZATION_GROUP } from "@sharadox/account-web-library/authorization-group";
+import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type {
@@ -64,9 +64,7 @@ function Menu({
     await action(form);
     close();
   };
-  const groups = current.authorizationGroups.filter(
-    ({ groupIdentifier }) => groupIdentifier !== INDEX_AUTHORIZATION_GROUP,
-  );
+  const roles = current.roles.filter(({ roleIdentifier }) => roleIdentifier !== INDEX_ROLE);
 
   // Sent to #choose-account (an account was just deleted): open on the other accounts, to pick one.
   const several = others.length > 0;
@@ -112,11 +110,11 @@ function Menu({
           <div className={styles.who}>
             <Who account={current} size={44} />
           </div>
-          {groups.length > 0 && (
-            <ul className={styles.chips} aria-label={say(text.authorizationGroups, locale)}>
-              {groups.map(({ applicationIdentifier, groupIdentifier }) => (
-                <li key={`${applicationIdentifier}.${groupIdentifier}`}>
-                  {identifierWord(words, groupIdentifier, applicationIdentifier)}
+          {roles.length > 0 && (
+            <ul className={styles.chips} aria-label={say(text.roles, locale)}>
+              {roles.map(({ applicationIdentifier, roleIdentifier }) => (
+                <li key={`${applicationIdentifier}.${roleIdentifier}`}>
+                  {identifierWord(words, roleIdentifier, applicationIdentifier)}
                 </li>
               ))}
             </ul>
@@ -172,7 +170,7 @@ function KnownMenu({ accounts, ...properties }: AccountMenuProperties) {
 
 /**
  * The signed-in account's Avatar for the site's bar, to the right of its main action button, opening its menu: who
- * it is with its Authorization Groups as chips (never the Index one), Account Settings, the browser's other accounts
+ * it is with its Roles as chips (never the Index one), Account Settings, the browser's other accounts
  * to switch to, Add Account, Sign Out and Sign Out of All Accounts. Switching and signing out are forms posting to
  * server actions: the menu stays open with a loader on the choice until it's done. Escape, a click outside or a
  * choice closes it; an address ending in `#choose-account` (`CHOOSE_ACCOUNT`) opens it on the other accounts. While

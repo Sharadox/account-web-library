@@ -25,7 +25,7 @@ export const ACCOUNT_AREAS: readonly {
       ["name", S.name],
       ["identifier", S.identifier],
       ["language", S.language],
-      ["authorization-groups", S.authorizationGroups],
+      ["roles", S.roles],
     ],
   },
   {

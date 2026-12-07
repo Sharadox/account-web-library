@@ -1,98 +1,133 @@
 "use client";
 import { useState } from "react";
-import { Select } from "@sharadox/interface-web-library/select";
-import { formatAccountTime } from "@sharadox/account-web-library/account-time";
-import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
+import { Checkbox } from "@sharadox/interface-web-library/checkbox";
+import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
+import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
+import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
+import { punishmentWord } from "@sharadox/account-web-library/punishment-description";
+import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
-import type { ApplicationPunishmentView } from "@sharadox/account-web-library/application-list/type";
+import styles from "./index.module.scss";
 import type { ApplicationPunishmentListProperties } from "@sharadox/account-web-library/application-punishment-list/type";
 
-/**
- * The Punishments an Application issued, newest first: whom (the Identifier, else the Emails), the Rule broken, the
- * type and until when. Issue Punishment takes the account's Identifier and the Rule; Delete lifts one, asking first
- * (deleted for good). Changes show at once and go back if refused.
- *
- * @example
- * <ApplicationPunishmentList locale="en" application={{ id, identifier }} words={words} punishments={punishments} rules={rules} issuePunishment={…} liftPunishment={…} />
- */
-export function ApplicationPunishmentList({
+/** The Roles a Punishment gives: a checkbox per Role of the Application (never the Index Role, every account's). */
+function PunishmentRoles({
   locale,
   application,
   words,
+  punishmentIdentifier,
+  roles,
+  given,
+  addPunishmentRole,
+  removePunishmentRole,
+}: Omit<ApplicationPunishmentListProperties, "punishments" | "createPunishment" | "deletePunishment"> & {
+  punishmentIdentifier: string;
+  given: string[];
+}) {
+  const [changes, setChanges] = useState<ReadonlyMap<string, { given: boolean; pending: boolean }>>(new Map());
+  const run = useScreenAction(locale);
+  const text = ACCOUNT_WORDS.applications;
+  const shown = roles.filter(({ identifier }) => identifier.toLowerCase() !== INDEX_ROLE);
+  const toggle = async (roleIdentifier: string, giving: boolean) => {
+    setChanges((map) => new Map(map).set(roleIdentifier, { given: giving, pending: true }));
+    const input = { applicationId: application.id, punishmentIdentifier, roleIdentifier };
+    const done = await run(
+      () => (giving ? addPunishmentRole(input) : removePunishmentRole(input)),
+      ACCOUNT_WORDS.common.saved,
+    );
+    setChanges((map) => {
+      const next = new Map(map);
+      if (done) next.set(roleIdentifier, { given: giving, pending: false });
+      else next.delete(roleIdentifier);
+      return next;
+    });
+  };
+  return (
+    <fieldset className={styles.roles}>
+      <legend className={styles.legend}>{say(text.rolesGiven, locale)}</legend>
+      {shown.length === 0 ? (
+        <p className={styles.empty}>{say(text.noRoles, locale)}</p>
+      ) : (
+        <div className={styles.choices}>
+          {shown.map(({ identifier }) => {
+            const change = changes.get(identifier);
+            return (
+              <span key={identifier} className={styles.choice}>
+                <Checkbox
+                  label={identifierWord(words, identifier, application.identifier)}
+                  checked={change?.given ?? given.includes(identifier)}
+                  disabled={change?.pending}
+                  onChange={(event) => void toggle(identifier, event.target.checked)}
+                />
+                {change?.pending && <PendingMark label={say(ACCOUNT_WORDS.common.saving, locale)} />}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * The Punishments an Application defines, each in its own card in the Application's words, with the Roles it gives
+ * while issued (checkboxes): what a Punishment does is those Roles' Prohibitions. Adding and deleting a Punishment
+ * show at once, with a loader, and go back if refused; deleting one deletes the Punishments issued of it.
+ *
+ * @example
+ * <ApplicationPunishmentList locale="en" application={{ id, identifier }} words={words} punishments={punishments} roles={roles} {...punishmentActions} />
+ */
+export function ApplicationPunishmentList({
   punishments,
-  rules,
-  issuePunishment,
-  liftPunishment,
+  createPunishment,
+  deletePunishment,
+  ...part
 }: ApplicationPunishmentListProperties) {
-  const list = useOptimisticList(punishments, (punishment) => punishment.punishmentId);
-  const [rule, setRule] = useState(rules[0]?.identifier ?? "");
+  const { locale, application, words } = part;
+  const list = useOptimisticList(punishments, (punishment) => punishment.identifier);
   const run = useScreenAction(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
-  const whom = (punishment: ApplicationPunishmentView) =>
-    `${punishment.identifier === null ? punishment.addresses.join(", ") : `@${punishment.identifier}`} · ${identifierWord(words, punishment.ruleIdentifier, application.identifier)}`;
-  const type = (identifier: string) =>
-    say(
-      ACCOUNT_WORDS.punishmentType[identifier as keyof typeof ACCOUNT_WORDS.punishmentType] ?? {
-        en: identifier,
-        pt: identifier,
-      },
-      locale,
-    );
   return (
     <IdentifierList
       locale={locale}
       title={say(text.punishments, locale)}
       description={say(text.punishmentsText, locale)}
-      addLabel={say(text.issuePunishment, locale)}
-      fieldLabel={say(text.whom, locale)}
-      extraFields={
-        <Select
-          label={say(text.brokenRule, locale)}
-          value={rule}
-          onChange={setRule}
-          options={rules.map(({ identifier }) => ({
-            value: identifier,
-            label: identifierWord(words, identifier, application.identifier),
-          }))}
-        />
+      addLabel={say(text.addPunishment, locale)}
+      fieldLabel={say(text.identifier, locale)}
+      fieldTip={say(text.identifierTip, locale)}
+      validate={(value) =>
+        !isDefinedIdentifier(value)
+          ? explainRefusal({ reason: "defined-identifier-invalid" }, locale)
+          : list.items.some(({ item }) => item.identifier.toLowerCase() === value.toLowerCase())
+            ? explainRefusal({ reason: "defined-identifier-taken" }, locale)
+            : null
       }
-      emptyLabel={say(text.noPunishments, locale)}
-      items={list.items.map(({ item, pending }) => ({
-        id: item.punishmentId,
-        name: whom(item),
-        detail: `${type(item.type)} · ${
-          item.endsAt === null
-            ? say(text.permanent, locale)
-            : `${say(text.until, locale)} ${formatAccountTime(item.endsAt, locale)}`
-        }`,
-        pending,
-      }))}
-      onAdd={(value) => {
-        const identifier = value.replace(/^@/, "");
-        const ruleIdentifier = rule;
-        void list.add(
-          {
-            punishmentId: `new-${identifier}-${ruleIdentifier}`,
-            ruleIdentifier,
-            type: "ban",
-            createdAt: new Date().toISOString(),
-            endsAt: null,
-            identifier,
-            addresses: [],
-            reviewCount: 0,
-          },
-          () => run(() => issuePunishment({ applicationId, ruleIdentifier, identifier }), common.added),
-        );
-      }}
-      onDelete={(punishmentId) =>
-        void list.remove(punishmentId, () => run(() => liftPunishment({ applicationId, punishmentId }), common.deleted))
+      emptyLabel={say(text.noPunishmentDefinitions, locale)}
+      items={list.items.map(({ item, pending }) => {
+        const name = punishmentWord(words, item.identifier, locale, application.identifier);
+        return {
+          id: item.identifier,
+          name,
+          detail: name === item.identifier ? undefined : item.identifier,
+          pending,
+          children: !pending && (
+            <PunishmentRoles {...part} punishmentIdentifier={item.identifier} given={item.roleIdentifiers} />
+          ),
+        };
+      })}
+      onAdd={(identifier) =>
+        void list.add({ id: identifier, identifier, roleIdentifiers: [] }, () =>
+          run(() => createPunishment({ applicationId, identifier }), common.added),
+        )
       }
-      confirmDelete={{ title: say(text.liftTitle, locale), text: say(text.liftText, locale) }}
+      onDelete={(identifier) =>
+        void list.remove(identifier, () => run(() => deletePunishment({ applicationId, identifier }), common.deleted))
+      }
     />
   );
 }

@@ -3,7 +3,7 @@ import { Suspense, use } from "react";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
-import { describePunishments } from "@sharadox/account-web-library/punishment-description";
+import { describePunishments, punishmentWord } from "@sharadox/account-web-library/punishment-description";
 import styles from "./index.module.scss";
 import type { RuleListProperties } from "@sharadox/account-web-library/rule-list/type";
 
@@ -16,7 +16,11 @@ function LoadedRules({ locale, applicationIdentifier, rules, words }: RuleListPr
       {list.map((rule) => (
         <li key={rule.id} className={styles.rule}>
           <span className={styles.name}>{identifierWord(words, rule.identifier, applicationIdentifier)}</span>
-          <span className={styles.punishment}>{describePunishments(rule.punishments, locale)}</span>
+          <span className={styles.punishment}>
+            {describePunishments(rule.punishments, locale, (identifier) =>
+              punishmentWord(words, identifier, locale, applicationIdentifier),
+            )}
+          </span>
         </li>
       ))}
     </ul>
@@ -24,8 +28,8 @@ function LoadedRules({ locale, applicationIdentifier, rules, words }: RuleListPr
 }
 
 /**
- * An Application's public Rules page: each Rule in the Application's own words, with its Punishment (no Ban, a Ban of
- * days or hours, or a permanent Ban). The heading shows at once; while the Rules are on their way, each row's values
+ * An Application's public Rules page: each Rule in the Application's own words, with the Punishments it carries (each
+ * for some days or hours, or permanent), in the Application's words. The heading shows at once; while the Rules are on their way, each row's values
  * show as skeletons.
  *
  * @example

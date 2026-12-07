@@ -1,107 +1,98 @@
+import type { Kysely } from "kysely";
+import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import type { AccountAction } from "@sharadox/account-web-library/account-application/type";
+import type { AccountAction, AccountActionWay } from "@sharadox/account-web-library/account-application/type";
+import { setActionWays } from "@sharadox/account-web-library/action";
 import { setApplicationLanguages } from "@sharadox/account-web-library/application-language";
-import { INDEX_AUTHORIZATION_GROUP } from "@sharadox/account-web-library/authorization-group";
+import { BAN_PUNISHMENT, BAN_ROLE } from "@sharadox/account-web-library/ban-state";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
+import { INDEX_ROLE, setRoleWay } from "@sharadox/account-web-library/role";
+import { WAYS } from "@sharadox/account-web-library/way";
+
+const free = { requiresAuthentication: false } as const;
+const authenticated = { requiresAuthentication: true } as const;
 
 /**
- * Each Action the account system's shared Actions of earlier versions became: one Action per operation, named after it
- * (a two-step flow is one Action, `contact-addition`), with the same requirement of a recent Authentication. Setting
- * the Application up gives each new one the grants and the Accesses of the one it came from, once.
- */
-export const REPLACED_ACCOUNT_ACTIONS: Readonly<Record<string, readonly string[]>> = {
-  "account-read": [
-    "account-read",
-    "account-language-read",
-    "identifier-availability",
-    "avatar-read",
-    "authentication-method-list",
-    "access-list",
-    "communication-list",
-    "communication-setting-list",
-    "authorization-group-membership-list",
-    "application-list",
-    "application-detail",
-    "application-language-list",
-    "application-account-list",
-    "rule-list",
-    "punishment-list",
-    "punishment-review-list",
-  ],
-  "authentication-method-change": [
-    "authentication-method-requirement",
-    "authenticator-application-addition",
-    "authenticator-application-removal",
-  ],
-  "access-deletion": ["access-deletion", "access-deletion-all"],
-  "notification-management": ["communication-read", "communication-deletion"],
-  "communication-management": ["communication-disabling", "communication-enabling"],
-  "avatar-change": ["avatar-change", "avatar-removal"],
-  "application-management": [
-    "application-creation",
-    "application-deletion",
-    "application-address-addition",
-    "application-address-removal",
-    "application-secret-creation",
-    "application-secret-removal",
-    "application-language-change",
-    "action-definition",
-    "action-deletion",
-    "authorization-group-creation",
-    "authorization-group-deletion",
-    "authorization-group-grant",
-    "authorization-group-revocation",
-    "authorization-group-member-addition",
-    "authorization-group-member-removal",
-    "rule-definition",
-    "rule-deletion",
-    "punishment-issue",
-    "punishment-lifting",
-    "punishment-review-decision",
-  ],
-};
-
-const REQUIRING_AUTHENTICATION = new Set(["authentication-method-change", "application-management"]);
-
-/**
- * The account system's own Actions, one per operation and named after it, defined in the server's Application and
- * granted by its Index Authorization Group, so an Access with specific Authorizations can be limited to some of them
- * like any Application's Actions.
+ * The account system's own Actions: things, by noun identifiers, each done in some of the four ways with the
+ * requirement of a recent Authentication per way. They are defined in the server's Application, permitted by its
+ * Index Role, so an Access with specific Authorizations can be limited to some ways like any Application's Actions.
  */
 export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
-  ...Object.entries(REPLACED_ACCOUNT_ACTIONS).flatMap(([old, successors]) =>
-    successors.map((identifier) => ({ identifier, requiresAuthentication: REQUIRING_AUTHENTICATION.has(old) })),
-  ),
-  { identifier: "account-name-change", requiresAuthentication: false },
-  { identifier: "account-language-change", requiresAuthentication: false },
-  { identifier: "identifier-change", requiresAuthentication: true },
-  { identifier: "contact-addition", requiresAuthentication: true },
-  { identifier: "contact-removal", requiresAuthentication: true },
-  { identifier: "access-creation", requiresAuthentication: true },
-  { identifier: "account-deletion", requiresAuthentication: true },
-  { identifier: "application-account-deletion", requiresAuthentication: true },
-  { identifier: "account-export", requiresAuthentication: false },
-  { identifier: "punishment-review-request", requiresAuthentication: false },
-  { identifier: "ban-read", requiresAuthentication: false },
-  { identifier: "sign-out", requiresAuthentication: false },
-  { identifier: "account-addition", requiresAuthentication: false },
-];
-
-/** The Actions an account under a Ban may still do: its one screen. */
-export const BANNED_ACCOUNT_ACTIONS: readonly string[] = [
-  "account-deletion",
-  "punishment-review-request",
-  "sign-out",
-  "account-addition",
-  "ban-read",
+  { identifier: "access", ways: { create: authenticated, read: free, delete: free } },
+  { identifier: "account", ways: { read: free, delete: authenticated } },
+  { identifier: "account-export", ways: { read: free } },
+  { identifier: "account-language", ways: { read: free, write: free } },
+  { identifier: "account-name", ways: { write: free } },
+  { identifier: "account-punishment", ways: { read: free } },
+  { identifier: "account-role", ways: { read: free } },
+  { identifier: "action", ways: { write: authenticated, delete: authenticated } },
+  { identifier: "application", ways: { create: authenticated, read: free, delete: authenticated } },
+  { identifier: "application-account", ways: { read: free, delete: authenticated } },
+  { identifier: "application-address", ways: { create: authenticated, delete: authenticated } },
+  { identifier: "application-language", ways: { read: free, write: authenticated } },
+  { identifier: "application-secret", ways: { create: authenticated, delete: authenticated } },
+  { identifier: "authentication-method", ways: { read: free } },
+  { identifier: "authentication-method-requirement", ways: { write: authenticated } },
+  { identifier: "authenticator-application", ways: { create: authenticated, delete: authenticated } },
+  { identifier: "avatar", ways: { read: free, write: free, delete: free } },
+  { identifier: "communication", ways: { read: free, write: free, delete: free } },
+  { identifier: "communication-setting", ways: { read: free, write: free } },
+  { identifier: "contact", ways: { create: authenticated, delete: authenticated } },
+  { identifier: "identifier", ways: { write: authenticated } },
+  { identifier: "identifier-availability", ways: { read: free } },
+  { identifier: "issued-punishment", ways: { create: authenticated, read: free, delete: authenticated } },
+  { identifier: "punishment", ways: { write: authenticated, delete: authenticated } },
+  { identifier: "punishment-review", ways: { create: free, read: free } },
+  { identifier: "punishment-review-decision", ways: { create: authenticated } },
+  { identifier: "role", ways: { create: authenticated, delete: authenticated } },
+  { identifier: "role-action", ways: { write: authenticated, delete: authenticated } },
+  { identifier: "role-assignment", ways: { create: authenticated, delete: authenticated } },
+  { identifier: "rule", ways: { read: free, write: authenticated, delete: authenticated } },
+  { identifier: "sign-in", ways: { delete: free } },
 ];
 
 /**
- * Sets up the server's own Application (`server.application.identifier`), once (running it again changes nothing): created
- * for `ownerAccountId` if missing, with `ACCOUNT_ACTIONS` all granted to its Index Authorization Group, every
- * existing account in that group, and the languages it speaks (`server.application.languages`, English always; throws
- * on one that isn't BCP 47). Accounts created afterwards join through `createAccount`'s `applicationIdentifier` (the
- * Authentication flow passes `server.application.identifier`).
+ * The ways the Ban Role doesn't prohibit: an account under a Ban still sees its Ban, asks for a Punishment Review,
+ * signs out and deletes its account (its one screen).
+ */
+export const BAN_EXCEPTIONS: readonly AccountActionWay[] = [
+  { actionIdentifier: "account-punishment", way: "read" },
+  { actionIdentifier: "punishment-review", way: "create" },
+  { actionIdentifier: "sign-in", way: "delete" },
+  { actionIdentifier: "account", way: "delete" },
+];
+
+/** Actions of earlier versions of the server's Application that setting it up deletes when it finds them. */
+export const OBSOLETE_ACCOUNT_ACTIONS: readonly string[] = ["account-addition"];
+
+/** A Role of the Application, made if missing. */
+const ensureRole = async (database: Kysely<AccountDatabase>, applicationId: string, identifier: string) => {
+  await database
+    .insertInto("role")
+    .values({ application_id: applicationId, identifier })
+    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+    .execute();
+  return (
+    await database
+      .selectFrom("role")
+      .select("id")
+      .where("application_id", "=", applicationId)
+      .where(identifierIs("identifier", identifier))
+      .executeTakeFirstOrThrow()
+  ).id;
+};
+
+const banExcepted = new Set(BAN_EXCEPTIONS.map(({ actionIdentifier, way }) => `${actionIdentifier}:${way}`));
+
+/**
+ * Sets up the server's own Application (`server.application.identifier`), once (running it again changes nothing):
+ * created for `ownerAccountId` if missing, with `ACCOUNT_ACTIONS` and their ways (those of `OBSOLETE_ACCOUNT_ACTIONS`
+ * deleted), its Index Role permitting every way, every existing account given it, the Ban Role prohibiting every way
+ * but `BAN_EXCEPTIONS`, the Ban Punishment giving the Ban Role, and the languages it speaks
+ * (`server.application.languages`, English always; throws on one that isn't BCP 47). Accounts created afterwards get
+ * the Index Role through `createAccount`'s `applicationIdentifier` (the Authentication flow passes
+ * `server.application.identifier`).
  *
  * @example
  * await setUpAccountApplication(server, { ownerAccountId }); // { applicationId }
@@ -110,7 +101,7 @@ export async function setUpAccountApplication(
   server: AccountServer,
   { ownerAccountId }: { ownerAccountId: string },
 ): Promise<{ applicationId: string }> {
-  const prepared = await server.database.transaction().execute(async (transaction) => {
+  const prepared = await inTransaction(server.database, async (transaction) => {
     await transaction
       .insertInto("application")
       .values({ identifier: server.application.identifier, owner_account_id: ownerAccountId })
@@ -122,21 +113,12 @@ export async function setUpAccountApplication(
       .where(identifierIs("identifier", server.application.identifier))
       .executeTakeFirstOrThrow();
     await transaction
-      .insertInto("authorization_group")
-      .values({ application_id: application.id, identifier: INDEX_AUTHORIZATION_GROUP })
-      .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
-      .execute();
-    const group = await transaction
-      .selectFrom("authorization_group")
-      .select("id")
+      .deleteFrom("action")
       .where("application_id", "=", application.id)
-      .where(identifierIs("identifier", INDEX_AUTHORIZATION_GROUP))
-      .executeTakeFirstOrThrow();
-    const before = await transaction
-      .selectFrom("action")
-      .select(["id", "identifier"])
-      .where("application_id", "=", application.id)
+      .where("identifier", "in", [...OBSOLETE_ACCOUNT_ACTIONS])
       .execute();
+    const index = await ensureRole(transaction, application.id, INDEX_ROLE);
+    const ban = await ensureRole(transaction, application.id, BAN_ROLE);
     const actions = await transaction
       .insertInto("action")
       .values(ACCOUNT_ACTIONS.map(({ identifier }) => ({ application_id: application.id, identifier })))
@@ -145,77 +127,43 @@ export async function setUpAccountApplication(
       )
       .returning(["id", "identifier"])
       .execute();
-    const requiring = new Set(
-      ACCOUNT_ACTIONS.filter(({ requiresAuthentication }) => requiresAuthentication).map(
-        ({ identifier }) => identifier,
-      ),
-    );
-    await transaction
-      .insertInto("authentication_required_action")
-      .values(actions.filter(({ identifier }) => requiring.has(identifier)).map(({ id }) => ({ action_id: id })))
-      .onConflict((conflict) => conflict.column("action_id").doNothing())
-      .execute();
-    await transaction
-      .deleteFrom("authentication_required_action")
-      .where(
-        "action_id",
-        "in",
-        actions.filter(({ identifier }) => !requiring.has(identifier)).map(({ id }) => id),
-      )
-      .execute();
-    // Each new Action gets the grants and Accesses of the shared one it replaces, the first time only.
-    const existed = new Set(before.map(({ identifier }) => identifier));
-    for (const [old, successors] of Object.entries(REPLACED_ACCOUNT_ACTIONS)) {
-      const replaced = before.find(({ identifier }) => identifier === old);
-      if (!replaced) continue;
-      for (const successor of actions.filter(
-        ({ identifier }) => successors.includes(identifier) && !existed.has(identifier),
-      )) {
-        await transaction
-          .insertInto("authorization_group_action")
-          .columns(["authorization_group_id", "action_id"])
-          .expression((expression) =>
-            expression
-              .selectFrom("authorization_group_action")
-              .select(["authorization_group_id", expression.val(successor.id).as("action_id")])
-              .where("action_id", "=", replaced.id),
-          )
-          .execute();
-        await transaction
-          .insertInto("access_action")
-          .columns(["access_id", "action_id"])
-          .expression((expression) =>
-            expression
-              .selectFrom("access_action")
-              .select(["access_id", expression.val(successor.id).as("action_id")])
-              .where("action_id", "=", replaced.id),
-          )
-          .execute();
+    for (const { identifier, ways } of ACCOUNT_ACTIONS) {
+      const actionId = actions.find((action) => action.identifier.toLowerCase() === identifier)!.id;
+      await setActionWays(transaction, actionId, ways);
+      for (const way of WAYS.filter((candidate) => ways[candidate])) {
+        const { id: actionWayId } = await transaction
+          .selectFrom(`action_${way}` as "action_create")
+          .select("id")
+          .where("action_id", "=", actionId)
+          .executeTakeFirstOrThrow();
+        await setRoleWay(transaction, { roleId: index, way, actionWayId, effect: "permission" });
+        if (!banExcepted.has(`${identifier}:${way}`))
+          await setRoleWay(transaction, { roleId: ban, way, actionWayId, effect: "prohibition" });
       }
     }
-    const kept = new Set(ACCOUNT_ACTIONS.map(({ identifier }) => identifier));
-    const gone = before.filter(({ identifier }) => identifier in REPLACED_ACCOUNT_ACTIONS && !kept.has(identifier));
-    if (gone.length > 0)
-      await transaction
-        .deleteFrom("action")
-        .where(
-          "id",
-          "in",
-          gone.map(({ id }) => id),
-        )
-        .execute();
     await transaction
-      .insertInto("authorization_group_action")
-      .values(actions.map(({ id }) => ({ authorization_group_id: group.id, action_id: id })))
-      .onConflict((conflict) => conflict.columns(["authorization_group_id", "action_id"]).doNothing())
+      .insertInto("punishment")
+      .values({ application_id: application.id, identifier: BAN_PUNISHMENT })
+      .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+      .execute();
+    const punishment = await transaction
+      .selectFrom("punishment")
+      .select("id")
+      .where("application_id", "=", application.id)
+      .where(identifierIs("identifier", BAN_PUNISHMENT))
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("punishment_role")
+      .values({ punishment_id: punishment.id, role_id: ban })
+      .onConflict((conflict) => conflict.columns(["punishment_id", "role_id"]).doNothing())
       .execute();
     await transaction
-      .insertInto("account_authorization_group")
-      .columns(["account_id", "authorization_group_id"])
+      .insertInto("account_role")
+      .columns(["account_id", "role_id"])
       .expression((expression) =>
-        expression.selectFrom("account").select(["account.id", expression.val(group.id).as("group_id")]),
+        expression.selectFrom("account").select(["account.id", expression.val(index).as("role_id")]),
       )
-      .onConflict((conflict) => conflict.columns(["account_id", "authorization_group_id"]).doNothing())
+      .onConflict((conflict) => conflict.columns(["account_id", "role_id"]).doNothing())
       .execute();
     return { applicationId: application.id };
   });

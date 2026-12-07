@@ -34,6 +34,8 @@ test("explains refusals, waits and anything unknown", () => {
 test("every Action of the account system has its words", async () => {
   const { ACCOUNT_ACTIONS } = await import("@sharadox/account-web-library/account-application");
   for (const { identifier } of ACCOUNT_ACTIONS) expect(ACCOUNT_WORDS.action).toHaveProperty([identifier]);
+  expect(Object.keys(ACCOUNT_WORDS.action)).toEqual(ACCOUNT_ACTIONS.map(({ identifier }) => identifier));
+  expect(Object.keys(ACCOUNT_WORDS.way)).toEqual(["create", "read", "write", "delete"]);
 });
 
 test("the specification's words, exactly, in Title Case", () => {
@@ -47,7 +49,7 @@ test("the specification's words, exactly, in Title Case", () => {
       words.addAccount,
       words.signOutOfAllAccounts,
       words.access,
-      words.authorizationGroup,
+      words.role,
       words.authenticationMethod,
       words.authenticatorApplication,
       words.required,
@@ -66,7 +68,7 @@ test("the specification's words, exactly, in Title Case", () => {
     "Add Account",
     "Sign Out of All Accounts",
     "Access",
-    "Authorization Group",
+    "Role",
     "Authentication Method",
     "Authenticator Application",
     "Required",
@@ -119,6 +121,6 @@ test("a Ban is a Banimento in Portuguese, never a Suspensão, and the Sign In bo
   expect(portuguese).not.toMatch(/suspens/i);
   expect(ACCOUNT_WORDS.account.ban.pt).toBe("Banimento");
   expect(ACCOUNT_WORDS.ban.title.pt).toBe("A Sua Conta Está Banida");
-  expect(ACCOUNT_WORDS.rules.permanentBan.pt).toBe("Banimento Permanente");
+  expect(ACCOUNT_WORDS.rules.permanent.pt).toBe("{punishment} Permanente");
   expect(ACCOUNT_WORDS.authentication.deleteAfterThirtyDays.pt).toBe("Eliminar este Acesso após 30 dias");
 });

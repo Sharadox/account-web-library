@@ -2,12 +2,14 @@ import type {
   ApplicationActions,
   ApplicationPartProperties,
   ApplicationPunishmentView,
-  ApplicationRuleView,
+  RoleView,
 } from "@sharadox/account-web-library/application-list/type";
 
 export interface ApplicationPunishmentListProperties
-  extends ApplicationPartProperties, Pick<ApplicationActions, "issuePunishment" | "liftPunishment"> {
+  extends
+    ApplicationPartProperties,
+    Pick<ApplicationActions, "createPunishment" | "deletePunishment" | "addPunishmentRole" | "removePunishmentRole"> {
   punishments: ApplicationPunishmentView[];
-  /** Its Rules, to choose the one broken. */
-  rules: ApplicationRuleView[];
+  /** The Application's Roles, for the Punishments to give. */
+  roles: RoleView[];
 }

@@ -85,9 +85,9 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }
                   say(text.everything, locale)
                 ) : (
                   <ul className={styles.actions}>
-                    {access.actions.map(({ applicationIdentifier, actionIdentifier }) => (
-                      <li key={`${applicationIdentifier}.${actionIdentifier}`}>
-                        {identifierWord(words, actionIdentifier, applicationIdentifier)}
+                    {access.actions.map(({ applicationIdentifier, actionIdentifier, way }) => (
+                      <li key={`${applicationIdentifier}.${actionIdentifier}:${way}`}>
+                        {`${identifierWord(words, actionIdentifier, applicationIdentifier)} · ${say(ACCOUNT_WORDS.way[way], locale)}`}
                       </li>
                     ))}
                   </ul>
@@ -127,7 +127,7 @@ function LoadedAccesses({ accesses, ...properties }: AccessPanelProperties) {
 
 /**
  * The account's Accesses, one card each: when it was created and when it expires ("No Expiration"), the current one
- * marked, the Application it was given to, and its specific Actions (or everything the account's Authorization Groups
+ * marked, the Application it was given to, and its specific Actions (or everything the account's Roles
  * allow). Delete shows a loader on the card at once and takes it away once done (a refusal brings it back and says
  * why); Sign Out of All deletes every one. The cards show at once; the values stream in.
  *

@@ -23,13 +23,21 @@ const ban: BanView = {
   endsAt: "2026-12-07T11:01:01.000Z",
   punishments: [
     {
-      punishmentId: "p1",
+      issuedPunishmentId: "p1",
+      punishmentIdentifier: "ban",
       applicationIdentifier: "shop",
       ruleIdentifier: "spam",
       endsAt: "2026-12-07T11:01:01.000Z",
       reviewCount: 1,
     },
-    { punishmentId: "p2", applicationIdentifier: "shop", ruleIdentifier: "fraud", endsAt: null, reviewCount: 2 },
+    {
+      issuedPunishmentId: "p2",
+      punishmentIdentifier: "ban",
+      applicationIdentifier: "shop",
+      ruleIdentifier: "fraud",
+      endsAt: null,
+      reviewCount: 2,
+    },
   ],
 };
 
@@ -97,7 +105,7 @@ test("asking for a Punishment Review: the statement in a dialog, one fewer left 
   expect(hint?.textContent).toBe("Say why in 1 to 2000 characters.");
   fireEvent.change(statement, { target: { value: "It was a mistake." } });
   await act(async () => fireEvent.click(send));
-  expect(requestPunishmentReview).toHaveBeenCalledWith({ punishmentId: "p1", statement: "It was a mistake." });
+  expect(requestPunishmentReview).toHaveBeenCalledWith({ issuedPunishmentId: "p1", statement: "It was a mistake." });
   expect(screen.getByText("A Punishment can be reviewed at most twice.")).toBeTruthy();
   expect(within(first).getByText("1")).toBeTruthy();
   ask();
