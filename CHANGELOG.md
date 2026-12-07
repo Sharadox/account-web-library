@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 
 ## 0.15.1
 
-A banned account can download its data and read and change its Communication settings: BAN_EXCEPTIONS adds account-export:read, communication-setting:read and communication-setting:write, and migration 0011-ban-exception-add removes the Ban Role's Prohibitions of them in the account system's Application.
+A banned account can download its data and read and change its Communication settings: BAN_EXCEPTIONS adds account-export:read, communication-setting:read and communication-setting:write, and migration 0011-ban-exception-add removes the Ban Role's Prohibitions of them in the account system's Application. BanScreen takes children: what else a banned account can still do (Download Data, its Communication settings), below.
 
 ## 0.15.0
 

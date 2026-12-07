@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -36,4 +37,6 @@ export interface BanScreenProperties {
   signOut: (form: FormData) => Promise<void>;
   /** The Authentication page, to add another Account. */
   addAccountHref: string;
+  /** What else a banned Account can still do, below (Download Data, its Communication settings sections). */
+  children?: ReactNode;
 }

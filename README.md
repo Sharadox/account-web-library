@@ -499,8 +499,9 @@ locale)`, `AccountTheme({ theme })`.
 
 - `BanScreen({ locale, ban: Promise<{ endsAt, punishments: { issuedPunishmentId, applicationIdentifier,
 punishmentIdentifier, ruleIdentifier, endsAt, reviewCount }[] }>, words, requestPunishmentReview({ issuedPunishmentId,
-statement }), deleteAccount(), signOut(form), addAccountHref })`:
-  the only screen of a banned account (the countdown or "Permanent Ban", Punishment Reviews left of two).
+statement }), deleteAccount(), signOut(form), addAccountHref, children? })`:
+  the only screen of a banned account (the countdown or "Permanent Ban", Punishment Reviews left of two), with
+  `children` below for what else it can still do (Download Data, its Communication settings).
 - `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
   only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening

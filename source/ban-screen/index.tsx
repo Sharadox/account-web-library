@@ -53,6 +53,7 @@ function BanScreenView({
   deleteAccount,
   signOut,
   addAccountHref,
+  children,
 }: Shown) {
   const run = useScreenAction(locale);
   // Reviews asked for here, counted at once (and taken back if refused).
@@ -136,6 +137,7 @@ function BanScreenView({
           {say(ACCOUNT_WORDS.account.addAccount, locale)}
         </Button>
       </div>
+      {children && <div className={styles.more}>{children}</div>}
       <Dialog
         open={reviewing !== null}
         onClose={() => setReviewing(null)}
@@ -193,8 +195,8 @@ function LoadedBan({ ban, ...properties }: BanScreenProperties) {
 /**
  * The only screen a banned Account sees: a countdown to the end of the Ban (or "Permanent Ban"), each Punishment's
  * Rule with "Ask for a Punishment Review" (a statement in a dialog; at most two per Punishment, how many are left shown and
- * counted at once), Delete Account (asked first), Sign Out and Add Account. The screen shows at once; the Ban
- * streams in.
+ * counted at once), Delete Account (asked first), Sign Out and Add Account, then `children`: what else it can still do (downloading its
+ * data, its Communication settings). The screen shows at once; the Ban streams in.
  *
  * @example
  * <BanScreen locale="en" ban={readBan()} words={words} requestPunishmentReview={review} deleteAccount={remove} signOut={signOut} addAccountHref="/en/account/authentication" />
