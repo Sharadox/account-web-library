@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.13.2
+
+Deleting files and accounts, and authorization codes, join a caller's transaction (asActor)
+
 ## 0.13.1
 
 Words for the refusal prohibition (one of the account's Roles prohibits it); AGENTS.md on 0008

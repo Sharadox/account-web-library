@@ -59,3 +59,17 @@ test("a failing storage throws, keeping the rows", async () => {
   await expect(removeFiles(server, { fileIds: [file.fileId] })).rejects.toThrow("storage down");
   expect(await server.database.selectFrom("file").select("id").execute()).toHaveLength(1);
 });
+
+test("joins a caller's transaction (acting as an Application Account): its rows go only with it", async () => {
+  const { server } = context;
+  const ana = await createTestAccount(server.database, "ana");
+  const applicationId = await createTestApplication(server.database, ana.accountId);
+  const file = await createTestFile(server, { applicationId });
+  await server.database.transaction().execute(async (transaction) => {
+    expect(await removeFiles({ ...server, database: transaction }, { fileIds: [file.fileId] })).toEqual({
+      removed: true,
+      count: 1,
+    });
+  });
+  expect(await server.database.selectFrom("file").select("id").execute()).toEqual([]);
+});

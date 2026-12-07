@@ -1,4 +1,5 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { readFiles } from "@sharadox/account-web-library/file-record";
 import type { FileDelete } from "@sharadox/account-web-library/file-delete/type";
 
@@ -21,7 +22,7 @@ export async function removeFiles(server: AccountServer, { fileIds }: { fileIds:
   }
   if (files.length > 0) {
     const ids = files.map(({ fileId }) => fileId);
-    await server.database.transaction().execute(async (transaction) => {
+    await inTransaction(server.database, async (transaction) => {
       await transaction.deleteFrom("account_avatar").where("file_id", "in", ids).execute();
       await transaction.deleteFrom("file").where("id", "in", ids).execute();
     });

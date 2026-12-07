@@ -1,4 +1,5 @@
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import type { Kysely } from "kysely";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -59,7 +60,7 @@ export async function issueAuthorizationCode(
   if (codeChallengeMethod !== "S256" || !CHALLENGE.test(codeChallenge)) return { issued: false, reason: "challenge" };
   const { token: code, hash } = createAccessToken();
   const expiresAt = new Date(now + AUTHORIZATION_CODE_LIFETIME_SECONDS * 1000);
-  await database.transaction().execute(async (transaction) => {
+  await inTransaction(database, async (transaction) => {
     await transaction
       .insertInto("authorization_code")
       .values({
@@ -119,23 +120,21 @@ export async function exchangeAuthorizationCode(
     secret: applicationSecret ?? "",
   });
   if (secret === "invalid") return { exchanged: false, reason: "secret" };
-  return accountTables(server)
-    .transaction()
-    .execute(async (transaction): Promise<AuthorizationCodeExchangeResult> => {
-      const stored = await transaction
-        .deleteFrom("authorization_code")
-        .where("code_hash", "=", hashAccessToken(code))
-        .where("application_id", "=", application.id)
-        .returning(["account_id", "code_challenge", "expires_at"])
-        .executeTakeFirst();
-      if (!stored || stored.expires_at.getTime() <= now || !verifiesChallenge(codeVerifier, stored.code_challenge))
-        return { exchanged: false, reason: "code" };
-      const access = await createAccess(transaction, {
-        accountId: stored.account_id,
-        applicationId: application.id,
-        now,
-      });
-      await recordActivity(transaction, { accountId: stored.account_id, now });
-      return { exchanged: true, token: access.token, accessId: access.accessId };
+  return inTransaction(accountTables(server), async (transaction): Promise<AuthorizationCodeExchangeResult> => {
+    const stored = await transaction
+      .deleteFrom("authorization_code")
+      .where("code_hash", "=", hashAccessToken(code))
+      .where("application_id", "=", application.id)
+      .returning(["account_id", "code_challenge", "expires_at"])
+      .executeTakeFirst();
+    if (!stored || stored.expires_at.getTime() <= now || !verifiesChallenge(codeVerifier, stored.code_challenge))
+      return { exchanged: false, reason: "code" };
+    const access = await createAccess(transaction, {
+      accountId: stored.account_id,
+      applicationId: application.id,
+      now,
     });
+    await recordActivity(transaction, { accountId: stored.account_id, now });
+    return { exchanged: true, token: access.token, accessId: access.accessId };
+  });
 }

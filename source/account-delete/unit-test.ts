@@ -145,3 +145,13 @@ test("refuses an account that doesn't exist", async () => {
     reason: "account",
   });
 });
+
+test("joins a caller's transaction (acting as an Application Account)", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  await test_.server.database.transaction().execute(async (transaction) => {
+    expect(await deleteAccount({ ...test_.server, database: transaction }, { accountId: ana.accountId })).toEqual({
+      deleted: true,
+    });
+  });
+  expect(await test_.server.database.selectFrom("account").select("id").execute()).toEqual([]);
+});
