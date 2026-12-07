@@ -1,4 +1,5 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
+import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import type { AccountDelete } from "@sharadox/account-web-library/account-delete/type";
 import { deleteApplication } from "@sharadox/account-web-library/application";
 import { removeAvatar } from "@sharadox/account-web-library/avatar-set";
@@ -35,7 +36,7 @@ export async function deleteAccount(
   }
   const avatar = await removeAvatar(server, { accountId });
   if (!avatar.removed && avatar.reason) return { deleted: false, reason: avatar.reason };
-  await server.database.transaction().execute(async (transaction) => {
+  await inTransaction(server.database, async (transaction) => {
     const identifiers = await transaction
       .selectFrom("account_identifier")
       .select("identifier_id")

@@ -7,6 +7,7 @@ import { createApplicationSecret } from "@sharadox/account-web-library/applicati
 import { listAccountRoles } from "@sharadox/account-web-library/role";
 import { exchangeAuthorizationCode, issueAuthorizationCode } from "@sharadox/account-web-library/authorization-code";
 import { codeChallenge } from "@sharadox/account-web-library/code-challenge";
+import { accountTables } from "@sharadox/account-web-library/account-server";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
@@ -113,4 +114,32 @@ test("limits the requests from one address group", async () => {
   };
   await exchange("a");
   expect(await exchange("b")).toEqual({ exchanged: false, reason: "rate-limit", retryAfterSeconds: 60 });
+});
+
+test("issuing and exchanging join a caller's transaction (acting as an Application Account)", async () => {
+  const { server } = context;
+  await accountTables(server)
+    .transaction()
+    .execute(async (transaction) => {
+      const issued = await issueAuthorizationCode(transaction, {
+        accountId: ana,
+        applicationIdentifier: "shop",
+        returnAddress: RETURN,
+        codeChallenge: codeChallenge(VERIFIER),
+        codeChallengeMethod: "S256",
+        now: 0,
+      });
+      if (!issued.issued) throw new Error(issued.reason);
+      const exchanged = await exchangeAuthorizationCode(
+        { ...server, database: transaction },
+        {
+          applicationIdentifier: "shop",
+          code: issued.code,
+          codeVerifier: VERIFIER,
+          clientAddress: "203.0.113.7",
+          now: 1,
+        },
+      );
+      expect(exchanged).toMatchObject({ exchanged: true });
+    });
 });
