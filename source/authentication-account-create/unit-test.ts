@@ -93,7 +93,12 @@ test("stores the account only once a valid Name and Identifier are given, and si
     token: created.token,
     now: 1,
   });
-  expect(access).toMatchObject({ accountId: created.accountId, authenticatedAt: new Date(0), expiresAt: null });
+  expect(access).toMatchObject({
+    accountId: created.accountId,
+    authenticatedAt: new Date(0),
+    expiresAt: null,
+    kind: "human",
+  });
   expect(created.expiresAt).toBeNull();
   expect(
     await createAccountFromAuthentication(test_.server, {

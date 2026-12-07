@@ -59,7 +59,12 @@ const accessOf = async (
       .where("identifier", "=", application)
       .executeTakeFirstOrThrow()
   ).id;
-  const { token } = await createAccess(context.server.database, { accountId, applicationId, ...options });
+  const { token } = await createAccess(context.server.database, {
+    kind: "application",
+    accountId,
+    applicationId,
+    ...options,
+  });
   return (await readAccess(context.server.database, { applicationIdentifier: application, token }))!;
 };
 

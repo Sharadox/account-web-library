@@ -88,6 +88,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0009-granular-punishment-actions",
     "0010-audit-column-rename",
     "0011-ban-exception-add",
+    "0012-access-kind",
   ]);
   const tables = await sql<{
     name: string;
@@ -102,6 +103,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "access_action_write",
     "access_authentication",
     "access_expiry",
+    "access_kind",
     "account",
     "account_activity",
     "account_avatar",
@@ -415,7 +417,8 @@ const kind = (
     | "branch"
     | "file_area"
     | "file_thing"
-    | "file_type",
+    | "file_type"
+    | "access_kind",
   identifier: string,
 ) =>
   memory.database
@@ -576,6 +579,7 @@ test("every kind is a table of identifiers unique without regard to case; langua
     "punishment_review_outcome",
     "file_area",
     "file_thing",
+    "access_kind",
   ] as const) {
     await memory.database.insertInto(table).values({ identifier: "some-kind" }).execute();
     expect(await failure(() => memory.database.insertInto(table).values({ identifier: "some-kind" }).execute())).toBe(
@@ -784,7 +788,12 @@ test("an account has an Application Account in each Application it uses; it take
   await memory.database.insertInto("account_role").values({ account_id: bea.accountId, role_id: role.id }).execute();
   await memory.database
     .insertInto("access")
-    .values({ account_id: bea.accountId, application_id: shop, token_hash: "one" })
+    .values({
+      account_id: bea.accountId,
+      application_id: shop,
+      token_hash: "one",
+      access_kind_id: await kind("access_kind", "human"),
+    })
     .execute();
   await memory.database
     .insertInto("authorization_code")
@@ -836,7 +845,12 @@ test("an account has an Application Account in each Application it uses; it take
   expect(await accounts()).toEqual([]);
   await memory.database
     .insertInto("access")
-    .values({ account_id: bea.accountId, application_id: shop, token_hash: "two" })
+    .values({
+      account_id: bea.accountId,
+      application_id: shop,
+      token_hash: "two",
+      access_kind_id: await kind("access_kind", "human"),
+    })
     .execute();
   await memory.database.deleteFrom("account").where("id", "=", bea.accountId).execute();
   expect(await accounts()).toEqual([]);
@@ -961,7 +975,12 @@ test("Roles and Accesses stay within one Application; every Access belongs to on
   ).toMatch(/23502/);
   const access = await memory.database
     .insertInto("access")
-    .values({ account_id: ana.accountId, application_id: shop, token_hash: "hash" })
+    .values({
+      account_id: ana.accountId,
+      application_id: shop,
+      token_hash: "hash",
+      access_kind_id: await kind("access_kind", "human"),
+    })
     .returning("id")
     .executeTakeFirstOrThrow();
   expect(
@@ -1462,6 +1481,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
+      "0012-access-kind",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1642,6 +1662,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
+      "0012-access-kind",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1887,6 +1908,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
+      "0012-access-kind",
     ]);
     for (const table of [
       "account_migration",
@@ -1962,7 +1984,13 @@ test("a time that must come after a row's creation does: an issued Punishment's 
   ).toMatch(/after/);
   const { id: accessId } = await memory.database
     .insertInto("access")
-    .values({ account_id: ana.accountId, application_id: shop, token_hash: "h", created_at: new Date(10_000) })
+    .values({
+      account_id: ana.accountId,
+      application_id: shop,
+      token_hash: "h",
+      created_at: new Date(10_000),
+      access_kind_id: await kind("access_kind", "human"),
+    })
     .returning("id")
     .executeTakeFirstOrThrow();
   expect(
@@ -2051,6 +2079,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
+      "0012-access-kind",
     ]);
     const ways = async (application: string) =>
       (
@@ -2148,7 +2177,11 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       old.database,
     );
 
-    expect(await migrateAccount(old.database)).toEqual(["0010-audit-column-rename", "0011-ban-exception-add"]);
+    expect(await migrateAccount(old.database)).toEqual([
+      "0010-audit-column-rename",
+      "0011-ban-exception-add",
+      "0012-access-kind",
+    ]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
       await rows(sql`select identifier, created_at, created_by, last_updated_at, last_updated_by from rule order by 1`),
@@ -2322,7 +2355,7 @@ test("0011 lets a banned account download its data and read and change its Commu
       }
       return made;
     });
-    expect(await migrateAccount(old.database)).toEqual(["0011-ban-exception-add"]);
+    expect(await migrateAccount(old.database)).toEqual(["0011-ban-exception-add", "0012-access-kind"]);
     const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
       (
         await sql<{ link: string }>`select a.identifier || ':' || l.way as link from role r
@@ -2343,6 +2376,118 @@ test("0011 lets a banned account download its data and read and change its Commu
     expect(await links(site!, "index", "permission")).toEqual(all);
     // Another Application's Roles are its owner's: untouched.
     expect(await links(shop!, "ban", "prohibition")).toEqual(all.filter((link) => link !== "issued-punishment:read"));
+    expect(await migrateAccount(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0012 gives every Access exactly one kind for good: sign-ins human, Create Access keys application", async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await migrateProtection(old.database);
+    await migrate(old.database, accountMigrations.slice(0, 11), { table: ACCOUNT_MIGRATION_TABLE });
+    const id = async (database: Kysely<AccountServerDatabase>, query: ReturnType<typeof sql<{ id: string }>>) =>
+      (await query.execute(database)).rows[0]!.id;
+    const owner = await old.database.transaction().execute(async (transaction) => {
+      const created = await id(transaction, sql`insert into account (name) values ('Ana') returning id`);
+      await sql`with identifier_row as (insert into identifier (value) values ('ana') returning id)
+        insert into account_identifier (account_id, identifier_id) select ${created}, id from identifier_row`.execute(
+        transaction,
+      );
+      await sql`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, 'ana@example.com' from contact_row),
+        link as (insert into account_contact (account_id, contact_id) select ${created}, id from contact_row returning id),
+        method as (insert into authentication_method (account_id) values (${created}) returning id)
+        insert into contact_authentication_method (authentication_method_id, account_contact_id)
+        select method.id, link.id from method, link`.execute(transaction);
+      return created;
+    });
+    const site = await id(
+      old.database,
+      sql`insert into application (identifier, owner_account_id) values ('site', ${owner}) returning id`,
+    );
+    const made = new Date("2026-12-01T10:00:00Z");
+    const later = new Date("2026-12-02T10:00:00Z");
+    // An Access as the code of 0011 made it: signing in records an Authentication at its creation, in the same
+    // transaction; Create Access records none (one may come later, when the key confirms an Action).
+    const access = (authentication: { authenticatedAt: Date; createdAt: Date } | null, expiresAt?: Date) =>
+      old.database.transaction().execute(async (transaction) => {
+        const accessId = await id(
+          transaction,
+          sql`insert into access (account_id, application_id, token_hash, created_at)
+            values (${owner}, ${site}, ${crypto.randomUUID()}, ${made}) returning id`,
+        );
+        if (authentication)
+          await sql`insert into access_authentication (access_id, authenticated_at, created_at)
+            values (${accessId}, ${authentication.authenticatedAt}, ${authentication.createdAt})`.execute(transaction);
+        if (expiresAt)
+          await sql`insert into access_expiry (access_id, expires_at) values (${accessId}, ${expiresAt})`.execute(
+            transaction,
+          );
+        return accessId;
+      });
+    const signIn = await access({ authenticatedAt: made, createdAt: made });
+    // Authenticated again later: the row made with the Access stays, its time moves.
+    const signInAuthenticatedAgain = await access({ authenticatedAt: later, createdAt: new Date(made.getTime() + 40) });
+    // Copied by 0002 from the old column: made at that migration, the time still the Access's creation.
+    const signInCopied = await access({ authenticatedAt: made, createdAt: later });
+    const key = await access(null);
+    const keyWithExpiry = await access(null, later);
+    const keyAuthenticatedLater = await access({ authenticatedAt: later, createdAt: later });
+    expect(await migrateAccount(old.database)).toEqual(["0012-access-kind"]);
+    const kinds = async () =>
+      Object.fromEntries(
+        (
+          await sql<{ id: string; kind: string }>`select access.id, access_kind.identifier as kind from access
+            join access_kind on access_kind.id = access.access_kind_id`.execute(old.database)
+        ).rows.map((row) => [row.id, row.kind]),
+      );
+    expect(await kinds()).toEqual({
+      [signIn]: "human",
+      [signInAuthenticatedAgain]: "human",
+      [signInCopied]: "human",
+      [key]: "application",
+      [keyWithExpiry]: "application",
+      [keyAuthenticatedLater]: "application",
+    });
+    // Giving kinds changed no Access: none has a last change.
+    expect(
+      (
+        await sql<{
+          count: number;
+        }>`select count(*)::int as count from access where last_updated_at is not null`.execute(old.database)
+      ).rows,
+    ).toEqual([{ count: 0 }]);
+    // The kinds are three rows of identifiers, unique without regard to case, audited like every table.
+    expect(
+      (await sql<{ identifier: string }>`select identifier from access_kind order by id`.execute(old.database)).rows,
+    ).toEqual([{ identifier: "human" }, { identifier: "artificial-intelligence" }, { identifier: "application" }]);
+    expect(await failure(() => sql`insert into access_kind (identifier) values ('Human')`.execute(old.database))).toBe(
+      "access_kind_identifier_check",
+    );
+    expect(await failure(() => sql`insert into access_kind (identifier) values ('human')`.execute(old.database))).toBe(
+      "access_kind_identifier_key",
+    );
+    // Every Access has exactly one: none is refused, and it never changes.
+    expect(
+      await failure(() =>
+        sql`insert into access (account_id, application_id, token_hash) values (${owner}, ${site}, 'none')`.execute(
+          old.database,
+        ),
+      ),
+    ).toMatch(/23502/);
+    expect(
+      await failure(() =>
+        sql`update access set access_kind_id = (select id from access_kind where identifier = 'artificial-intelligence')
+          where id = ${key}`.execute(old.database),
+      ),
+    ).toMatch(/an access keeps its kind/);
+    await sql`update access set token_hash = 'changed' where id = ${key}`.execute(old.database);
+    // A kind in use can't go.
+    expect(
+      await failure(() => sql`delete from access_kind where identifier = 'application'`.execute(old.database)),
+    ).toBe("access_access_kind_id_fkey");
     expect(await migrateAccount(old.database)).toEqual([]);
   } finally {
     await old.close();

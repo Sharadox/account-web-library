@@ -241,9 +241,11 @@ export const ACCOUNT_WORDS = {
     },
     signOutAll: { en: "Sign Out of All", pt: "Terminar Sessão em Todos" },
     createText: {
-      en: "An Access for a program or an agent, valid in one Application: there it can do what your Account may, or only the Actions you choose, until the date you choose or without expiration.",
-      pt: "Um Acesso para um programa ou um agente, válido numa Aplicação: aí pode fazer o que a sua Conta pode, ou só as Ações que escolher, até à data que escolher ou sem expiração.",
+      en: "An Access for an artificial intelligence agent or a program's code, valid in one Application: there it can do what your Account may, or only the Actions you choose, until the date you choose or without expiration.",
+      pt: "Um Acesso para um agente de inteligência artificial ou o código de um programa, válido numa Aplicação: aí pode fazer o que a sua Conta pode, ou só as Ações que escolher, até à data que escolher ou sem expiração.",
     },
+    kind: { en: "Kind", pt: "Tipo" },
+    kindPick: { en: "Choose a Kind", pt: "Escolher um Tipo" },
     specificActions: { en: "Only These Actions", pt: "Só Estas Ações" },
     expiration: { en: "Expiration", pt: "Expiração" },
     chosenDate: { en: "On a Date and Time", pt: "Numa Data e Hora" },
@@ -529,6 +531,11 @@ export const ACCOUNT_WORDS = {
     "rule-punishment": { en: "Rule Punishments", pt: "Punições de Regras" },
     "sign-in": { en: "Signing In", pt: "Sessões" },
   },
+  accessKind: {
+    human: { en: "Human", pt: "Humano" },
+    "artificial-intelligence": { en: "Artificial Intelligence", pt: "Inteligência Artificial" },
+    application: { en: "Application", pt: "Aplicação" },
+  },
   way: {
     create: { en: "Create", pt: "Criar" },
     read: { en: "Read", pt: "Ler" },
@@ -665,6 +672,7 @@ export const ACCOUNT_WORDS = {
       pt: "Prove primeiro todos os Métodos de Autenticação.",
     },
     expiration: { en: "Choose a moment in the future.", pt: "Escolha um momento no futuro." },
+    kind: { en: "Choose the Access's kind.", pt: "Escolha o tipo do Acesso." },
   },
 } as const;
 
@@ -729,6 +737,7 @@ const REASONS: Record<string, Words> = {
   statement: ACCOUNT_WORDS.error.statement,
   incomplete: ACCOUNT_WORDS.error.incomplete,
   expiration: ACCOUNT_WORDS.error.expiration,
+  kind: ACCOUNT_WORDS.error.kind,
 };
 
 /**

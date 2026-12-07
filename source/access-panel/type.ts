@@ -1,3 +1,4 @@
+import type { AccessKind } from "@sharadox/account-web-library/access-kind/type";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ListedAccessAction } from "@sharadox/account-web-library/access-list/type";
@@ -13,6 +14,8 @@ export interface ListedAccessView {
   expiresAt: string | null;
   /** The Access this page was asked with. */
   current: boolean;
+  /** What it is: `human` (signed in), `artificial-intelligence` or `application` (a key). */
+  kind: AccessKind;
   /** The one Application it works for. */
   applicationIdentifier: string;
   /** Its specific Authorizations, ways of Actions (empty: whatever the account's Roles permit). */

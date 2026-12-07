@@ -86,6 +86,7 @@ export async function createAccountFromAuthentication(
   if (!created.created) return { status: "refused", reason: created.reason };
   const expiresAt = signInExpiry({ deleteAfterThirtyDays, now });
   const { accessId, token } = await createAccess(server.database, {
+    kind: "human",
     accountId: created.accountId,
     applicationId: await serverApplicationId(server),
     expiresAt,

@@ -20,7 +20,12 @@ test("reads the Access a token gives in its Application, with its specific Autho
     identifier: "order",
     ways: ["read", "delete"],
   });
-  const plain = await createAccess(memory.database, { accountId: ana.accountId, applicationId, now: 1_000 });
+  const plain = await createAccess(memory.database, {
+    kind: "application",
+    accountId: ana.accountId,
+    applicationId,
+    now: 1_000,
+  });
   expect(await readAccess(memory.database, { token: plain.token, applicationIdentifier: "shop", now: 2_000 })).toEqual({
     id: plain.accessId,
     accountId: ana.accountId,
@@ -29,8 +34,10 @@ test("reads the Access a token gives in its Application, with its specific Autho
     authenticatedAt: null,
     authorizations: [],
     applicationId,
+    kind: "application",
   });
   const given = await createAccess(memory.database, {
+    kind: "artificial-intelligence",
     accountId: ana.accountId,
     authorizations: [
       { actionId: order, way: "delete" },
@@ -47,6 +54,7 @@ test("reads the Access a token gives in its Application, with its specific Autho
     ],
     authenticatedAt: new Date(3_000),
     applicationId,
+    kind: "artificial-intelligence",
   });
 });
 
@@ -54,7 +62,11 @@ test("an Access works only in its own Application", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   const shop = await createTestApplication(memory.database, ana.accountId, "shop");
   await createTestApplication(memory.database, ana.accountId, "blog");
-  const access = await createAccess(memory.database, { accountId: ana.accountId, applicationId: shop });
+  const access = await createAccess(memory.database, {
+    kind: "application",
+    accountId: ana.accountId,
+    applicationId: shop,
+  });
   expect(await readAccess(memory.database, { token: access.token, applicationIdentifier: "shop" })).toBeDefined();
   expect(await readAccess(memory.database, { token: access.token, applicationIdentifier: "blog" })).toBeUndefined();
   expect(await readAccess(memory.database, { token: access.token, applicationIdentifier: "none" })).toBeUndefined();
@@ -64,6 +76,7 @@ test("an expired, unknown or empty token gives none", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   const applicationId = await createTestApplication(memory.database, ana.accountId);
   const access = await createAccess(memory.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId,
     expiresAt: new Date(5_000),
@@ -80,7 +93,7 @@ test("an expired, unknown or empty token gives none", async () => {
 test("using an Access records the account's activity, writing only the first time each day", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   const applicationId = await createTestApplication(memory.database, ana.accountId, "shop");
-  const access = await createAccess(memory.database, { accountId: ana.accountId, applicationId });
+  const access = await createAccess(memory.database, { kind: "application", accountId: ana.accountId, applicationId });
   const writes: string[] = [];
   const counted = memory.database.withPlugin({
     transformQuery: ({ node }) => {

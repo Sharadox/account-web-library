@@ -32,7 +32,7 @@ const panel = (properties: Partial<AccessCreatePanelProperties> = {}) => (
 
 test("while the Actions are on their way: the card and a disabled Create Access", () => {
   render(panel({ actions: new Promise(() => {}) }));
-  expect(screen.getByText(/An Access for a program or an agent/)).toBeTruthy();
+  expect(screen.getByText(/An Access for an artificial intelligence agent or a program/)).toBeTruthy();
   expect((screen.getByRole("button", { name: "Create Access" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
@@ -40,6 +40,15 @@ test("no specific Actions and no expiration: the token shown once, with a copy b
   const createAccess = vi.fn(async () => ({ status: "created" as const, token: "secret-token" }));
   await act(async () => render(panel({ createAccess })));
   fireEvent.click(screen.getByRole("button", { name: "Create Access" }));
+  // The kind has no default, and Create Access never makes a human one.
+  const kind = screen.getByRole("combobox", { name: "Kind" });
+  expect(kind.textContent).toContain("Choose a Kind");
+  fireEvent.click(kind);
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Artificial Intelligence",
+    "Application",
+  ]);
+  fireEvent.click(screen.getByRole("option", { name: "Application" }));
   expect(screen.getByRole("combobox", { name: "Application" }).textContent).toContain("Shop");
   const shop = screen.getByRole("group", { name: "Only These Actions" });
   expect(within(shop).getByRole("checkbox", { name: "Orders · Delete" })).toBeTruthy();
@@ -48,7 +57,12 @@ test("no specific Actions and no expiration: the token shown once, with a copy b
   expect(screen.getByRole("combobox", { name: "Expiration" }).textContent).toContain("No Expiration");
   expect(screen.queryByLabelText("Date and Time")).toBeNull();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
-  expect(createAccess).toHaveBeenCalledWith({ applicationIdentifier: "shop", authorizations: [], expiresAt: null });
+  expect(createAccess).toHaveBeenCalledWith({
+    kind: "application",
+    applicationIdentifier: "shop",
+    authorizations: [],
+    expiresAt: null,
+  });
   expect(screen.getByText("secret-token")).toBeTruthy();
   expect(screen.getByText(/shown only once/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
@@ -67,8 +81,11 @@ test("an Access is for one Application: choosing another shows its Actions and f
   fireEvent.click(screen.getByRole("option", { name: "Account" }));
   expect(screen.queryByRole("checkbox", { name: "Orders · Delete" })).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: "Account · Read" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Kind" }));
+  fireEvent.click(screen.getByRole("option", { name: "Artificial Intelligence" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
   expect(createAccess).toHaveBeenCalledWith({
+    kind: "artificial-intelligence",
     applicationIdentifier: "account",
     authorizations: [{ actionIdentifier: "account", way: "read" }],
     expiresAt: null,
@@ -89,6 +106,11 @@ test("specific Actions and a date: sent as ISO; a past date is refused here; a r
   fireEvent.click(screen.getByRole("combobox", { name: "Expiration" }));
   fireEvent.click(screen.getByRole("option", { name: "On a Date and Time" }));
   const date = screen.getByLabelText("Date and Time");
+  // No kind chosen: refused here, nothing sent.
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+  expect(screen.getByRole("alert").textContent).toBe("Choose the Access's kind.");
+  fireEvent.click(screen.getByRole("combobox", { name: "Kind" }));
+  fireEvent.click(screen.getByRole("option", { name: "Application" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
   expect(screen.getByRole("alert").textContent).toBe("Choose a moment in the future.");
   fireEvent.change(date, { target: { value: "2026-01-01T10:00" } });
@@ -97,6 +119,7 @@ test("specific Actions and a date: sent as ISO; a past date is refused here; a r
   fireEvent.change(date, { target: { value: "2027-01-01T10:00" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
   expect(createAccess).toHaveBeenCalledWith({
+    kind: "application",
     applicationIdentifier: "shop",
     authorizations: [{ actionIdentifier: "order", way: "delete" }],
     expiresAt: new Date("2027-01-01T10:00").toISOString(),
@@ -110,4 +133,16 @@ test("when a Role prohibits creating Accesses, Create Access is disabled up fron
   await act(async () => render(withProhibitions(panel(), ["access", "create"])));
   const [create] = screen.getAllByRole("button").filter((button) => button.getAttribute("aria-label") === null);
   expect(isProhibited(create!)).toBe(true);
+});
+
+test("in Portuguese: the kind's label, its placeholder and its two choices", async () => {
+  await act(async () => render(panel({ locale: "pt" })));
+  fireEvent.click(screen.getByRole("button", { name: "Criar Acesso" }));
+  const kind = screen.getByRole("combobox", { name: "Tipo" });
+  expect(kind.textContent).toContain("Escolher um Tipo");
+  fireEvent.click(kind);
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Inteligência Artificial",
+    "Aplicação",
+  ]);
 });

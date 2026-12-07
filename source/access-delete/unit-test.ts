@@ -16,6 +16,7 @@ test("deleting an Access stops it at once and keeps nothing; only the account's 
   const ana = await createTestAccount(memory.database, "ana");
   const bea = await createTestAccount(memory.database, "bea");
   const access = await createAccess(memory.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(memory.database, ana.accountId),
   });
@@ -32,14 +33,17 @@ test("signing out of everything deletes every Access of the account", async () =
   const ana = await createTestAccount(memory.database, "ana");
   const bea = await createTestAccount(memory.database, "bea");
   await createAccess(memory.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(memory.database, ana.accountId),
   });
   await createAccess(memory.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(memory.database, ana.accountId),
   });
   await createAccess(memory.database, {
+    kind: "application",
     accountId: bea.accountId,
     applicationId: await createTestApplication(memory.database, bea.accountId),
   });

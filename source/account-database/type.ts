@@ -113,6 +113,14 @@ export interface AccessTable extends Audit {
   token_hash: string;
   /** The one Application the Access works for (another Application needs its own Sign In). */
   application_id: string;
+  /** Its kind (`access_kind`), fixed when it is made: human, artificial-intelligence or application. */
+  access_kind_id: string;
+}
+
+/** A kind of Access, by kebab-case identifier: human, artificial-intelligence, application. */
+export interface AccessKindTable extends Audit {
+  id: Id;
+  identifier: string;
 }
 
 /** When an Access expires (none: never). */
@@ -464,6 +472,7 @@ export interface AccountDatabase {
   authenticator_application: AuthenticatorApplicationTable;
   authentication_code: AuthenticationCodeTable;
   access: AccessTable;
+  access_kind: AccessKindTable;
   access_expiry: AccessExpiryTable;
   access_authentication: AccessAuthenticationTable;
   access_action_create: AccessActionWayTable<"create">;

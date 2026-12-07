@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.19.0
+
+Access kinds: every Access has exactly one kind, fixed for good: human (every Sign In, on the site or with an Application), artificial-intelligence (a key for an AI agent) or application (a key for a program's code). It only identifies the Access; Roles and its specific Authorizations still decide what it may. Stored as the type table access_kind and access.access_kind_id (not null, RESTRICT, a trigger refuses a change), like file's kinds. createAccess takes a required kind; the Sign Ins and Sign In with an Application pass human. readAccess, listAccesses and the export carry kind; AccessPanel shows it as a label; AccessCreatePanel asks for Artificial Intelligence or Application with no default (refusal reason kind). New /access-kind (ACCESS_KINDS, CREATABLE_ACCESS_KINDS, isAccessKind, isCreatableAccessKind) and ACCOUNT_WORDS.accessKind (English and Portuguese). Migration 0012-access-kind: Accesses whose Authentication was recorded when they were made (signing in) become human, the others application.
+
 ## 0.18.1
 
 Migration 0012-deploy-migration-check is removed (it changed nothing). A database that applied it must drop its row from the account migration table before migrating again.

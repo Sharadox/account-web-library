@@ -14,7 +14,12 @@ afterEach(() => memory.close());
 test("a random token, of which only the hash is stored; no expiration unless given", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   const applicationId = await createTestApplication(memory.database, ana.accountId);
-  const access = await createAccess(memory.database, { accountId: ana.accountId, applicationId, now: 1_000 });
+  const access = await createAccess(memory.database, {
+    kind: "application",
+    accountId: ana.accountId,
+    applicationId,
+    now: 1_000,
+  });
   expect(access.token).toMatch(/^[\w-]{43}$/);
   const row = await memory.database
     .selectFrom("access")
@@ -40,6 +45,7 @@ test("specific Authorizations (ways of Actions), an expiration and a fresh Authe
     ways: ["read", "delete"],
   });
   const { accessId } = await createAccess(memory.database, {
+    kind: "application",
     accountId: ana.accountId,
     expiresAt: new Date(5_000),
     now: 0,
@@ -66,10 +72,33 @@ test("specific Authorizations (ways of Actions), an expiration and a fresh Authe
   // A way the Action doesn't have: nothing is made.
   await expect(
     createAccess(memory.database, {
+      kind: "application",
       accountId: ana.accountId,
       applicationId,
       authorizations: [{ actionId: order, way: "write" }],
     }),
   ).rejects.toThrow(/no write way/);
   expect(await memory.database.selectFrom("access").selectAll().execute()).toHaveLength(1);
+});
+
+test("every Access is made with its one kind, which it keeps", async () => {
+  const ana = await createTestAccount(memory.database, "ana");
+  const applicationId = await createTestApplication(memory.database, ana.accountId);
+  const kinds = async () =>
+    (
+      await memory.database
+        .selectFrom("access")
+        .innerJoin("access_kind", "access_kind.id", "access.access_kind_id")
+        .select("access_kind.identifier")
+        .orderBy("access.id")
+        .execute()
+    ).map(({ identifier }) => identifier);
+  for (const kind of ["human", "artificial-intelligence", "application"] as const)
+    await createAccess(memory.database, { kind, accountId: ana.accountId, applicationId });
+  expect(await kinds()).toEqual(["human", "artificial-intelligence", "application"]);
+  // A kind that isn't one: nothing is made.
+  await expect(
+    createAccess(memory.database, { kind: "robot" as "human", accountId: ana.accountId, applicationId }),
+  ).rejects.toThrow("robot is no kind of Access");
+  expect(await kinds()).toHaveLength(3);
 });

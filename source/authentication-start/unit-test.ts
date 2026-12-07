@@ -123,6 +123,7 @@ test("Required methods are the ones listed, all to prove", async () => {
 test("for an Action when signed in: the Required methods, or all to pick one, shown in full", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
   const { token } = await createAccess(test_.server.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(test_.server.database, ana.accountId),
   });
@@ -139,6 +140,7 @@ test("for an Action when signed in: the Required methods, or all to pick one, sh
 test("every start, Sign In or an Action's, refuses a missing, invalid or reused proof of work", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
   const { token } = await createAccess(test_.server.database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(test_.server.database, ana.accountId),
   });

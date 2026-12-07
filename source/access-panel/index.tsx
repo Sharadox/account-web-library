@@ -65,9 +65,10 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses, 
             </WayButton>
           }
         >
-          {(access?.current || busy) && (
+          {access && (
             <div className={styles.marks}>
-              {access?.current && <span className={styles.current}>{say(text.current, locale)}</span>}
+              <span className={styles.kind}>{say(ACCOUNT_WORDS.accessKind[access.kind], locale)}</span>
+              {access.current && <span className={styles.current}>{say(text.current, locale)}</span>}
               {busy && <PendingMark label={say(common.deleting, locale)} />}
             </div>
           )}
@@ -144,7 +145,7 @@ function LoadedAccesses({ accesses, ...properties }: AccessPanelProperties) {
 }
 
 /**
- * The account's Accesses, one card each: when it was created and when it expires ("No Expiration"), the current one
+ * The account's Accesses, one card each: its kind as a label (Human, Artificial Intelligence, Application), when it was created and when it expires ("No Expiration"), the current one
  * marked, the Application it was given to, and its specific Actions (or everything the account's Roles
  * allow), a page at a time (the next as the list's end scrolls near). Delete shows a loader on the card at once and takes it away once done (a refusal brings it back and says
  * why); Sign Out of All deletes every one. The cards show at once; the values stream in.

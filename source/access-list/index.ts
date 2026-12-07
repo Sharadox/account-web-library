@@ -1,5 +1,6 @@
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import type { AccessKind } from "@sharadox/account-web-library/access-kind/type";
 import type { ListedAccess } from "@sharadox/account-web-library/access-list/type";
 import { readPage } from "@sharadox/account-web-library/page";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
@@ -9,8 +10,8 @@ import { WAYS, wayTables } from "@sharadox/account-web-library/way";
 const NO_ID = "00000000-0000-7000-8000-000000000000";
 
 /**
- * An account's Accesses in force, newest first: when each was created, when it expires, which one is current, the
- * Application it was given to and its specific Authorizations (ways of Actions).
+ * An account's Accesses in force, newest first: when each was created, when it expires, which one is current, its kind
+ * (human, artificial-intelligence or application), the Application it was given to and its specific Authorizations (ways of Actions).
  * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
@@ -29,11 +30,13 @@ export async function listAccesses(
     .selectFrom("access")
     .innerJoin("application", "application.id", "access.application_id")
     .leftJoin("access_expiry", "access_expiry.access_id", "access.id")
+    .innerJoin("access_kind", "access_kind.id", "access.access_kind_id")
     .select([
       "access.id",
       "access.created_at",
       "access_expiry.expires_at",
       "application.identifier as application_identifier",
+      "access_kind.identifier as kind",
     ])
     .where("access.account_id", "=", accountId)
     .where((expression) =>
@@ -84,6 +87,7 @@ export async function listAccesses(
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     current: row.id === currentAccessId,
+    kind: row.kind as AccessKind,
     applicationIdentifier: row.application_identifier,
     actions: actions
       .filter(({ access_id }) => access_id === row.id)

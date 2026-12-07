@@ -18,6 +18,7 @@ const browser: ListedAccessView = {
   createdAt: "2026-12-01T10:00:00.000Z",
   expiresAt: "2027-03-01T10:00:00.000Z",
   current: true,
+  kind: "human",
   applicationIdentifier: "example",
   actions: [],
 };
@@ -26,6 +27,7 @@ const key: ListedAccessView = {
   createdAt: "2026-12-02T10:00:00.000Z",
   expiresAt: null,
   current: false,
+  kind: "artificial-intelligence",
   applicationIdentifier: "shop",
   actions: [{ applicationIdentifier: "shop", actionIdentifier: "order", way: "delete" }],
 };
@@ -53,10 +55,12 @@ test("while the Accesses are on their way: a card with its labels, skeletons for
   expect((screen.getByRole("button", { name: "Sign Out of All" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("one card per Access: dates, the current one marked, its Application and specific Actions", async () => {
+test("one card per Access: its kind, dates, the current one marked, its Application and specific Actions", async () => {
   await act(async () => render(list()));
   const cards = screen.getAllByRole("article");
   expect(cards).toHaveLength(2);
+  expect(within(cards[0]!).getByText("Human")).toBeTruthy();
+  expect(within(cards[1]!).getByText("Artificial Intelligence")).toBeTruthy();
   expect(within(cards[0]!).getByText("Current")).toBeTruthy();
   expect(within(cards[0]!).getByText("Dec 1, 2026, 10:00 AM")).toBeTruthy();
   expect(within(cards[0]!).getByText("Mar 1, 2027, 10:00 AM")).toBeTruthy();
@@ -124,4 +128,15 @@ test("when a Role prohibits deleting Accesses, every Sign Out is disabled up fro
     .filter((button) => !button.closest('[role="tooltip"]') && button.getAttribute("aria-label") === null);
   expect(buttons.length).toBeGreaterThan(1);
   for (const button of buttons) expect(isProhibited(button)).toBe(true);
+});
+
+test("each kind's label in Portuguese too", async () => {
+  const application: ListedAccessView = { ...key, id: "c", kind: "application" };
+  await act(async () =>
+    render(list({ locale: "pt", accesses: Promise.resolve({ items: [browser, key, application], nextCursor: null }) })),
+  );
+  const cards = screen.getAllByRole("article");
+  expect(within(cards[0]!).getByText("Humano")).toBeTruthy();
+  expect(within(cards[1]!).getByText("Inteligência Artificial")).toBeTruthy();
+  expect(within(cards[2]!).getByText("Aplicação", { selector: "span" })).toBeTruthy();
 });

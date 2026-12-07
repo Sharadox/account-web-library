@@ -20,12 +20,14 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   const orphan = await findOrCreateEmailContact(database, "orphan@example.com");
   await createAuthenticationCode(database, { contactId: ana.contactId, secret: test_.server.secret, now: 0 });
   await createAccess(database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
     expiresAt: new Date(1_000),
     now: 0,
   });
   await createAccess(database, {
+    kind: "application",
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
   });
