@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { CommunicationInbox } from "@sharadox/account-web-library/communication-inbox";
 import type { CommunicationInboxProperties } from "@sharadox/account-web-library/communication-inbox/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const communications = [
   { id: "1", identifier: "contact-added", createdAt: "2026-12-05T10:00:00.000Z", readAt: null },
@@ -17,10 +21,11 @@ const inbox = (properties: Partial<CommunicationInboxProperties> = {}) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <CommunicationInbox
       locale="en"
-      communications={Promise.resolve(communications)}
+      communications={Promise.resolve({ items: communications, nextCursor: null })}
       words={{ "contact-added": "An Email Was Added" }}
       markRead={vi.fn(async () => null)}
       deleteCommunication={vi.fn(async () => null)}
+      readCommunicationPage={vi.fn()}
       {...properties}
     />
   </ToastProvider>
@@ -63,7 +68,14 @@ test("Mark as Read shows at once with a loader; a refusal takes it back", async 
 test("Delete: a loader at once, gone once done, back on refusal; the last one gone leaves the empty inbox", async () => {
   let finish: (answer: ScreenAnswer) => void = () => {};
   const deleteCommunication = vi.fn(() => new Promise<ScreenAnswer>((resolve) => (finish = resolve)));
-  await act(async () => render(inbox({ deleteCommunication, communications: Promise.resolve([communications[1]!]) })));
+  await act(async () =>
+    render(
+      inbox({
+        deleteCommunication,
+        communications: Promise.resolve({ items: [communications[1]!], nextCursor: null }),
+      }),
+    ),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(deleteCommunication).toHaveBeenCalledWith("2");
   expect(screen.getByRole("article").getAttribute("aria-busy")).toBe("true");
@@ -73,4 +85,26 @@ test("Delete: a loader at once, gone once done, back on refusal; the last one go
   await act(async () => finish(null));
   expect(screen.queryByRole("article")).toBeNull();
   expect(screen.getByText("No Communications.")).toBeTruthy();
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: { items: (typeof communications)[number][]; nextCursor: null }) => void = () => {};
+  const readCommunicationPage = vi.fn(
+    () => new Promise<{ items: (typeof communications)[number][]; nextCursor: null }>((resolve) => (finish = resolve)),
+  );
+  await act(async () =>
+    render(
+      inbox({
+        readCommunicationPage,
+        communications: Promise.resolve({ items: [communications[0]!], nextCursor: "2" }),
+      }),
+    ),
+  );
+  act(() => scroll.reveal());
+  expect(readCommunicationPage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () => finish({ items: [communications[1]!], nextCursor: null }));
+  expect(screen.getByText("order-shipped")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

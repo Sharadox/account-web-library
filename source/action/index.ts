@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { ActionDefine, ActionDelete, ActionWays, DefinedAction } from "@sharadox/account-web-library/action/type";
@@ -6,6 +6,11 @@ import { ownedApplication } from "@sharadox/account-web-library/application-owne
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 import { WAYS, isWay, wayTables } from "@sharadox/account-web-library/way";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
+
+/** No id: a list that must not be empty for `in`. */
+const NO_ID = "00000000-0000-7000-8000-000000000000";
 
 /** Whether `ways` names at least one way and only ways, each with its setting. */
 const validWays = (ways: ActionWays) =>
@@ -113,20 +118,23 @@ export async function deleteAction(
 
 /**
  * An Application's Actions, by identifier, each with its ways and their Authentication requirement.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const actions = await listActions(database, { applicationId }); // [{ id, identifier, ways: [{ way: "read", requiresAuthentication: false }] }]
  */
 export async function listActions(
   database: Kysely<AccountDatabase>,
-  { applicationId }: { applicationId: string },
-): Promise<DefinedAction[]> {
-  const actions = await database
-    .selectFrom("action")
-    .select(["id", "identifier"])
-    .where("application_id", "=", applicationId)
-    .orderBy((expression) => expression.fn("lower", ["identifier"]))
-    .execute();
+  { applicationId, ...page }: { applicationId: string } & PageInput,
+): Promise<Page<DefinedAction>> {
+  const { items: actions, nextCursor } = await readPage(
+    database.selectFrom("action").select(["id", "identifier"]).where("application_id", "=", applicationId),
+    [
+      { expression: sql`lower(identifier)`, direction: "asc", type: "text" },
+      { expression: sql.ref("id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
   const ways = await Promise.all(
     WAYS.map(async (way) => {
       const tables = wayTables(way);
@@ -146,11 +154,12 @@ export async function listActions(
             .as("requires_authentication"),
         ])
         .where("action.application_id", "=", applicationId)
+        .where("action.id", "in", [...actions.map(({ id }) => id), NO_ID])
         .execute();
       return rows.map((row) => ({ actionId: row.action_id, way, requiresAuthentication: row.requires_authentication }));
     }),
   );
-  return actions.map(({ id, identifier }) => ({
+  const items = actions.map(({ id, identifier }) => ({
     id,
     identifier,
     ways: ways
@@ -159,4 +168,5 @@ export async function listActions(
         actionId === id ? [{ way, requiresAuthentication }] : [],
       ),
   }));
+  return { items, nextCursor };
 }

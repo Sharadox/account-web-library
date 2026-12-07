@@ -1,7 +1,9 @@
-import type { ExpressionBuilder, Kysely } from "kysely";
+import { sql, type ExpressionBuilder, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { ActiveIssuedPunishment, IssuedPunishmentView } from "@sharadox/account-web-library/punishment-list/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /** No id: a list that must not be empty for `in`. */
 const NO_ID = "00000000-0000-7000-8000-000000000000";
@@ -120,7 +122,7 @@ export async function activeIssuedPunishments(
 }
 
 /**
- * Every Punishment an Application issued, ended ones too, newest first, with the Identifier and Emails it holds: for
+ * A page of the Punishments an Application issued (100 unless `limit` asks for fewer, after `cursor`), ended ones too, newest first, with the Identifier and Emails it holds: for
  * its owner only (undefined for anyone else).
  *
  * @example
@@ -128,10 +130,10 @@ export async function activeIssuedPunishments(
  */
 export async function listIssuedPunishments(
   database: Kysely<AccountDatabase>,
-  { actorAccountId, applicationId }: { actorAccountId: string; applicationId: string },
-): Promise<IssuedPunishmentView[] | undefined> {
+  { actorAccountId, applicationId, ...page }: { actorAccountId: string; applicationId: string } & PageInput,
+): Promise<Page<IssuedPunishmentView> | undefined> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId }))) return undefined;
-  const rows = await database
+  const query = database
     .selectFrom("issued_punishment")
     .innerJoin("punishment", "punishment.id", "issued_punishment.punishment_id")
     .innerJoin("rule", "rule.id", "issued_punishment.rule_id")
@@ -155,10 +157,15 @@ export async function listIssuedPunishments(
         .whereRef("punishment_review.issued_punishment_id", "=", "issued_punishment.id")
         .as("review_count"),
     ])
-    .where("punishment.application_id", "=", applicationId)
-    .orderBy("issued_punishment.created_at", "desc")
-    .orderBy("issued_punishment.id", "desc")
-    .execute();
+    .where("punishment.application_id", "=", applicationId);
+  const { items: rows, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql.ref("issued_punishment.created_at"), direction: "desc", type: "timestamp" },
+      { expression: sql.ref("issued_punishment.id"), direction: "desc", type: "uuid" },
+    ],
+    page,
+  );
   const emails = await database
     .selectFrom("issued_punishment_contact")
     .innerJoin("email", "email.contact_id", "issued_punishment_contact.contact_id")
@@ -166,7 +173,7 @@ export async function listIssuedPunishments(
     .where("issued_punishment_contact.issued_punishment_id", "in", [...rows.map(({ id }) => id), NO_ID])
     .orderBy("email.address")
     .execute();
-  return rows.map((row) => ({
+  const items = rows.map((row) => ({
     issuedPunishmentId: row.id,
     punishmentIdentifier: row.punishment_identifier,
     ruleIdentifier: row.rule_identifier,
@@ -178,4 +185,5 @@ export async function listIssuedPunishments(
       .map(({ address }) => address),
     reviewCount: Number(row.review_count),
   }));
+  return { items, nextCursor };
 }

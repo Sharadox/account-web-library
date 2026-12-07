@@ -27,6 +27,7 @@ export function ApplicationActionList({
   actions,
   defineAction,
   deleteAction,
+  more,
 }: ApplicationActionListProperties) {
   const list = useOptimisticList(actions, (action) => action.identifier);
   const run = useScreenAction(locale);
@@ -36,6 +37,7 @@ export function ApplicationActionList({
   return (
     <IdentifierList
       locale={locale}
+      more={more}
       title={say(text.actions, locale)}
       addLabel={say(text.addAction, locale)}
       fieldLabel={say(text.identifier, locale)}

@@ -7,11 +7,27 @@ import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type { RoleListProperties } from "@sharadox/account-web-library/role-list/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
+
+/** A card of skeletons, said once to be loading. */
+const skeleton = (locale: RoleListProperties["locale"]) => (
+  <Card>
+    <div className={styles.role}>
+      <SkeletonValue width="14ch" label={say(ACCOUNT_WORDS.common.loading, locale)} />
+      <SkeletonValue width="10ch" />
+    </div>
+  </Card>
+);
 
 /** The list once the Roles are there: one card each (never the Index one), or a line saying there are none. */
-function LoadedRoles({ locale, roles, words }: RoleListProperties) {
-  const shown = use(roles).filter(({ roleIdentifier }) => roleIdentifier !== INDEX_ROLE);
-  if (shown.length === 0)
+function LoadedRoles({ locale, roles, words, readAccountRolePage }: RoleListProperties) {
+  const pages = usePagedList(
+    use(roles),
+    readAccountRolePage,
+    ({ applicationIdentifier, roleIdentifier }) => `${applicationIdentifier}.${roleIdentifier}`,
+  );
+  const shown = pages.items!.filter(({ roleIdentifier }) => roleIdentifier !== INDEX_ROLE);
+  if (shown.length === 0 && !pages.sentinel && !pages.loading)
     return (
       <Card>
         <p className={styles.empty}>{say(ACCOUNT_WORDS.profile.noRoles, locale)}</p>
@@ -29,6 +45,8 @@ function LoadedRoles({ locale, roles, words }: RoleListProperties) {
           </Card>
         </li>
       ))}
+      {pages.loading && <li>{skeleton(locale)}</li>}
+      {pages.sentinel}
     </ul>
   );
 }
@@ -36,23 +54,14 @@ function LoadedRoles({ locale, roles, words }: RoleListProperties) {
 /**
  * The Roles given to the account by hand, one card each with its Application, worded by the Application's own
  * internationalization; never the Index Role (every account has it). A card of skeletons while they are on
- * their way.
+ * their way, and at the list's end while the next page is.
  *
  * @example
  * <RoleList locale="en" roles={readRoles()} words={words} />
  */
 export function RoleList(properties: RoleListProperties) {
   return (
-    <Suspense
-      fallback={
-        <Card>
-          <div className={styles.role}>
-            <SkeletonValue width="14ch" label={say(ACCOUNT_WORDS.common.loading, properties.locale)} />
-            <SkeletonValue width="10ch" />
-          </div>
-        </Card>
-      }
-    >
+    <Suspense fallback={skeleton(properties.locale)}>
       <LoadedRoles {...properties} />
     </Suspense>
   );

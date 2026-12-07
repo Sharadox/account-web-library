@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { AccessPanel } from "@sharadox/account-web-library/access-panel";
 import type { AccessPanelProperties, ListedAccessView } from "@sharadox/account-web-library/access-panel/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const browser: ListedAccessView = {
   id: "a",
@@ -29,10 +33,11 @@ const list = (properties: Partial<AccessPanelProperties> = {}) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <AccessPanel
       locale="en"
-      accesses={Promise.resolve([browser, key])}
+      accesses={Promise.resolve({ items: [browser, key], nextCursor: null })}
       words={{ shop: "Shop", "shop.order": "Orders" }}
       deleteAccess={vi.fn(async () => null)}
       deleteAllAccesses={vi.fn(async () => null)}
+      readAccessPage={vi.fn()}
       {...properties}
     />
   </ToastProvider>
@@ -90,6 +95,23 @@ test("Sign Out of All, with a loader while it runs; no Accesses shows none", asy
   expect(deleteAllAccesses).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "Sign Out of All" }).getAttribute("aria-busy")).toBeNull();
   cleanup();
-  await act(async () => render(list({ accesses: Promise.resolve([]) })));
+  await act(async () => render(list({ accesses: Promise.resolve({ items: [], nextCursor: null }) })));
   expect(screen.getByText("None yet.")).toBeTruthy();
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: { items: ListedAccessView[]; nextCursor: null }) => void = () => {};
+  const readAccessPage = vi.fn(
+    () => new Promise<{ items: ListedAccessView[]; nextCursor: null }>((resolve) => (finish = resolve)),
+  );
+  await act(async () =>
+    render(list({ readAccessPage, accesses: Promise.resolve({ items: [browser], nextCursor: "2" }) })),
+  );
+  act(() => scroll.reveal());
+  expect(readAccessPage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () => finish({ items: [{ ...key, id: "c", applicationIdentifier: "blog" }], nextCursor: null }));
+  expect(screen.getByText("blog")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

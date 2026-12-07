@@ -18,6 +18,8 @@ import type {
   AuthenticatorApplicationListProperties,
   ListedAuthenticatorApplication,
 } from "@sharadox/account-web-library/authenticator-application-list/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
+import type { Page } from "@sharadox/account-web-library/page/type";
 
 type Locale = AuthenticatorApplicationListProperties["locale"];
 
@@ -160,12 +162,22 @@ function MethodAdd({
 }
 
 /** The list once the Authenticator Applications are there, with its instant changes. */
-function LoadedMethods({ authenticatorApplications, ...actions }: AuthenticatorApplicationListProperties) {
+function LoadedMethods({
+  authenticatorApplications,
+  readAuthenticatorApplicationPage,
+  ...actions
+}: AuthenticatorApplicationListProperties) {
   const { locale, removeAuthenticatorApplication, setRequired } = actions;
-  const listed = use(authenticatorApplications);
+  const first = use(authenticatorApplications);
+  const pages = usePagedList(
+    first,
+    readAuthenticatorApplicationPage,
+    ({ authenticationMethodId }) => authenticationMethodId,
+  );
+  const listed = pages.items!;
   const run = useScreenAction(locale);
   const [removing, setRemoving] = useState<string[]>([]);
-  const [added, setAdded] = useState<ListedAuthenticatorApplication[] | null>(null);
+  const [added, setAdded] = useState<Page<ListedAuthenticatorApplication> | null>(null);
 
   const remove = async (id: string) => {
     setRemoving((before) => [...before, id]);
@@ -173,7 +185,7 @@ function LoadedMethods({ authenticatorApplications, ...actions }: AuthenticatorA
       setRemoving((before) => before.filter((removed) => removed !== id));
   };
   const shown = listed.filter(({ authenticationMethodId }) => !removing.includes(authenticationMethodId));
-  const adding = Object.is(added, listed);
+  const adding = Object.is(added, first);
   return (
     <>
       {shown.length === 0 && !adding ? (
@@ -197,6 +209,11 @@ function LoadedMethods({ authenticatorApplications, ...actions }: AuthenticatorA
               />
             </li>
           ))}
+          {pages.loading && (
+            <li>
+              <MethodCard locale={locale} />
+            </li>
+          )}
           {adding && (
             <li>
               <MethodCard
@@ -208,7 +225,8 @@ function LoadedMethods({ authenticatorApplications, ...actions }: AuthenticatorA
           )}
         </ul>
       )}
-      <MethodAdd {...actions} onAdded={() => setAdded(listed)} />
+      {pages.sentinel}
+      <MethodAdd {...actions} onAdded={() => setAdded(first)} />
     </>
   );
 }
@@ -216,7 +234,8 @@ function LoadedMethods({ authenticatorApplications, ...actions }: AuthenticatorA
 /**
  * The account's Authenticator Applications, one card each: when it was added, a Required switch (flips at once, back
  * if refused) and Remove (gone at once, back if refused). "Add Authenticator Application" opens a dialog with the QR
- * code, the key with a copy button, and one box per digit for the code it shows; the new one appears at once.
+ * code, the key with a copy button, and one box per digit for the code it shows; the new one appears at once. A page
+ * at a time: the next as the list's end scrolls near.
  *
  * @example
  * <AuthenticatorApplicationList locale="en" authenticatorApplications={read()} startAuthenticatorApplication={start} confirmAuthenticatorApplication={confirm} removeAuthenticatorApplication={remove} setRequired={setRequired} />

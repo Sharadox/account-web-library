@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { createApplication } from "@sharadox/account-web-library/application";
 import {
   addPunishmentRole,
@@ -46,10 +47,13 @@ test("the owner defines Punishments and the Roles they give, and deletes them", 
   expect(await addPunishmentRole(database, { ...link, roleIdentifier: "quiet" })).toEqual({ added: true });
   await addPunishmentRole(database, { ...link, roleIdentifier: "quiet" });
   await addPunishmentRole(database, { ...link, roleIdentifier: "Muted" });
-  expect(await listPunishments(database, { applicationId })).toEqual([
+  expect((await listPunishments(database, { applicationId })).items).toEqual([
     { id: expect.any(String), identifier: "ban", roleIdentifiers: [] },
     { id: expect.any(String), identifier: "Mute", roleIdentifiers: ["muted", "quiet"] },
   ]);
+  expect(await readPagesOfOne((page) => listPunishments(database, { applicationId, ...page }))).toEqual(
+    (await listPunishments(database, { applicationId })).items,
+  );
   expect(await removePunishmentRole(database, { ...link, roleIdentifier: "quiet" })).toEqual({ removed: true });
   expect(await addPunishmentRole(database, { ...link, roleIdentifier: "none" })).toEqual({
     added: false,
@@ -61,7 +65,7 @@ test("the owner defines Punishments and the Roles they give, and deletes them", 
     removed: false,
     reason: "none",
   });
-  expect((await listPunishments(database, { applicationId }))[1]!.roleIdentifiers).toEqual(["muted"]);
+  expect((await listPunishments(database, { applicationId })).items[1]!.roleIdentifiers).toEqual(["muted"]);
   expect(await deletePunishment(database, { ...actor, identifier: "MUTE" })).toEqual({ deleted: true });
   expect(await deletePunishment(database, { ...actor, identifier: "mute" })).toEqual({
     deleted: false,

@@ -7,7 +7,12 @@ import type { ApplicationPunishmentListProperties } from "@sharadox/account-web-
 
 afterEach(cleanup);
 
-const role = (identifier: string) => ({ id: identifier, identifier, actions: [], members: [] });
+const role = (identifier: string) => ({
+  id: identifier,
+  identifier,
+  actions: [],
+  members: { items: [], nextCursor: null },
+});
 
 const list = (properties: Partial<ApplicationPunishmentListProperties> = {}) =>
   render(

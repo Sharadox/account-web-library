@@ -20,13 +20,13 @@ const list = (properties: Partial<ApplicationRoleListProperties> = {}) =>
             id: "g0",
             identifier: "index",
             actions: [{ actionIdentifier: "order", way: "read", effect: "permission" }],
-            members: [],
+            members: { items: [], nextCursor: null },
           },
           {
             id: "g1",
             identifier: "staff",
             actions: [],
-            members: [{ accountId: "a", name: "Ana", identifier: "ana" }],
+            members: { items: [{ accountId: "a", name: "Ana", identifier: "ana" }], nextCursor: null },
           },
         ]}
         createRole={vi.fn(async () => null)}
@@ -35,6 +35,7 @@ const list = (properties: Partial<ApplicationRoleListProperties> = {}) =>
         deleteRoleAction={vi.fn(async () => null)}
         addAccountRole={vi.fn(async () => null)}
         removeAccountRole={vi.fn(async () => null)}
+        readRoleMemberPage={vi.fn()}
         {...properties}
       />
     </ToastProvider>,
@@ -80,4 +81,10 @@ test("a new Role shows at once (its ways and accounts once created); deleting on
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Staff" })));
   expect(deleteRole).toHaveBeenCalledWith({ applicationId: "app", identifier: "staff" });
   expect(screen.queryByText("Staff")).toBeNull();
+});
+
+test("a paged list of Roles ends with its mark, and a skeleton while the next page is on its way", () => {
+  list({ more: { loading: true, sentinel: <span data-testid="mark" /> } });
+  expect(screen.getByTestId("mark")).toBeTruthy();
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
 });

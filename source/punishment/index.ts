@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
@@ -11,6 +11,11 @@ import type {
   PunishmentRoleRemove,
 } from "@sharadox/account-web-library/punishment/type";
 import type { ApplicationActor } from "@sharadox/account-web-library/role/type";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
+
+/** No id: a list that must not be empty for `in`. */
+const NO_ID = "00000000-0000-7000-8000-000000000000";
 
 const owns = async (database: Kysely<AccountDatabase>, { actorAccountId, applicationId }: ApplicationActor) =>
   (await ownedApplication(database, { accountId: actorAccountId, applicationId })) !== undefined;
@@ -129,30 +134,35 @@ export async function removePunishmentRole(
 
 /**
  * An Application's Punishments, by identifier, each with the Roles it gives.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const punishments = await listPunishments(database, { applicationId }); // [{ id, identifier: "ban", roleIdentifiers: ["ban"] }]
  */
 export async function listPunishments(
   database: Kysely<AccountDatabase>,
-  { applicationId }: { applicationId: string },
-): Promise<DefinedPunishment[]> {
-  const punishments = await database
-    .selectFrom("punishment")
-    .select(["id", "identifier"])
-    .where("application_id", "=", applicationId)
-    .orderBy((expression) => expression.fn("lower", ["identifier"]))
-    .execute();
+  { applicationId, ...page }: { applicationId: string } & PageInput,
+): Promise<Page<DefinedPunishment>> {
+  const { items: punishments, nextCursor } = await readPage(
+    database.selectFrom("punishment").select(["id", "identifier"]).where("application_id", "=", applicationId),
+    [
+      { expression: sql`lower(identifier)`, direction: "asc", type: "text" },
+      { expression: sql.ref("id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
   const roles = await database
     .selectFrom("punishment_role")
     .innerJoin("role", "role.id", "punishment_role.role_id")
     .select(["punishment_role.punishment_id", "role.identifier"])
     .where("role.application_id", "=", applicationId)
+    .where("punishment_role.punishment_id", "in", [...punishments.map(({ id }) => id), NO_ID])
     .orderBy((expression) => expression.fn("lower", ["role.identifier"]))
     .execute();
-  return punishments.map(({ id, identifier }) => ({
+  const items = punishments.map(({ id, identifier }) => ({
     id,
     identifier,
     roleIdentifiers: roles.filter(({ punishment_id }) => punishment_id === id).map((role) => role.identifier),
   }));
+  return { items, nextCursor };
 }

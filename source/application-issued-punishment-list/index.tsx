@@ -27,6 +27,7 @@ export function ApplicationIssuedPunishmentList({
   rules,
   issuePunishment,
   liftPunishment,
+  more,
 }: ApplicationIssuedPunishmentListProperties) {
   const list = useOptimisticList(punishments, (punishment) => punishment.issuedPunishmentId);
   const [rule, setRule] = useState(rules[0]?.identifier ?? "");
@@ -39,6 +40,7 @@ export function ApplicationIssuedPunishmentList({
   return (
     <IdentifierList
       locale={locale}
+      more={more}
       title={say(text.issuedPunishments, locale)}
       description={say(text.issuedPunishmentsText, locale)}
       addLabel={say(text.issuePunishment, locale)}

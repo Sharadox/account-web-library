@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { accountLanguage } from "@sharadox/account-web-library/account-language";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
@@ -20,6 +20,8 @@ import type {
 import { kindId } from "@sharadox/account-web-library/kind";
 import { isSystemIdentifier } from "@sharadox/account-web-library/system-identifier-check";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
  * Puts a Communication in an account's bell in an Application it has an Application Account in (the `application`
@@ -117,15 +119,16 @@ export async function communicate(
 
 /**
  * The Communications in an account's bell in an Application, newest first, each with when it was read (null: unread).
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const communications = await listApplicationCommunications(database, { accountId, applicationId });
  */
 export async function listApplicationCommunications(
   database: Kysely<AccountDatabase>,
-  { accountId, applicationId }: { accountId: string; applicationId: string },
-): Promise<ApplicationCommunication[]> {
-  const rows = await database
+  { accountId, applicationId, ...page }: { accountId: string; applicationId: string } & PageInput,
+): Promise<Page<ApplicationCommunication>> {
+  const query = database
     .selectFrom("application_communication")
     .innerJoin("communication", "communication.id", "application_communication.communication_id")
     .leftJoin(
@@ -140,16 +143,24 @@ export async function listApplicationCommunications(
       "application_communication_read.created_at as read_at",
     ])
     .where("application_communication.account_id", "=", accountId)
-    .where("application_communication.application_id", "=", applicationId)
-    .orderBy("application_communication.created_at", "desc")
-    .orderBy("application_communication.id", "desc")
-    .execute();
-  return rows.map(({ id, identifier, created_at, read_at }) => ({
-    id,
-    identifier,
-    createdAt: created_at,
-    readAt: read_at,
-  }));
+    .where("application_communication.application_id", "=", applicationId);
+  const { items, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql.ref("application_communication.created_at"), direction: "desc", type: "timestamp" },
+      { expression: sql.ref("application_communication.id"), direction: "desc", type: "uuid" },
+    ],
+    page,
+  );
+  return {
+    items: items.map(({ id, identifier, created_at, read_at }) => ({
+      id,
+      identifier,
+      createdAt: created_at,
+      readAt: read_at,
+    })),
+    nextCursor,
+  };
 }
 
 const owned = async (database: Kysely<AccountDatabase>, accountId: string, applicationCommunicationId: string) =>
@@ -160,6 +171,32 @@ const owned = async (database: Kysely<AccountDatabase>, accountId: string, appli
     .where("id", "=", applicationCommunicationId)
     .where("account_id", "=", accountId)
     .executeTakeFirst()) !== undefined;
+
+/**
+ * How many of an account's Communications in an Application (its bell) are unread: the bell's badge, whatever page
+ * the bell shows.
+ *
+ * @example
+ * const unread = await countUnreadApplicationCommunications(database, { accountId, applicationId });
+ */
+export async function countUnreadApplicationCommunications(
+  database: Kysely<AccountDatabase>,
+  { accountId, applicationId }: { accountId: string; applicationId: string },
+): Promise<number> {
+  const { count } = await database
+    .selectFrom("application_communication")
+    .leftJoin(
+      "application_communication_read",
+      "application_communication_read.application_communication_id",
+      "application_communication.id",
+    )
+    .select((expression) => expression.fn.countAll<string>().as("count"))
+    .where("application_communication.account_id", "=", accountId)
+    .where("application_communication.application_id", "=", applicationId)
+    .where("application_communication_read.id", "is", null)
+    .executeTakeFirstOrThrow();
+  return Number(count);
+}
 
 /**
  * Marks one of the Communications in the account's bell read (the first time counts).

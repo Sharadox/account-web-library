@@ -2,6 +2,8 @@ import type { AccountLocale } from "@sharadox/account-web-library/account-words/
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ListedAccessAction } from "@sharadox/account-web-library/access-list/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
+import type { Page } from "@sharadox/account-web-library/page/type";
+import type { PageRead } from "@sharadox/account-web-library/paged-list/type";
 
 /** An Access as the list shows it (`listAccesses`, its dates as ISO strings). */
 export interface ListedAccessView {
@@ -20,7 +22,9 @@ export interface ListedAccessView {
 export interface AccessPanelProperties {
   locale: AccountLocale;
   /** The account's Accesses, on their way. */
-  accesses: Promise<ListedAccessView[]>;
+  accesses: Promise<Page<ListedAccessView>>;
+  /** Reads the next page of Accesses (a server action around `listAccesses`), as the list's end scrolls near. */
+  readAccessPage: PageRead<ListedAccessView>;
   /** The words of Application and Action keys. */
   words: IdentifierWords;
   /** The server action around `deleteAccess`. */

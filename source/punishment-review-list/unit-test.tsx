@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { PunishmentReviewList } from "@sharadox/account-web-library/punishment-review-list";
 import type {
@@ -8,7 +9,10 @@ import type {
   PunishmentReviewView,
 } from "@sharadox/account-web-library/punishment-review-list/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const review = (id: string, decided = false): PunishmentReviewView => ({
   id,
@@ -26,9 +30,10 @@ const list = (properties: Partial<PunishmentReviewListProperties>) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <PunishmentReviewList
       locale="en"
-      punishmentReviews={Promise.resolve([review("1"), review("2"), review("3", true)])}
+      punishmentReviews={Promise.resolve({ items: [review("1"), review("2"), review("3", true)], nextCursor: null })}
       words={{ "shop.spam": "No Spam", shop: "Shop" }}
       decidePunishmentReview={vi.fn(async () => null)}
+      readPunishmentReviewPage={vi.fn()}
       {...properties}
     />
   </ToastProvider>
@@ -69,6 +74,25 @@ test("each review: the Rule, the Application, who, when and why; Uphold and Lift
 });
 
 test("nothing to decide", async () => {
-  await act(async () => render(list({ punishmentReviews: Promise.resolve([]) })));
+  await act(async () => render(list({ punishmentReviews: Promise.resolve({ items: [], nextCursor: null }) })));
   expect(screen.getByText("No Punishment Reviews to decide.")).toBeTruthy();
+});
+
+test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
+  const scroll = stubScroll();
+  let finish: (page: { items: PunishmentReviewView[]; nextCursor: null }) => void = () => {};
+  const readPunishmentReviewPage = vi.fn(
+    () => new Promise<{ items: PunishmentReviewView[]; nextCursor: null }>((resolve) => (finish = resolve)),
+  );
+  await act(async () =>
+    render(
+      list({ readPunishmentReviewPage, punishmentReviews: Promise.resolve({ items: [review("1")], nextCursor: "2" }) }),
+    ),
+  );
+  act(() => scroll.reveal());
+  expect(readPunishmentReviewPage).toHaveBeenCalledWith("2");
+  expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+  await act(async () => finish({ items: [review("9")], nextCursor: null }));
+  expect(screen.getByText("Statement 9")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });

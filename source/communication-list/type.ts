@@ -1,6 +1,8 @@
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 import type { IdentifierWords } from "@sharadox/account-web-library/identifier-words/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
+import type { Page } from "@sharadox/account-web-library/page/type";
+import type { PageRead } from "@sharadox/account-web-library/paged-list/type";
 
 /** One of the account's Contacts, and whether a Communication goes to it. */
 export interface CommunicationContactView {
@@ -28,7 +30,9 @@ export type CommunicationSwitch = { identifier: string; enabled: boolean } & (
 export interface CommunicationListProperties {
   locale: AccountLocale;
   /** Every Communication the Application sends, with whether the account turned it off, on its way. */
-  communications: Promise<CommunicationView[]>;
+  communications: Promise<Page<CommunicationView>>;
+  /** Reads the next page (a server action around `listCommunicationSettings`), as the list's end scrolls near. */
+  readCommunicationSettingPage: PageRead<CommunicationView>;
   /** The words of Communication identifiers. */
   words: IdentifierWords;
   /** The server action around `enableCommunication` and `disableCommunication`, for one type or one Contact. */

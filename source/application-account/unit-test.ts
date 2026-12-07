@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { readAccess } from "@sharadox/account-web-library/access-read";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
@@ -31,18 +32,21 @@ async function applications() {
 test("an account's Application Accounts, the hosting one and those it owns marked, made when it uses an Application", async () => {
   const { server } = test_;
   const { owner, ana, hostingId, shopId } = await applications();
-  expect(await listApplicationAccounts(server, { accountId: ana.accountId })).toEqual([
+  expect((await listApplicationAccounts(server, { accountId: ana.accountId })).items).toEqual([
     { applicationId: hostingId, identifier: "example", createdAt: expect.any(Date), hosting: true, owned: false },
   ]);
   await createAccess(server.database, { accountId: ana.accountId, applicationId: shopId });
   expect(
-    (await listApplicationAccounts(server, { accountId: ana.accountId })).map(({ identifier }) => identifier),
+    (await listApplicationAccounts(server, { accountId: ana.accountId })).items.map(({ identifier }) => identifier),
   ).toEqual(["example", "shop"]);
   await createAccess(server.database, { accountId: owner.accountId, applicationId: shopId });
-  expect(await listApplicationAccounts(server, { accountId: owner.accountId })).toEqual([
+  expect((await listApplicationAccounts(server, { accountId: owner.accountId })).items).toEqual([
     { applicationId: hostingId, identifier: "example", createdAt: expect.any(Date), hosting: true, owned: true },
     { applicationId: shopId, identifier: "shop", createdAt: expect.any(Date), hosting: false, owned: true },
   ]);
+  expect(
+    await readPagesOfOne((page) => listApplicationAccounts(server, { accountId: owner.accountId, ...page })),
+  ).toEqual((await listApplicationAccounts(server, { accountId: owner.accountId })).items);
 });
 
 test("deleting one takes everything the account has in that Application, never a Punishment; signing in again makes a new one", async () => {
@@ -92,7 +96,7 @@ test("deleting one takes everything the account has in that Application, never a
   expect(await database.selectFrom("application_communication").select("id").execute()).toEqual([]);
   expect(await database.selectFrom("issued_punishment").select("id").execute()).toEqual([{ id: issuedPunishmentId }]);
   expect(
-    (await listApplicationAccounts(server, { accountId: ana.accountId })).map(({ identifier }) => identifier),
+    (await listApplicationAccounts(server, { accountId: ana.accountId })).items.map(({ identifier }) => identifier),
   ).toEqual(["example"]);
   // Signing in to the shop again makes a fresh one.
   await createAccess(database, { accountId: ana.accountId, applicationId: shopId });

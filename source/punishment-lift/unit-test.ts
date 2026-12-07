@@ -80,7 +80,7 @@ test("lifting tells the account (punishment-lifted), in its bell and by Email, e
     { address: "ana@example.com", content: { kind: "punishment-lifted", application: "shop" } },
   ]);
   expect(
-    (await listApplicationCommunications(database, { accountId: ana, applicationId: accountApplicationId })).map(
+    (await listApplicationCommunications(database, { accountId: ana, applicationId: accountApplicationId })).items.map(
       ({ identifier, createdAt }) => ({ identifier, createdAt }),
     ),
   ).toContainEqual({ identifier: "punishment-lifted", createdAt: new Date(7_000) });

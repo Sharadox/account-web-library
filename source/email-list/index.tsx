@@ -14,6 +14,8 @@ import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import { useSolutions } from "@sharadox/account-web-library/solution-prepare";
 import styles from "./index.module.scss";
 import type { EmailCodeSent, EmailListProperties, ListedEmail } from "@sharadox/account-web-library/email-list/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
+import type { Page } from "@sharadox/account-web-library/page/type";
 
 type Actions = Omit<EmailListProperties, "emails">;
 
@@ -170,13 +172,15 @@ function EmailCard({
 }
 
 /** The list once the Emails are there, with its instant changes. */
-function LoadedEmails({ emails, ...actions }: EmailListProperties) {
+function LoadedEmails({ emails, readEmailPage, ...actions }: EmailListProperties) {
   const { locale, removeEmail, setRequired } = actions;
-  const listed = use(emails);
+  const first = use(emails);
+  const pages = usePagedList(first, readEmailPage, ({ contactId }) => contactId);
+  const listed = pages.items!;
   const run = useScreenAction(locale);
   // Emails being removed (hidden at once), and one just added (shown at once) while `over` is still the list given.
   const [removing, setRemoving] = useState<string[]>([]);
-  const [added, setAdded] = useState<{ address: string; over: ListedEmail[] } | null>(null);
+  const [added, setAdded] = useState<{ address: string; over: Page<ListedEmail> } | null>(null);
 
   const remove = async (contactId: string) => {
     setRemoving((before) => [...before, contactId]);
@@ -202,7 +206,12 @@ function LoadedEmails({ emails, ...actions }: EmailListProperties) {
             />
           </li>
         ))}
-        {added && Object.is(added.over, listed) && (
+        {pages.loading && (
+          <li>
+            <EmailCard locale={locale} />
+          </li>
+        )}
+        {added && Object.is(added.over, first) && (
           <li>
             <EmailCard
               locale={locale}
@@ -218,7 +227,8 @@ function LoadedEmails({ emails, ...actions }: EmailListProperties) {
           </li>
         )}
       </ul>
-      <EmailAdd {...actions} onAdded={(address) => setAdded({ address, over: listed })} />
+      {pages.sentinel}
+      <EmailAdd {...actions} onAdded={(address) => setAdded({ address, over: first })} />
     </>
   );
 }
@@ -227,7 +237,8 @@ function LoadedEmails({ emails, ...actions }: EmailListProperties) {
  * The account's Emails, each a Contact and an Authentication Method, one card each: its address, when it was added, a
  * Required switch (flips at once, back if refused) and Remove (gone at once, back if refused: the last Email stays).
  * "Add Email" opens the form; the code sent to the new address goes in the code dialog, with its countdowns to expiry
- * and to a new code. Codes need a proof of work, solved invisibly in the background.
+ * and to a new code. Codes need a proof of work, solved invisibly in the background. A page at a time: the next as
+ * the list's end scrolls near.
  *
  * @example
  * <EmailList locale="en" emails={readEmails()} challenge={challenge} requestEmail={requestEmail} confirmEmail={confirmEmail} removeEmail={removeEmail} setRequired={setRequired} />

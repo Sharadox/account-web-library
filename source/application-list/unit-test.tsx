@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { ApplicationList } from "@sharadox/account-web-library/application-list";
 import type { ApplicationDetail, ApplicationListProperties } from "@sharadox/account-web-library/application-list/type";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -20,21 +24,29 @@ const shop: ApplicationDetail = {
   id: "app",
   identifier: "shop",
   createdAt: "2026-07-01T12:05:00.000Z",
-  actions: [],
-  roles: [],
-  rules: [],
-  returnAddresses: [],
+  actions: { items: [], nextCursor: null },
+  roles: { items: [], nextCursor: null },
+  rules: { items: [], nextCursor: null },
+  returnAddresses: { items: [], nextCursor: null },
   hasSecret: false,
   languages: ["en"],
-  punishments: [],
-  issuedPunishments: [],
+  punishments: { items: [], nextCursor: null },
+  issuedPunishments: { items: [], nextCursor: null },
 };
 
 const list = (properties: Partial<ApplicationListProperties>) => (
   <ToastProvider label="Communications" dismissLabel="Dismiss">
     <ApplicationList
       locale="en"
-      applications={Promise.resolve([shop])}
+      applications={Promise.resolve({ items: [shop], nextCursor: null })}
+      readApplicationPage={vi.fn()}
+      readActionPage={vi.fn()}
+      readRolePage={vi.fn()}
+      readRoleMemberPage={vi.fn()}
+      readPunishmentPage={vi.fn()}
+      readRulePage={vi.fn()}
+      readIssuedPunishmentPage={vi.fn()}
+      readReturnAddressPage={vi.fn()}
       words={{ shop: "Shop" }}
       createApplication={action}
       deleteApplication={action}
@@ -81,7 +93,11 @@ test("each Application in its own card with its identifier, creation date and ev
 test("a new Application shows at once (what it defines once the page has it); deleting one is confirmed first", async () => {
   const createApplication = vi.fn(async () => null);
   const deleteApplication = vi.fn(async () => null);
-  await act(async () => render(list({ createApplication, deleteApplication, applications: Promise.resolve([]) })));
+  await act(async () =>
+    render(
+      list({ createApplication, deleteApplication, applications: Promise.resolve({ items: [], nextCursor: null }) }),
+    ),
+  );
   expect(screen.getByText("No Applications yet.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Create Application" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "x".repeat(101) } });
@@ -99,4 +115,18 @@ test("a new Application shows at once (what it defines once the page has it); de
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Application" })));
   expect(deleteApplication).toHaveBeenCalledWith("app");
   expect(screen.queryByText("Shop")).toBeNull();
+});
+
+test("Applications come a page at a time as the list's end scrolls near", async () => {
+  const scroll = stubScroll();
+  const readApplicationPage = vi.fn(async () => ({
+    items: [{ ...shop, id: "app2", identifier: "blog" }],
+    nextCursor: null,
+  }));
+  await act(async () =>
+    render(list({ readApplicationPage, applications: Promise.resolve({ items: [shop], nextCursor: "2" }) })),
+  );
+  await act(async () => scroll.reveal());
+  expect(readApplicationPage).toHaveBeenCalledWith("2");
+  expect(screen.getByText("blog")).toBeTruthy();
 });

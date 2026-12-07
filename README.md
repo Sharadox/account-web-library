@@ -388,6 +388,35 @@ punishmentReviewId, outcome: "upheld" | "lifted" })` (lifted: the issued Punishm
 - `/punishment-description`: `describePunishments(punishments, locale, name?)` ("Ban for 7 days", "Permanent Ban"),
   `punishmentWord(words, identifier, locale, applicationIdentifier?)`.
 
+## Paging
+
+Every list is read a page at a time, never whole: `listAccesses`, `listApplicationAccounts`, `listAuthenticationMethods`
+(`kind: "email" | "authenticator-application"` for one kind), `listApplicationCommunications`,
+`listCommunicationSettings`, `listAccountRoles`, `listOwnedApplications`, `listActions`, `listApplicationRoles`,
+`listRoleMembers` (new: a Role's accounts given by hand, owner only), `listPunishments`, `listRules`,
+`listIssuedPunishments`, `listPunishmentReviews` and `listApplicationAddresses` take `{ cursor?, limit? }` beside their
+input and return `Page<Item>` (`/page/type`): `{ items, nextCursor }`, `nextCursor` null after the last page. A page holds
+100 items (`PAGE_SIZE`) unless `limit` asks for fewer; a `limit` outside 1–100 or a cursor that isn't the list's throws
+`PageInputError` (`reason: "limit" | "cursor"`; check a caller's cursor first with `isCursor`). The cursor is opaque
+(base64url of the last item's order keys); each list keeps its order (newest first, or by identifier), with the
+UUIDv7 id last so it never ties, and times exactly as Postgres keeps them. `/page` also has `readPage(query, keys,
+input)` for any Kysely query and `readEveryPage(read)` for what truly needs a whole list (an export, the methods that
+confirm it's you). Not paged: an Application's languages (never more than the system knows), and the small lists
+inside one item (a Role's links to ways, a Rule's Punishments, an Access's Actions, a Communication's Emails).
+`countUnreadApplicationCommunications(database, { accountId, applicationId })` gives the bell's badge whatever page
+it shows.
+
+On screen every list shows its first page and loads the next as its end scrolls near: `usePagedList(page, readPage,
+identify)` (`/paged-list`) → `{ items, loading, sentinel }` (a refreshed first page keeps the pages after it), with
+`PageSentinel` (`/page-sentinel`, an IntersectionObserver mark) at the list's end and a skeleton shaped like the list's
+cards while a page is on its way. Each list component takes its first page as a `Promise<Page<Item>>` and a server
+action for the next: `readAccessPage`, `readApplicationAccountPage`, `readEmailPage`,
+`readAuthenticatorApplicationPage`, `readCommunicationPage`, `readCommunicationSettingPage`, `readAccountRolePage`,
+`readRulePage`, `readPunishmentReviewPage`, `readApplicationPage`; an Application's parts take `readActionPage`,
+`readRolePage`, `readRoleMemberPage`, `readPunishmentPage`, `readRulePage`, `readIssuedPunishmentPage`,
+`readReturnAddressPage` (`{ applicationId, cursor }`), and the parts that choose from another list (a Role's ways, a
+Punishment's Roles, a Rule's Punishments) choose from what is loaded of it.
+
 ## Building blocks
 
 `/one-time-code` (`createOneTimeCode`, `hashOneTimeCode`, `matchesOneTimeCode`), `/totp` (`createTotpSecret`,
@@ -466,29 +495,29 @@ changeName(name) })`; `IdentifierCard({ locale, identifier: Promise<string>, ide
 setAccountIdentifier(value) })` (copy button, live availability); `LanguageCard({ locale, language: Promise<{ language,
 languages }>, changeLanguage(language) })` (the account's one language for everything sent to it, chosen among
   the current Application's; `languageName(identifier, locale)`); `RoleList({ locale, roles:
-Promise<AccountRole[]>, words })` (the account's Roles in each Application; never the Index one).
-- **Authentication:** `EmailList({ locale, emails: Promise<ListedEmail[]>, challenge, requestEmail({ address, solution
+Promise<Page<AccountRole>>, readAccountRolePage, words })` (the account's Roles in each Application; never the Index one).
+- **Authentication:** `EmailList({ locale, emails: Promise<Page<ListedEmail>>, readEmailPage, challenge, requestEmail({ address, solution
 }) → { status: "sent", contactId, expiresAt, resendAt } | refusal, confirmEmail({ contactId, code, required }),
 removeEmail(contactId), setRequired({ authenticationMethodId, required }) })`;
-  `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<{ authenticationMethodId, required,
-createdAt }[]>, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
+  `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<Page<{ authenticationMethodId, required,
+createdAt }>>, readAuthenticatorApplicationPage, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
 confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticatorApplication(id), setRequired })`
   (QR code from `QrCode({ value, label })`, `/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
-- **Access:** `AccessPanel({ locale, accesses: Promise<ListedAccessView[]>, words, deleteAccess(accessId),
+- **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
 deleteAllAccesses() })` (creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
 actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ applicationIdentifier,
 authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`
   (the Access's one Application first, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
   a copy button).
-- **Communications:** `CommunicationInbox({ locale, communications: Promise<{ id, identifier, createdAt, readAt }[]>,
+- **Communications:** `CommunicationInbox({ locale, communications: Promise<Page<{ id, identifier, createdAt, readAt }>>, readCommunicationPage,
 words, markRead(ids), deleteCommunication(id) })`; `CommunicationList({ locale, communications:
-Promise<CommunicationView[]>, words, setCommunication({ identifier, enabled, type: "application" } | { …, type:
+Promise<Page<CommunicationView>>, readCommunicationSettingPage, words, setCommunication({ identifier, enabled, type: "application" } | { …, type:
 "contact", contactId }) })` (a switch for the Application and one per Email, for the types each goes on; Authentication
   Codes locked on; the site passes `listCommunicationSettings`).
-- **Application Accounts:** `ApplicationAccountList({ locale, applicationAccounts: Promise<ListedApplicationAccount[]>,
+- **Application Accounts:** `ApplicationAccountList({ locale, applicationAccounts: Promise<Page<ListedApplicationAccount>>, readApplicationAccountPage,
 deleteApplicationAccount(applicationId) })` (Delete asks first; none for the hosting Application).
-- **Applications:** `ApplicationList({ locale, applications: Promise<ApplicationDetail[]>, words, createApplication(identifier),
+- **Applications:** `ApplicationList({ locale, applications: Promise<Page<ApplicationDetail>>, readApplicationPage, words, createApplication(identifier),
 deleteApplication(applicationId), …ApplicationActions })` (`/application-list/type`: Actions with their ways
   and each way's Authentication, Roles with a Permission, a Prohibition or neither per Action · way and the accounts
   given them, Punishments with the Roles they give, Rules with their Punishments and durations, the Punishments it
@@ -497,7 +526,7 @@ deleteApplication(applicationId), …ApplicationActions })` (`/application-list/
   `RoleActionList`, `RoleMemberList`, `ApplicationPunishmentList`, `ApplicationRuleList`,
   `ApplicationIssuedPunishmentList`, `ApplicationLanguageList`, `ApplicationAddressList`,
   `ApplicationSecretCard`, `IdentifierList` (`/identifier-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`);
-  `PunishmentReviewList({ locale, punishmentReviews: Promise<PunishmentReviewView[]>, words, decidePunishmentReview({
+  `PunishmentReviewList({ locale, punishmentReviews: Promise<Page<PunishmentReviewView>>, readPunishmentReviewPage, words, decidePunishmentReview({
 punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
 - **Data:** `DownloadPanel({ locale, href })`; `AccountDeleteCard({ locale, identifier: Promise<string>,
 deleteAccount() })` (the Identifier typed to confirm; the Applications it owns go too).
@@ -518,7 +547,7 @@ addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right 
   and the account's Roles (never the Index one); forms post `account` (empty: every account).
   `CommunicationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteCommunication(id),
 inboxHref })`.
-- `RuleList({ locale, applicationIdentifier, rules: Promise<{ id, identifier, punishments }[]>, words })`: the public
+- `RuleList({ locale, applicationIdentifier, rules: Promise<Page<{ id, identifier, punishments }>>, readRulePage, words })`: the public
   Rules of an Application with their Punishments (`describePunishments(punishments, locale)`,
   `/punishment-description`: "No Punishment" / "Sem Punição", or each joined by " · ").
 - `AuthorizationScreen({ locale, request: Promise<{ applicationIdentifier, returnHost, account: { name, identifier,

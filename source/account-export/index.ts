@@ -3,6 +3,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type { AccountExport } from "@sharadox/account-web-library/account-export/type";
 import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import { listAccesses } from "@sharadox/account-web-library/access-list";
+import { readEveryPage } from "@sharadox/account-web-library/page";
 import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import { listAccountRoles } from "@sharadox/account-web-library/role";
 
@@ -60,14 +61,14 @@ export async function exportAccount(
     .orderBy("authentication_method.id")
     .execute();
   // Every Access kept, expired ones too until the daily cleanup, oldest first.
-  const accesses = (await listAccesses(database, { accountId, now: 0 })).reverse();
+  const accesses = (await readEveryPage((page) => listAccesses(database, { accountId, now: 0, ...page }))).reverse();
   const authenticated = await database
     .selectFrom("access_authentication")
     .innerJoin("access", "access.id", "access_authentication.access_id")
     .select(["access_authentication.access_id", "access_authentication.authenticated_at"])
     .where("access.account_id", "=", accountId)
     .execute();
-  const roles = await listAccountRoles(database, { accountId, includeIndex: true });
+  const roles = await readEveryPage((page) => listAccountRoles(database, { accountId, includeIndex: true, ...page }));
   const applications = await database
     .selectFrom("application")
     .select(["identifier", "created_at"])

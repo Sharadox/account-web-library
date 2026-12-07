@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type {
   CommunicationDisable,
@@ -10,6 +10,8 @@ import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { kindId } from "@sharadox/account-web-library/kind";
 import { isSystemIdentifier } from "@sharadox/account-web-library/system-identifier-check";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /** The identifier of Communications about Authentication Codes (required: never turned off; only to Contacts). */
 export const AUTHENTICATION_CODE_COMMUNICATION = "authentication-code";
@@ -150,6 +152,7 @@ export async function enableCommunication(
  * Every Communication the system knows, in order, each with whether it is required, whether it is on in an
  * Application (null: never sent there, as Authentication Codes) and for each of the account's Contacts (null: never
  * sent to Contacts): what the Communications screen lists.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const settings = await listCommunicationSettings(database, { accountId, applicationId });
@@ -157,15 +160,20 @@ export async function enableCommunication(
  */
 export async function listCommunicationSettings(
   database: Kysely<AccountDatabase>,
-  { accountId, applicationId }: { accountId: string; applicationId: string },
-): Promise<CommunicationView[]> {
-  const [communications, types, contacts, applicationOff, contactOff] = await Promise.all([
-    database
-      .selectFrom("communication")
-      .leftJoin("required_communication", "required_communication.communication_id", "communication.id")
-      .select(["communication.id", "communication.identifier", "required_communication.id as required"])
-      .orderBy("communication.identifier")
-      .execute(),
+  { accountId, applicationId, ...page }: { accountId: string; applicationId: string } & PageInput,
+): Promise<Page<CommunicationView>> {
+  const [{ items: communications, nextCursor }, types, contacts, applicationOff, contactOff] = await Promise.all([
+    readPage(
+      database
+        .selectFrom("communication")
+        .leftJoin("required_communication", "required_communication.communication_id", "communication.id")
+        .select(["communication.id", "communication.identifier", "required_communication.id as required"]),
+      [
+        { expression: sql.ref("communication.identifier"), direction: "asc", type: "text" },
+        { expression: sql.ref("communication.id"), direction: "asc", type: "uuid" },
+      ],
+      page,
+    ),
     database
       .selectFrom("communication_communication_type")
       .innerJoin(
@@ -199,7 +207,7 @@ export async function listCommunicationSettings(
     types.some((row) => row.communication_id === communicationId && row.identifier === type);
   const offInApplication = new Set(applicationOff.map(({ communication_id }) => communication_id));
   const offForContact = new Set(contactOff.map((row) => `${row.account_contact_id} ${row.communication_id}`));
-  return communications.map(({ id, identifier, required }) => ({
+  const items = communications.map(({ id, identifier, required }) => ({
     identifier,
     required: required !== null,
     application: on(id, "application") ? !offInApplication.has(id) : null,
@@ -211,6 +219,7 @@ export async function listCommunicationSettings(
         }))
       : null,
   }));
+  return { items, nextCursor };
 }
 
 /**

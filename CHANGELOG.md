@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.17.0
+
+Paging on every list: list functions take { cursor?, limit? } (1–100, default 100) and return Page<Item> = { items, nextCursor }; /page (readPage, readEveryPage, PageInputError, isCursor, PAGE_SIZE); listRoleMembers; listAuthenticationMethods kind filter; countUnreadApplicationCommunications; usePagedList + PageSentinel; every list component takes Promise<Page<Item>> and a read<Thing>Page server action and loads the next 100 on scroll with a skeleton
+
 ## 0.16.0
 
 Migrations are a deploy step: migrateAccountSystem(database) applies the protection and account migrations (run it from the build, before the new code serves anyone), checkAccountSystemMigrations(database) says what is pending without changing anything, and prepareAccountSystem no longer migrates.

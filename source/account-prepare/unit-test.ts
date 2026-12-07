@@ -50,7 +50,7 @@ test("the owner's account, the Application and its public Rules, the same howeve
   });
   expect(again).toEqual(first);
   expect(await identifiers()).toEqual(["ana"]);
-  expect(await listRules(context.server.database, { applicationId: first!.applicationId })).toEqual([
+  expect((await listRules(context.server.database, { applicationId: first!.applicationId })).items).toEqual([
     { id: expect.any(String), identifier: "spam", punishments: [{ identifier: "ban", seconds: null }] },
   ]);
 });

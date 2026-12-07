@@ -110,3 +110,23 @@ test("without a title, only the description and Add; deleting what can't be undo
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(onDelete).toHaveBeenCalledOnce();
 });
+
+test("a paged list ends with its mark, and a skeleton row while the next page is on its way", () => {
+  const { container, rerender } = list({ more: { loading: false, sentinel: <span data-testid="mark" /> } });
+  expect(screen.getByTestId("mark")).toBeTruthy();
+  expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+  rerender(
+    <IdentifierList
+      locale="en"
+      addLabel="Add Action"
+      fieldLabel="Identifier"
+      emptyLabel="None yet."
+      items={[{ id: "a", name: "A", pending: false }]}
+      onAdd={vi.fn()}
+      onDelete={vi.fn()}
+      more={{ loading: true, sentinel: null }}
+    />,
+  );
+  expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});

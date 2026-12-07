@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { listAuthenticationMethods } from "@sharadox/account-web-library/authentication-method";
@@ -32,7 +33,7 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
       .execute();
     return method;
   });
-  const methods = await listAuthenticationMethods(memory.database, { accountId: ana.accountId });
+  const methods = (await listAuthenticationMethods(memory.database, { accountId: ana.accountId })).items;
   expect(methods).toEqual([
     {
       id: ana.authenticationMethodId,
@@ -52,4 +53,16 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
     },
     { id: device.id, kind: "authenticator-application", required: false, createdAt: device.created_at },
   ]);
+  expect(
+    await readPagesOfOne((page) => listAuthenticationMethods(memory.database, { accountId: ana.accountId, ...page })),
+  ).toEqual(methods);
+  expect(
+    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, kind: "email" })).items.map(
+      ({ id }) => id,
+    ),
+  ).toEqual([methods[0]!.id, methods[1]!.id]);
+  expect(
+    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, kind: "authenticator-application" }))
+      .items,
+  ).toEqual([methods[2]]);
 });

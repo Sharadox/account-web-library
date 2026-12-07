@@ -54,7 +54,7 @@ test("a code for a registered return address, exchanged once with its PKCE verif
   const issued = await issue();
   if (!issued.issued) throw new Error(issued.reason);
   expect(issued.expiresAt).toEqual(new Date(60_000));
-  expect(await listAccountRoles(context.server.database, { accountId: ana, includeIndex: true })).toEqual([
+  expect((await listAccountRoles(context.server.database, { accountId: ana, includeIndex: true })).items).toEqual([
     { applicationIdentifier: "shop", roleIdentifier: "index" },
   ]);
   expect((await issue()).issued).toBe(true);

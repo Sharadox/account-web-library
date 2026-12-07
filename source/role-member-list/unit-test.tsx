@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { RoleMemberList } from "@sharadox/account-web-library/role-member-list";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 test("the accounts given the Role; one given it by Identifier shows at once, and can have it taken away once the page knows it", async () => {
   const addAccountRole = vi.fn(async () => null);
@@ -16,7 +20,7 @@ test("the accounts given the Role; one given it by Identifier shows at once, and
         application={{ id: "app", identifier: "shop" }}
         words={{}}
         roleIdentifier="staff"
-        members={[{ accountId: "a", name: "Ana Silva", identifier: "Ana" }]}
+        members={{ items: [{ accountId: "a", name: "Ana Silva", identifier: "Ana" }], nextCursor: null }}
         addAccountRole={addAccountRole}
         removeAccountRole={removeAccountRole}
       />
@@ -36,4 +40,29 @@ test("the accounts given the Role; one given it by Identifier shows at once, and
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete Ana Silva" })));
   expect(removeAccountRole).toHaveBeenCalledWith({ applicationId: "app", roleIdentifier: "staff", accountId: "a" });
   expect(screen.queryByText("Ana Silva")).toBeNull();
+});
+
+test("the accounts come a page at a time as the list's end scrolls near", async () => {
+  const scroll = stubScroll();
+  const readRoleMemberPage = vi.fn(async () => ({
+    items: [{ accountId: "b", name: "Bea", identifier: "bea" }],
+    nextCursor: null,
+  }));
+  render(
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
+      <RoleMemberList
+        locale="en"
+        application={{ id: "app", identifier: "shop" }}
+        words={{}}
+        roleIdentifier="staff"
+        members={{ items: [{ accountId: "a", name: "Ana", identifier: "ana" }], nextCursor: "2" }}
+        readRoleMemberPage={readRoleMemberPage}
+        addAccountRole={vi.fn(async () => null)}
+        removeAccountRole={vi.fn(async () => null)}
+      />
+    </ToastProvider>,
+  );
+  await act(async () => scroll.reveal());
+  expect(readRoleMemberPage).toHaveBeenCalledWith({ applicationId: "app", roleIdentifier: "staff", cursor: "2" });
+  expect(screen.getByText("Bea")).toBeTruthy();
 });

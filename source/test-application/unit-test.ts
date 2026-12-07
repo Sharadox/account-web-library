@@ -33,7 +33,7 @@ test("an Action with its ways, some requiring Authentication", async () => {
     requiring: ["delete"],
   });
   const plain = await createTestAction(memory.database, { applicationId, identifier: "post" });
-  expect(await listActions(memory.database, { applicationId })).toEqual([
+  expect((await listActions(memory.database, { applicationId })).items).toEqual([
     {
       id: order,
       identifier: "order",

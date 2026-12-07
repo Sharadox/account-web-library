@@ -10,11 +10,14 @@ import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type { AccessPanelProperties, ListedAccessView } from "@sharadox/account-web-library/access-panel/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
+import type { Page } from "@sharadox/account-web-library/page/type";
 
-type Shown = Omit<AccessPanelProperties, "accesses"> & { accesses?: ListedAccessView[] };
+type Shown = Omit<AccessPanelProperties, "accesses"> & { accesses?: Page<ListedAccessView> };
 
 /** The list, with its Accesses or (still on their way) one card of skeletons with its buttons disabled. */
-function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }: Shown) {
+function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses, readAccessPage }: Shown) {
+  const pages = usePagedList(accesses, readAccessPage, ({ id }) => id);
   const run = useScreenAction(locale);
   const [deleting, setDeleting] = useState<string[]>([]);
   const [deleted, setDeleted] = useState<string[]>([]);
@@ -22,7 +25,7 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }
   const text = ACCOUNT_WORDS.access;
   const common = ACCOUNT_WORDS.common;
   const loading = accesses === undefined;
-  const shown = accesses?.filter(({ id }) => !deleted.includes(id));
+  const shown = pages.items?.filter(({ id }) => !deleted.includes(id));
 
   const remove = async (id: string) => {
     setDeleting((ids) => [...ids, id]);
@@ -46,7 +49,7 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }
 
   const card = (access: ListedAccessView | undefined, index: number) => {
     const busy = access !== undefined && deleting.includes(access.id);
-    const skeleton = <SkeletonValue width="16ch" {...(index === 0 ? { label: say(common.loading, locale) } : {})} />;
+    const skeleton = <SkeletonValue width="16ch" {...(index <= 0 ? { label: say(common.loading, locale) } : {})} />;
     return (
       <article key={access?.id ?? index} className={styles.item} aria-busy={busy || undefined}>
         <Card
@@ -111,6 +114,8 @@ function AccessView({ locale, accesses, words, deleteAccess, deleteAllAccesses }
       ) : (
         shown!.map(card)
       )}
+      {pages.loading && card(undefined, -1)}
+      {pages.sentinel}
       <div className={styles.footer}>
         <Button look="danger" icon="sign-out" disabled={loading} pending={signingOut} onClick={() => void signOutAll()}>
           {say(text.signOutAll, locale)}
@@ -128,7 +133,7 @@ function LoadedAccesses({ accesses, ...properties }: AccessPanelProperties) {
 /**
  * The account's Accesses, one card each: when it was created and when it expires ("No Expiration"), the current one
  * marked, the Application it was given to, and its specific Actions (or everything the account's Roles
- * allow). Delete shows a loader on the card at once and takes it away once done (a refusal brings it back and says
+ * allow), a page at a time (the next as the list's end scrolls near). Delete shows a loader on the card at once and takes it away once done (a refusal brings it back and says
  * why); Sign Out of All deletes every one. The cards show at once; the values stream in.
  *
  * @example

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { defineAction } from "@sharadox/account-web-library/action";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
@@ -10,6 +11,7 @@ import {
   findActionWayId,
   listAccountRoles,
   listApplicationRoles,
+  listRoleMembers,
   removeAccountRole,
   setRoleAction,
 } from "@sharadox/account-web-library/role";
@@ -59,14 +61,14 @@ test("Roles permit or prohibit ways of Actions; accounts are given them by hand;
   });
   await addAccountRole(database, { ...actor, roleIdentifier: "STAFF", accountId: member });
   await addAccountRole(database, { ...actor, roleIdentifier: "index", accountId: member });
-  expect(await listAccountRoles(database, { accountId: member })).toEqual([
+  expect((await listAccountRoles(database, { accountId: member })).items).toEqual([
     { applicationIdentifier: "shop", roleIdentifier: "staff" },
   ]);
-  expect(await listAccountRoles(database, { accountId: member, includeIndex: true })).toEqual([
+  expect((await listAccountRoles(database, { accountId: member, includeIndex: true })).items).toEqual([
     { applicationIdentifier: "shop", roleIdentifier: "index" },
     { applicationIdentifier: "shop", roleIdentifier: "staff" },
   ]);
-  expect(await listApplicationRoles(database, { applicationId })).toEqual([
+  expect((await listApplicationRoles(database, { applicationId })).items).toEqual([
     {
       id: expect.any(String),
       identifier: "index",
@@ -83,17 +85,55 @@ test("Roles permit or prohibit ways of Actions; accounts are given them by hand;
       memberCount: 1,
     },
   ]);
+  expect(await readPagesOfOne((page) => listApplicationRoles(database, { applicationId, ...page }))).toEqual(
+    (await listApplicationRoles(database, { applicationId })).items,
+  );
+  expect(
+    await readPagesOfOne((page) => listAccountRoles(database, { accountId: member, includeIndex: true, ...page })),
+  ).toEqual([
+    { applicationIdentifier: "shop", roleIdentifier: "index" },
+    { applicationIdentifier: "shop", roleIdentifier: "staff" },
+  ]);
   expect(await deleteRoleAction(database, { ...link, way: "delete" })).toEqual({ deleted: true });
   expect(await deleteRoleAction(database, { ...link, way: "delete" })).toEqual({ deleted: false, reason: "none" });
   expect(await removeAccountRole(database, { ...actor, roleIdentifier: "staff", accountId: member })).toEqual({
     removed: true,
   });
-  expect((await listApplicationRoles(database, { applicationId }))[1]).toMatchObject({
+  expect((await listApplicationRoles(database, { applicationId })).items[1]).toMatchObject({
     actions: [{ actionIdentifier: "refund", way: "read", effect: "prohibition" }],
     memberCount: 0,
   });
   expect(await deleteRole(database, { ...actor, identifier: "staff" })).toEqual({ deleted: true });
   expect(await deleteRole(database, { ...actor, identifier: "staff" })).toEqual({ deleted: false, reason: "none" });
+});
+
+test("a Role's members, a page at a time in the order they were given it, for the Application's owner only", async () => {
+  const { database } = context.server;
+  const actor = { actorAccountId: owner, applicationId };
+  const cara = (await createTestAccount(database, "cara")).accountId;
+  await createRole(database, { ...actor, identifier: "staff" });
+  await addAccountRole(database, { ...actor, roleIdentifier: "staff", accountId: cara });
+  await addAccountRole(database, { ...actor, roleIdentifier: "staff", accountId: member });
+  const whole = await listRoleMembers(database, { ...actor, roleIdentifier: "STAFF" });
+  expect(whole).toEqual({
+    items: [
+      { accountId: cara, name: "cara", identifier: "cara" },
+      { accountId: member, name: "bea", identifier: "bea" },
+    ],
+    nextCursor: null,
+  });
+  expect(
+    await readPagesOfOne(
+      async (page) => (await listRoleMembers(database, { ...actor, roleIdentifier: "staff", ...page }))!,
+    ),
+  ).toEqual(whole!.items);
+  expect(await listRoleMembers(database, { ...actor, roleIdentifier: "none" })).toEqual({
+    items: [],
+    nextCursor: null,
+  });
+  expect(
+    await listRoleMembers(database, { actorAccountId: member, applicationId, roleIdentifier: "staff" }),
+  ).toBeUndefined();
 });
 
 test("the Index Role can't be made or deleted by hand; identifiers are checked; unknown Roles and ways refused", async () => {

@@ -12,6 +12,7 @@ import type {
   ApplicationAccountListProperties,
   ListedApplicationAccount,
 } from "@sharadox/account-web-library/application-account-list/type";
+import { usePagedList } from "@sharadox/account-web-library/paged-list";
 
 type Locale = ApplicationAccountListProperties["locale"];
 
@@ -59,8 +60,14 @@ function LoadedApplicationAccounts({
   locale,
   applicationAccounts,
   deleteApplicationAccount,
+  readApplicationAccountPage,
 }: ApplicationAccountListProperties) {
-  const listed = use(applicationAccounts);
+  const pages = usePagedList(
+    use(applicationAccounts),
+    readApplicationAccountPage,
+    ({ applicationId }) => applicationId,
+  );
+  const listed = pages.items!;
   const run = useScreenAction(locale);
   const [asking, setAsking] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string[]>([]);
@@ -91,8 +98,14 @@ function LoadedApplicationAccounts({
               />
             </li>
           ))}
+          {pages.loading && (
+            <li>
+              <ApplicationAccountCard locale={locale} />
+            </li>
+          )}
         </ul>
       )}
+      {pages.sentinel}
       <Dialog
         open={asking !== null}
         onClose={() => setAsking(null)}
@@ -118,7 +131,8 @@ function LoadedApplicationAccounts({
 /**
  * The account's Application Accounts (the Applications it uses), one card each: since when, marked when the account
  * owns the Application, and Delete, which asks first and then takes it away at once (back if refused). The hosting
- * Application's has no Delete: it goes only with the whole account.
+ * Application's has no Delete: it goes only with the whole account. A page at a time: the next as the list's end
+ * scrolls near.
  *
  * @example
  * <ApplicationAccountList locale="en" applicationAccounts={read()} deleteApplicationAccount={deleteOne} />

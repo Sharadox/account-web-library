@@ -1,4 +1,5 @@
 import { insertFile } from "@sharadox/account-web-library/file-record";
+import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication, deleteApplication, listOwnedApplications } from "@sharadox/account-web-library/application";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -21,12 +22,17 @@ test("creates an Application with its Index Role, given to the owner", async () 
     .select(["role.identifier", "role.application_id", "account_role.account_id"])
     .execute();
   expect(roles).toEqual([{ identifier: "index", application_id: result.applicationId, account_id: ana.accountId }]);
-  expect(await listOwnedApplications(database, { accountId: ana.accountId })).toEqual([
+  expect((await listOwnedApplications(database, { accountId: ana.accountId })).items).toEqual([
     { id: result.applicationId, identifier: "shop", createdAt: new Date(1_000) },
   ]);
   expect((await createApplication(database, { ownerAccountId: ana.accountId, identifier: "blog" })).created).toBe(true);
   expect(
-    (await listOwnedApplications(database, { accountId: ana.accountId })).map(({ identifier }) => identifier),
+    (await listOwnedApplications(database, { accountId: ana.accountId })).items.map(({ identifier }) => identifier),
+  ).toEqual(["blog", "shop"]);
+  expect(
+    (await readPagesOfOne((page) => listOwnedApplications(database, { accountId: ana.accountId, ...page }))).map(
+      ({ identifier }) => identifier,
+    ),
   ).toEqual(["blog", "shop"]);
 });
 

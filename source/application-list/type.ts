@@ -5,6 +5,8 @@ import type { Effect, RoleAction } from "@sharadox/account-web-library/role/type
 import type { RulePunishment } from "@sharadox/account-web-library/rule/type";
 import type { Way } from "@sharadox/account-web-library/way/type";
 import type { ScreenAnswer, ScreenRefusal } from "@sharadox/account-web-library/screen-action/type";
+import type { Page } from "@sharadox/account-web-library/page/type";
+import type { PageMore, PageRead } from "@sharadox/account-web-library/paged-list/type";
 
 /** An Action an Application defines, with its ways. */
 export interface ApplicationActionView {
@@ -22,12 +24,12 @@ export interface RoleMemberView {
   identifier: string;
 }
 
-/** An Application's Role, its links to ways of Actions, and the accounts given it by hand (none listed for `index`). */
+/** An Application's Role, its links to ways of Actions, and the first page of the accounts given it by hand (none listed for `index`). */
 export interface RoleView {
   id: string;
   identifier: string;
   actions: RoleAction[];
-  members: RoleMemberView[];
+  members: Page<RoleMemberView>;
 }
 
 /** A Rule and the Punishments it carries. */
@@ -56,21 +58,45 @@ export interface ApplicationIssuedPunishmentView {
   reviewCount: number;
 }
 
-/** An Application its owner manages, with everything it defines (dates as ISO strings). */
+/** An Application its owner manages, with the first page of each list it defines (dates as ISO strings). */
 export interface ApplicationDetail {
   id: string;
   identifier: string;
   createdAt: string;
-  actions: ApplicationActionView[];
-  roles: RoleView[];
-  punishments: ApplicationPunishmentView[];
-  rules: ApplicationRuleView[];
-  returnAddresses: string[];
+  actions: Page<ApplicationActionView>;
+  roles: Page<RoleView>;
+  punishments: Page<ApplicationPunishmentView>;
+  rules: Page<ApplicationRuleView>;
+  returnAddresses: Page<string>;
   hasSecret: boolean;
-  /** The languages it speaks, English first. */
+  /** The languages it speaks, English first (never more than the system knows: not paged). */
   languages: string[];
   /** The Punishments it issued, newest first. */
-  issuedPunishments: ApplicationIssuedPunishmentView[];
+  issuedPunishments: Page<ApplicationIssuedPunishmentView>;
+}
+
+/** Reads the next page of one of an Application's lists (server actions around the list functions). */
+type ApplicationPageRead<Item> = (input: { applicationId: string; cursor: string }) => Promise<Page<Item>>;
+
+/** The server actions that read the next page of each of an Application's lists. */
+export interface ApplicationPageReads {
+  readActionPage: ApplicationPageRead<ApplicationActionView>;
+  readRolePage: ApplicationPageRead<RoleView>;
+  readRoleMemberPage: (input: {
+    applicationId: string;
+    roleIdentifier: string;
+    cursor: string;
+  }) => Promise<Page<RoleMemberView>>;
+  readPunishmentPage: ApplicationPageRead<ApplicationPunishmentView>;
+  readRulePage: ApplicationPageRead<ApplicationRuleView>;
+  readIssuedPunishmentPage: ApplicationPageRead<ApplicationIssuedPunishmentView>;
+  readReturnAddressPage: ApplicationPageRead<string>;
+}
+
+/** A part of an Application's management that lists one of its paged lists. */
+export interface PagedPartProperties {
+  /** The list's end (`usePagedList`): its mark, and a skeleton while the next page is on its way. */
+  more?: PageMore;
 }
 
 /** The server actions that change an Application (each around the account system's function of the same name). */
@@ -151,10 +177,12 @@ export interface ApplicationPartProperties {
   words: IdentifierWords;
 }
 
-export interface ApplicationListProperties extends ApplicationActions {
+export interface ApplicationListProperties extends ApplicationActions, ApplicationPageReads {
   locale: AccountLocale;
-  /** The Applications the account owns, with their details, on their way (not awaited: the list shows at once). */
-  applications: Promise<ApplicationDetail[]>;
+  /** The first page of the Applications the account owns, with their details, on its way (not awaited: the list shows at once). */
+  applications: Promise<Page<ApplicationDetail>>;
+  /** Reads the next page of Applications. */
+  readApplicationPage: PageRead<ApplicationDetail>;
   words: IdentifierWords;
   createApplication: (identifier: string) => Promise<ScreenAnswer>;
   deleteApplication: (applicationId: string) => Promise<ScreenAnswer>;

@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type {
   ApplicationAddressAdd,
@@ -7,6 +7,8 @@ import type {
 } from "@sharadox/account-web-library/application-address/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { isReturnAddress } from "@sharadox/account-web-library/return-address-check";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
  * Registers a return address for Sign In with… (only the owner): an absolute https address (http only on
@@ -52,19 +54,22 @@ export async function removeApplicationAddress(
 
 /**
  * An Application's return addresses, in order.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const addresses = await listApplicationAddresses(database, { applicationId });
  */
 export async function listApplicationAddresses(
   database: Kysely<AccountDatabase>,
-  { applicationId }: { applicationId: string },
-): Promise<string[]> {
-  const rows = await database
-    .selectFrom("application_address")
-    .select("address")
-    .where("application_id", "=", applicationId)
-    .orderBy("address")
-    .execute();
-  return rows.map(({ address }) => address);
+  { applicationId, ...page }: { applicationId: string } & PageInput,
+): Promise<Page<string>> {
+  const { items, nextCursor } = await readPage(
+    database.selectFrom("application_address").select("address").where("application_id", "=", applicationId),
+    [
+      { expression: sql.ref("address"), direction: "asc", type: "text" },
+      { expression: sql.ref("id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
+  return { items: items.map(({ address }) => address), nextCursor };
 }

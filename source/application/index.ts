@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import { identifierConflict } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
@@ -11,6 +11,8 @@ import { ownedApplication } from "@sharadox/account-web-library/application-owne
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { removeFiles } from "@sharadox/account-web-library/file-delete";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
  * Creates an Application owned by an account, with its Index Role (identifier `index`, which every account
@@ -45,21 +47,30 @@ export function createApplication(
 
 /**
  * The Applications an account owns, by identifier.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const applications = await listOwnedApplications(database, { accountId });
  */
 export async function listOwnedApplications(
   database: Kysely<AccountDatabase>,
-  { accountId }: { accountId: string },
-): Promise<OwnedApplication[]> {
-  const rows = await database
-    .selectFrom("application")
-    .select(["id", "identifier", "created_at"])
-    .where("owner_account_id", "=", accountId)
-    .orderBy("identifier")
-    .execute();
-  return rows.map(({ id, identifier, created_at }) => ({ id, identifier, createdAt: created_at }));
+  { accountId, ...page }: { accountId: string } & PageInput,
+): Promise<Page<OwnedApplication>> {
+  const { items, nextCursor } = await readPage(
+    database
+      .selectFrom("application")
+      .select(["id", "identifier", "created_at"])
+      .where("owner_account_id", "=", accountId),
+    [
+      { expression: sql.ref("identifier"), direction: "asc", type: "text" },
+      { expression: sql.ref("id"), direction: "asc", type: "uuid" },
+    ],
+    page,
+  );
+  return {
+    items: items.map(({ id, identifier, created_at }) => ({ id, identifier, createdAt: created_at })),
+    nextCursor,
+  };
 }
 
 /**

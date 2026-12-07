@@ -72,7 +72,7 @@ test("sets up the server's Application once: Actions and ways, the Index Role, t
     identifier: "example",
     owner_account_id: owner.accountId,
   });
-  const actions = await listActions(database, { applicationId: first.applicationId });
+  const actions = (await listActions(database, { applicationId: first.applicationId })).items;
   expect(
     actions.map(({ identifier, ways }) => ({
       identifier,
@@ -80,7 +80,7 @@ test("sets up the server's Application once: Actions and ways, the Index Role, t
     })),
   ).toEqual(ACCOUNT_ACTIONS);
   const wayCount = ACCOUNT_ACTIONS.reduce((count, { ways }) => count + Object.keys(ways).length, 0);
-  const roles = await listApplicationRoles(database, { applicationId: first.applicationId });
+  const roles = (await listApplicationRoles(database, { applicationId: first.applicationId })).items;
   const index = roles.find(({ identifier }) => identifier === "index")!;
   expect(index.memberCount).toBe(2);
   expect(index.actions).toHaveLength(wayCount);
@@ -91,12 +91,12 @@ test("sets up the server's Application once: Actions and ways, the Index Role, t
   expect(ban.actions.every(({ effect }) => effect === "prohibition")).toBe(true);
   for (const { actionIdentifier, way } of BAN_EXCEPTIONS)
     expect(ban.actions).not.toContainEqual({ actionIdentifier, way, effect: "prohibition" });
-  expect(await listPunishments(database, { applicationId: first.applicationId })).toEqual([
+  expect((await listPunishments(database, { applicationId: first.applicationId })).items).toEqual([
     { id: expect.any(String), identifier: "ban", roleIdentifiers: ["ban"] },
   ]);
   // An account made later gets the Index Role through createAccount's applicationIdentifier.
   await createTestAccount(database, "bea", { applicationIdentifier: "example" });
-  const after = await listApplicationRoles(database, { applicationId: first.applicationId });
+  const after = (await listApplicationRoles(database, { applicationId: first.applicationId })).items;
   expect(after.find(({ identifier }) => identifier === "index")!.memberCount).toBe(3);
 });
 

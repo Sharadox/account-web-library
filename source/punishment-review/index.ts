@@ -1,10 +1,12 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import type {
   PunishmentReviewRequest,
   PunishmentReviewSummary,
 } from "@sharadox/account-web-library/punishment-review/type";
+import { readPage } from "@sharadox/account-web-library/page";
+import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /** The most Punishment Reviews one Punishment can have. */
 export const PUNISHMENT_REVIEW_LIMIT = 2;
@@ -46,15 +48,16 @@ export async function requestPunishmentReview(
 
 /**
  * The Punishment Reviews of the Applications an account owns: those still to decide first, then the newest.
+ * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
  * const reviews = await listPunishmentReviews(database, { actorAccountId });
  */
 export async function listPunishmentReviews(
   database: Kysely<AccountDatabase>,
-  { actorAccountId }: { actorAccountId: string },
-): Promise<PunishmentReviewSummary[]> {
-  const rows = await database
+  { actorAccountId, ...page }: { actorAccountId: string } & PageInput,
+): Promise<Page<PunishmentReviewSummary>> {
+  const query = database
     .selectFrom("punishment_review")
     .innerJoin("issued_punishment", "issued_punishment.id", "punishment_review.issued_punishment_id")
     .innerJoin("punishment", "punishment.id", "issued_punishment.punishment_id")
@@ -78,11 +81,17 @@ export async function listPunishmentReviews(
         .limit(1)
         .as("identifier"),
     ])
-    .where("application.owner_account_id", "=", actorAccountId)
-    .orderBy((expression) => expression("punishment_review_decision.id", "is not", null))
-    .orderBy("punishment_review.created_at", "desc")
-    .execute();
-  return rows.map((row) => ({
+    .where("application.owner_account_id", "=", actorAccountId);
+  const { items: rows, nextCursor } = await readPage(
+    query,
+    [
+      { expression: sql`punishment_review_decision.id is not null`, direction: "asc", type: "boolean" },
+      { expression: sql.ref("punishment_review.created_at"), direction: "desc", type: "timestamp" },
+      { expression: sql.ref("punishment_review.id"), direction: "desc", type: "uuid" },
+    ],
+    page,
+  );
+  const items = rows.map((row) => ({
     id: row.id,
     issuedPunishmentId: row.issued_punishment_id,
     applicationIdentifier: row.application_identifier,
@@ -91,6 +100,7 @@ export async function listPunishmentReviews(
     identifier: row.identifier,
     statement: row.statement,
     createdAt: row.created_at,
-    decision: row.decided_at === null ? null : { outcome: "upheld", decidedAt: row.decided_at },
+    decision: row.decided_at === null ? null : { outcome: "upheld" as const, decidedAt: row.decided_at },
   }));
+  return { items, nextCursor };
 }

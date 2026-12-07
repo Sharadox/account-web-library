@@ -30,6 +30,7 @@ export function ApplicationRuleList({
   punishments,
   defineRule,
   deleteRule,
+  more,
 }: ApplicationRuleListProperties) {
   const list = useOptimisticList(rules, (rule) => rule.identifier);
   const [choices, setChoices] = useState<ReadonlyMap<string, PunishmentChoice>>(new Map());
@@ -41,6 +42,7 @@ export function ApplicationRuleList({
   return (
     <IdentifierList
       locale={locale}
+      more={more}
       title={say(text.rules, locale)}
       addLabel={say(text.addRule, locale)}
       fieldLabel={say(text.identifier, locale)}
