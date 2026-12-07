@@ -124,11 +124,11 @@ requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a reg
 and migration table lives in the Postgres schema `index` (migration `0005-index-schema` moves them there and drops
 `public`).
 
-Every table (but the migration and protection libraries' own: `account_migration`, `protection_migration`,
-`rate_limit_bucket`, `spending_cap_usage`, `used_challenge`) has `create_at` (default now), `create_by`,
+Every table (the migration and protection libraries' own too, since `0008-audit-everywhere`) has `create_at` (default now), `create_by`,
 `last_update_at` and `last_update_by`, kept by its `audit` trigger: the "by" columns are the Application Account in the
 transaction-local setting `index.actor`, null for a system job and set null when that Application Account goes; an
-update that changes nothing else is no change. `/actor`: `asActor(database, { accountId, applicationId }, (database,
+update that changes nothing else is no change. A time that must follow a row's creation does: an
+`issued_punishment_end` ends after its issued Punishment's `create_at`, an `access_expiry` after its Access's. `/actor`: `asActor(database, { accountId, applicationId }, (database,
 applicationAccountId) => work)` runs `work` in a transaction acting as the account's Application Account there (throws
 when it has none); `readActor(database)`. Server code acting for a person runs inside it.
 

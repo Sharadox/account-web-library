@@ -23,6 +23,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     accountId: ana.accountId,
     applicationId: await createTestApplication(database, ana.accountId),
     expiresAt: new Date(1_000),
+    now: 0,
   });
   await createAccess(database, {
     accountId: ana.accountId,

@@ -75,7 +75,7 @@ const ROLE_AND_WAY_ACTIONS: readonly (readonly [string, string, string] | readon
   ["account-addition", null, null],
 ];
 
-/** The tables 0007 leaves to the libraries that own them: no audit columns there. */
+/** The tables 0007 left to the libraries that own them, which 0008 gives the audit columns too. */
 const ROLE_AND_WAY_UNAUDITED = [
   "account_migration",
   "protection_migration",
@@ -1570,6 +1570,42 @@ export const accountMigrations: Migration[] = [
     // stands for a fact, and who made and changed every row.
     name: "0007-role-and-way",
     sql: roleAndWay,
+  },
+  {
+    name: "0008-audit-everywhere",
+    sql: `
+      -- Every table keeps who made and last changed each row, and when: the migration and protection libraries' too
+      -- (their own writes go on unchanged; the trigger fills the columns). Their own times (applied_at, updated_at)
+      -- stay: those libraries write them.
+      select audit_columns(tablename) from pg_tables where schemaname = 'index'
+        and tablename in (${ROLE_AND_WAY_UNAUDITED.map(quote).join(", ")});
+
+      -- A time that must come after a row's creation does.
+      create function after_creation() returns trigger
+      language plpgsql set search_path = index as $$
+      declare made timestamptz;
+      declare later timestamptz;
+      begin
+        if tg_table_name = 'issued_punishment_end' then
+          select create_at into made from issued_punishment where id = new.issued_punishment_id;
+          later := new.ends_at;
+          if later <= made then
+            raise exception 'an issued punishment ends after it is issued' using errcode = '23514';
+          end if;
+        else
+          select create_at into made from access where id = new.access_id;
+          later := new.expires_at;
+          if later <= made then
+            raise exception 'an access expires after it is made' using errcode = '23514';
+          end if;
+        end if;
+        return new;
+      end $$;
+      create trigger issued_punishment_end_after_creation before insert or update on issued_punishment_end
+        for each row execute function after_creation();
+      create trigger access_expiry_after_creation before insert or update on access_expiry
+        for each row execute function after_creation();
+    `,
   },
 ];
 
