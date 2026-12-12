@@ -1,7 +1,10 @@
 "use client";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
-import { DEFAULT_LANGUAGE, storedLanguage } from "@sharadox/account-web-library/language";
+import { DEFAULT_LANGUAGE, languageIdentifier } from "@sharadox/account-web-library/language";
+
+/** A typed BCP 47 tag as its base language (`PT-pt` → `pt`), or undefined when it isn't one. */
+const baseLanguage = (value: string) => languageIdentifier(value)?.split("-")[0];
 import { languageName } from "@sharadox/account-web-library/language-card";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -9,7 +12,8 @@ import type { ApplicationLanguageListProperties } from "@sharadox/account-web-li
 
 /**
  * The languages an Application speaks, each by its name with its tag; English is always spoken, so it can't be
- * deleted. Add checks the language as it's typed (English or Portuguese, by BCP 47 tag). Changes show at once and go back if refused.
+ * deleted. Add checks the language as it's typed (a BCP 47 tag, taken as its base language); the server refuses one the
+ * account system hasn't (`language-invalid`). Changes show at once and go back if refused.
  *
  * @example
  * <ApplicationLanguageList locale="en" application={{ id, identifier }} words={words} languages={["en", "pt"]} setLanguages={…} />
@@ -37,7 +41,7 @@ export function ApplicationLanguageList({
       fieldLabel={say(text.language, locale)}
       fieldTip={say(text.languageTip, locale)}
       validate={(value) =>
-        storedLanguage(value) === undefined ? explainRefusal({ reason: "language-invalid" }, locale) : null
+        baseLanguage(value) === undefined ? explainRefusal({ reason: "language-invalid" }, locale) : null
       }
       emptyLabel=""
       items={list.items.map(({ item, pending }) => ({
@@ -48,7 +52,7 @@ export function ApplicationLanguageList({
         locked: item === DEFAULT_LANGUAGE,
       }))}
       onAdd={(value) => {
-        const language = storedLanguage(value)!;
+        const language = baseLanguage(value)!;
         void list.add(language, () =>
           run(() => setLanguages({ applicationId, languages: [...current, language] }), common.added),
         );

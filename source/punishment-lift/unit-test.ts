@@ -77,7 +77,7 @@ test("lifting tells the account (punishment-lifted), in its bell and by Email, e
   context.communications.length = 0;
   await lifted.deliver();
   expect(context.communications.map(({ address, content }) => ({ address, content }))).toEqual([
-    { address: "ana@example.com", content: { kind: "punishment-lifted", application: "shop" } },
+    { address: "ana@example.com", content: { type: "punishment-lifted", application: "shop" } },
   ]);
   expect(
     (await listApplicationCommunications(database, { accountId: ana, applicationId: accountApplicationId })).items.map(

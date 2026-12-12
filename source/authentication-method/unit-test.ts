@@ -37,7 +37,7 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
   expect(methods).toEqual([
     {
       id: ana.authenticationMethodId,
-      kind: "email",
+      type: "email",
       contactId: ana.contactId,
       address: "ana@example.com",
       required: false,
@@ -45,24 +45,24 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
     },
     {
       id: expect.any(String),
-      kind: "email",
+      type: "email",
       contactId: second.contactId,
       address: "second@example.com",
       required: true,
       createdAt: expect.any(Date),
     },
-    { id: device.id, kind: "authenticator-application", required: false, createdAt: device.created_at },
+    { id: device.id, type: "authenticator-application", required: false, createdAt: device.created_at },
   ]);
   expect(
     await readPagesOfOne((page) => listAuthenticationMethods(memory.database, { accountId: ana.accountId, ...page })),
   ).toEqual(methods);
   expect(
-    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, kind: "email" })).items.map(
+    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, type: "email" })).items.map(
       ({ id }) => id,
     ),
   ).toEqual([methods[0]!.id, methods[1]!.id]);
   expect(
-    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, kind: "authenticator-application" }))
+    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, type: "authenticator-application" }))
       .items,
   ).toEqual([methods[2]]);
 });

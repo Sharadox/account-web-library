@@ -50,7 +50,7 @@ test("signing in, once complete, creates an Access without specific Authorizatio
   const ana = await createTestAccount(test_.server.database, "ana");
   const started = await startAuthentication(test_.server, {
     solution: await createTestSolution(test_.server, 0),
-    identification: { kind: "identifier", value: "ana" },
+    identification: { type: "identifier", value: "ana" },
     now: 0,
   });
   if (started.status !== "started") throw new Error(started.reason);
@@ -100,7 +100,7 @@ test("signing in, once complete, creates an Access without specific Authorizatio
 test("an Email without an account must create one first", async () => {
   const started = await startAuthentication(test_.server, {
     solution: await createTestSolution(test_.server, 0),
-    identification: { kind: "email", address: "zed@example.com" },
+    identification: { type: "email", address: "zed@example.com" },
     now: 0,
   });
   if (started.status !== "started") throw new Error(started.reason);
@@ -158,7 +158,7 @@ test("refuses a missing, invalid or reused proof of work, signing in or for an A
   await createTestAccount(test_.server.database, "ana");
   const started = await startAuthentication(test_.server, {
     solution: await createTestSolution(test_.server, 0),
-    identification: { kind: "identifier", value: "ana" },
+    identification: { type: "identifier", value: "ana" },
     now: 0,
   });
   if (started.status !== "started") throw new Error(started.reason);

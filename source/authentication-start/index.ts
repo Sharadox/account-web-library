@@ -21,7 +21,7 @@ const nonce = () => randomBytes(16).toString("base64url");
  * (`requestAuthenticationCode`). See `authenticationChoices` for what is offered.
  *
  * @example
- * const result = await startAuthentication(server, { identification: { kind: "email", address }, solution });
+ * const result = await startAuthentication(server, { identification: { type: "email", address }, solution });
  */
 export async function startAuthentication(
   server: AccountServer,
@@ -30,7 +30,7 @@ export async function startAuthentication(
     solution,
     now = Date.now(),
   }: {
-    identification: { kind: "identifier"; value: string } | { kind: "email"; address: string };
+    identification: { type: "identifier"; value: string } | { type: "email"; address: string };
     /** The page's solved proof of work. */
     solution: Solution;
     now?: number;
@@ -38,14 +38,14 @@ export async function startAuthentication(
 ): Promise<AuthenticationStart> {
   if (!(await checkProofOfWork(server, { solution, now }))) return { status: "refused", reason: "proof" };
   const base = { purpose: "sign-in" as const, nonce: nonce(), proven: [], sent: {} };
-  if (identification.kind === "email") {
+  if (identification.type === "email") {
     let address: string;
     try {
       address = normalizeEmail(identification.address);
     } catch {
       return { status: "refused", reason: "address" };
     }
-    const state: AuthenticationState = { ...base, identification: { kind: "email", address }, accountId: null };
+    const state: AuthenticationState = { ...base, identification: { type: "email", address }, accountId: null };
     return { status: "started", view: await authenticationView(server, state, now) };
   }
   const check = checkIdentifier(identification.value);
@@ -58,7 +58,7 @@ export async function startAuthentication(
     .executeTakeFirst();
   const state: AuthenticationState = {
     ...base,
-    identification: { kind: "identifier", value: identification.value },
+    identification: { type: "identifier", value: identification.value },
     accountId: owner?.account_id ?? null,
   };
   return { status: "started", view: await authenticationView(server, state, now) };
@@ -83,7 +83,7 @@ export async function startActionAuthentication(
     {
       purpose: "action",
       nonce: nonce(),
-      identification: { kind: "access" },
+      identification: { type: "access" },
       accountId: access.accountId,
       accessId: access.id,
       proven: [],

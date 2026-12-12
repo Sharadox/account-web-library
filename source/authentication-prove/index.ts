@@ -43,7 +43,7 @@ export async function proveAuthenticationMethod(
   if (!limit.allowed) return { status: "refused", reason: "rate-limit", retryAfterSeconds: limit.retryAfterSeconds };
   const { subject } = choice;
   let next: AuthenticationState;
-  if (subject.kind === "decoy") {
+  if (subject.type === "decoy") {
     const sentAt = state.sent[reference];
     if (sentAt === undefined || sentAt + AUTHENTICATION_CODE_LIFETIME_SECONDS * 1000 <= now)
       return { status: "refused", reason: "none" };
@@ -61,7 +61,7 @@ export async function proveAuthenticationMethod(
       { secret: deriveSecret(server.secret, "rate-limit"), now },
     );
     return { status: "refused", reason: attempt.allowed ? "incorrect" : "none" };
-  } else if (subject.kind === "identifying-email") {
+  } else if (subject.type === "identifying-email") {
     const contact = await findEmailContact(server.database, subject.address);
     if (!contact) return { status: "refused", reason: "none" };
     const verification = await verifyAuthenticationCode(server.database, {
@@ -83,7 +83,7 @@ export async function proveAuthenticationMethod(
     }
   } else {
     const { method } = subject;
-    if (method.kind === "email") {
+    if (method.type === "email") {
       const verification = await verifyAuthenticationCode(server.database, {
         contactId: method.contactId,
         code,

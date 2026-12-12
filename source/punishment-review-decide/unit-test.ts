@@ -99,7 +99,7 @@ test("lifted deletes the Punishment, its reviews with it; the account is told ei
   expect(context.communications.map(({ address, content }) => ({ address, content }))).toEqual([
     {
       address: "ana@example.com",
-      content: { kind: "punishment-review-decided", application: "shop", outcome: "lifted" },
+      content: { type: "punishment-review-decided", application: "shop", outcome: "lifted" },
     },
   ]);
   expect(await database.selectFrom("application_communication").select("account_id").execute()).toEqual([

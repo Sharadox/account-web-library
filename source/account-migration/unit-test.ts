@@ -91,6 +91,8 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0011-ban-exception-add",
     "0012-access-kind",
     "0013-type-table",
+    "0014-access-type-authentication",
+    "0015-language-record",
   ]);
   const tables = await sql<{
     name: string;
@@ -113,8 +115,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "account_avatar",
     "account_contact",
     "account_identifier",
-    "account_language_english",
-    "account_language_portuguese",
+    "account_language",
     "account_migration",
     "account_role",
     "action",
@@ -128,8 +129,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "application_communication",
     "application_communication_disabled",
     "application_communication_read",
-    "application_language_english",
-    "application_language_portuguese",
+    "application_language",
     "application_secret",
     "authentication_code",
     "authentication_method",
@@ -164,6 +164,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "issued_punishment_contact",
     "issued_punishment_end",
     "issued_punishment_identifier",
+    "language",
     "protection_migration",
     "punishment",
     "punishment_review",
@@ -201,6 +202,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "application",
     "branch",
     "communication",
+    "language",
     "punishment",
     "role",
     "rule",
@@ -208,7 +210,15 @@ test("applies once, tracked in its own table, creating exactly the model's table
   const typeColumns = await sql<{ name: string }>`select table_name || '.' || column_name as name
     from information_schema.columns where table_schema = 'index'
       and column_name ~ '(type|kind|stage|outcome|language|area|thing)(_id)?$' order by 1`.execute(memory.database);
-  expect(typeColumns.rows).toEqual([]);
+  // Languages are records (rows anyone may use without a migration), linked by id like Roles.
+  expect(typeColumns.rows).toEqual([
+    { name: "account_language.language_id" },
+    { name: "application_language.language_id" },
+  ]);
+  expect(await memory.database.selectFrom("language").select("identifier").orderBy("identifier").execute()).toEqual([
+    { identifier: "en" },
+    { identifier: "pt" },
+  ]);
   expect(
     await memory.database.selectFrom("communication").select("identifier").orderBy("identifier").execute(),
   ).toEqual(
@@ -860,25 +870,82 @@ test("a required method, a way needing authentication and an account's language 
     ways: ["read", "delete"],
     requiring: ["delete"],
   });
-  // Languages: one table each, for the Applications that speak it and the accounts that chose it (at most one each).
-  await memory.database.insertInto("application_language_english").values({ application_id: shop }).execute();
-  await memory.database.insertInto("application_language_portuguese").values({ application_id: shop }).execute();
+  // Languages are rows of the language table: an Application speaks some (each once), and an account has exactly
+  // one, English from its creation until it chooses another, switchable inside a transaction.
+  const language = async (identifier: string) =>
+    (
+      await memory.database
+        .selectFrom("language")
+        .select("id")
+        .where("identifier", "=", identifier)
+        .executeTakeFirstOrThrow()
+    ).id;
+  const english = await language("en");
+  const portuguese = await language("pt");
+  await memory.database
+    .insertInto("application_language")
+    .values([
+      { application_id: shop, language_id: english },
+      { application_id: shop, language_id: portuguese },
+    ])
+    .execute();
   expect(
     await failure(() =>
-      memory.database.insertInto("application_language_english").values({ application_id: shop }).execute(),
+      memory.database
+        .insertInto("application_language")
+        .values({ application_id: shop, language_id: english })
+        .execute(),
     ),
-  ).toBe("application_language_english_application_id_key");
-  await memory.database.insertInto("account_language_portuguese").values({ account_id: ana.accountId }).execute();
+  ).toBe("application_language_application_id_language_id_key");
+  expect(await memory.database.selectFrom("account_language").select(["account_id", "language_id"]).execute()).toEqual([
+    { account_id: ana.accountId, language_id: english },
+  ]);
   expect(
     await failure(() =>
-      memory.database.insertInto("account_language_english").values({ account_id: ana.accountId }).execute(),
+      memory.database
+        .insertInto("account_language")
+        .values({ account_id: ana.accountId, language_id: portuguese })
+        .execute(),
     ),
-  ).toMatch(/account has 2 type rows \(at-most-one\)/);
-  // Switching inside a transaction works.
+  ).toBe("account_language_account_id_key");
+  expect(
+    await failure(() =>
+      memory.database.deleteFrom("account_language").where("account_id", "=", ana.accountId).execute(),
+    ),
+  ).toMatch(/account has 0 type rows \(exactly-one\)/);
   await memory.database.transaction().execute(async (transaction) => {
-    await transaction.deleteFrom("account_language_portuguese").execute();
-    await transaction.insertInto("account_language_english").values({ account_id: ana.accountId }).execute();
+    await transaction.deleteFrom("account_language").where("account_id", "=", ana.accountId).execute();
+    await transaction
+      .insertInto("account_language")
+      .values({ account_id: ana.accountId, language_id: portuguese })
+      .execute();
   });
+  // Identifiers are BCP 47 in lowercase, unique without regard to case; a new language is one more row.
+  for (const identifier of ["PT", "english", "pt_PT", ""])
+    expect(await failure(() => memory.database.insertInto("language").values({ identifier }).execute())).toBe(
+      "language_identifier_check",
+    );
+  const french = (
+    await memory.database.insertInto("language").values({ identifier: "fr" }).returning("id").executeTakeFirstOrThrow()
+  ).id;
+  await memory.database.insertInto("language").values({ identifier: "pt-br" }).execute();
+  await memory.database.updateTable("account_language").set({ language_id: french }).execute();
+  // A language an account has can't go (it would leave the account without one); one nobody has can.
+  expect(await failure(() => memory.database.deleteFrom("language").where("id", "=", french).execute())).toMatch(
+    /account has 0 type rows \(exactly-one\)/,
+  );
+  await memory.database.updateTable("account_language").set({ language_id: english }).execute();
+  await memory.database.deleteFrom("language").where("id", "=", french).execute();
+  // English, the default, stays.
+  expect(await failure(() => memory.database.deleteFrom("language").where("id", "=", english).execute())).toMatch(
+    /english stays/,
+  );
+  expect(
+    await failure(() =>
+      memory.database.updateTable("language").set({ identifier: "eng" }).where("id", "=", english).execute(),
+    ),
+  ).toMatch(/english stays/);
+  await memory.database.updateTable("language").set({ identifier: "pt" }).where("id", "=", portuguese).execute();
   expect(await memory.database.selectFrom("authentication_required_action_delete").select("id").execute()).toHaveLength(
     1,
   );
@@ -886,13 +953,14 @@ test("a required method, a way needing authentication and an account's language 
   expect(await memory.database.selectFrom("authentication_required_action_delete").select("id").execute()).toEqual([]);
   await memory.database.deleteFrom("account").execute();
   expect(await memory.database.selectFrom("required_authentication_method").selectAll().execute()).toEqual([]);
-  // The account (and the Application it owned) gone take their languages with them.
-  for (const table of [
-    "account_language_english",
-    "application_language_english",
-    "application_language_portuguese",
-  ] as const)
+  // The account (and the Application it owned) gone take their languages with them; the languages stay.
+  for (const table of ["account_language", "application_language"] as const)
     expect(await memory.database.selectFrom(table).selectAll().execute()).toEqual([]);
+  expect(await memory.database.selectFrom("language").select("identifier").orderBy("identifier").execute()).toEqual([
+    { identifier: "en" },
+    { identifier: "pt" },
+    { identifier: "pt-br" },
+  ]);
 });
 
 test("Roles and Accesses stay within one Application; every Access belongs to one; an Action keeps a way", async () => {
@@ -1421,6 +1489,8 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0011-ban-exception-add",
       "0012-access-kind",
       "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1603,6 +1673,8 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0011-ban-exception-add",
       "0012-access-kind",
       "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1850,6 +1922,8 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0011-ban-exception-add",
       "0012-access-kind",
       "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
     ]);
     for (const table of [
       "account_migration",
@@ -2020,6 +2094,8 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       "0011-ban-exception-add",
       "0012-access-kind",
       "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
     ]);
     const ways = async (application: string) =>
       (
@@ -2122,6 +2198,8 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       "0011-ban-exception-add",
       "0012-access-kind",
       "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
     ]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
@@ -2300,6 +2378,8 @@ test("0011 lets a banned account download its data and read and change its Commu
       "0011-ban-exception-add",
       "0012-access-kind",
       "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
     ]);
     const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
       (
@@ -2436,7 +2516,11 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
       await failure(() => sql`delete from access_kind where identifier = 'application'`.execute(old.database)),
     ).toBe("access_access_kind_id_fkey");
     // 0013 carries the kinds over as type tables.
-    expect(await migrateAccount(old.database)).toEqual(["0013-type-table"]);
+    expect(await migrateAccount(old.database)).toEqual([
+      "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
+    ]);
     const types = async () =>
       Object.fromEntries(
         (
@@ -2565,7 +2649,9 @@ test("0013 makes every type value a table of its own, carrying every row over; r
   const carried = await build();
   const { old } = carried;
   try {
-    expect(await migrateAccount(old.database)).toEqual(["0013-type-table"]);
+    expect(await migrate(old.database, accountMigrations.slice(0, 13), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
+      "0013-type-table",
+    ]);
     const rows = async (table: string, column: string) =>
       (
         await sql<{ value: string }>`select ${sql.ref(column)} as value from ${sql.table(table)} order by 1`.execute(
@@ -2641,7 +2727,7 @@ test("0013 makes every type value a table of its own, carrying every row over; r
       ),
     ).toMatch(/a communication goes only on its types/);
     expect(news).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrate(old.database, accountMigrations.slice(0, 13), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([]);
   } finally {
     await old.close();
   }
@@ -2665,5 +2751,153 @@ test("0013 makes every type value a table of its own, carrying every row over; r
     } finally {
       await refused.old.close();
     }
+  }
+});
+
+/** A database migrated up to (not including) migration `count`, with a whole account made the way that code did. */
+const earlier = async (count: number) => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  await migrateProtection(old.database);
+  await migrate(old.database, accountMigrations.slice(0, count), { table: ACCOUNT_MIGRATION_TABLE });
+  const id = async (database: Kysely<AccountServerDatabase>, query: ReturnType<typeof sql<{ id: string }>>) =>
+    (await query.execute(database)).rows[0]!.id;
+  const person = (name: string) =>
+    old.database.transaction().execute(async (transaction) => {
+      const created = await id(transaction, sql`insert into account (name) values (${name}) returning id`);
+      await sql`with identifier_row as (insert into identifier (value) values (${name.toLowerCase()}) returning id)
+        insert into account_identifier (account_id, identifier_id) select ${created}, id from identifier_row`.execute(
+        transaction,
+      );
+      await sql`with contact_row as (insert into contact default values returning id),
+        email_row as (insert into email (contact_id, address) select id, ${`${name.toLowerCase()}@example.com`} from contact_row),
+        link as (insert into account_contact (account_id, contact_id) select ${created}, id from contact_row returning id),
+        method as (insert into authentication_method (account_id) values (${created}) returning id)
+        insert into contact_authentication_method (authentication_method_id, account_contact_id)
+        select method.id, link.id from method, link`.execute(transaction);
+      return created;
+    });
+  return { old, id, person };
+};
+
+test("0014 makes writing an Access's type ask for a recent Authentication in the account system's Application only", async () => {
+  const { old, id, person } = await earlier(13);
+  try {
+    const ana = await person("Ana");
+    // The account system's Application (it has issued-punishment) and another with an Action of the same name.
+    const way = (application: string, identifier: string, chosen: "read" | "write") =>
+      old.database.transaction().execute(async (transaction) => {
+        const action = await id(
+          transaction,
+          sql`insert into action (application_id, identifier) values (${application}, ${identifier}) returning id`,
+        );
+        return id(
+          transaction,
+          sql`insert into ${sql.table(`action_${chosen}`)} (action_id) values (${action}) returning id`,
+        );
+      });
+    const writeWay = (application: string) => way(application, "access-type", "write");
+    const site = await id(
+      old.database,
+      sql`insert into application (identifier, owner_account_id) values ('site', ${ana}) returning id`,
+    );
+    await way(site, "issued-punishment", "read");
+    const shop = await id(
+      old.database,
+      sql`insert into application (identifier, owner_account_id) values ('shop', ${ana}) returning id`,
+    );
+    const siteWay = await writeWay(site);
+    const shopWay = await writeWay(shop);
+    expect(await migrate(old.database, accountMigrations.slice(0, 14), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
+      "0014-access-type-authentication",
+    ]);
+    const required = async () =>
+      (
+        await sql<{ id: string }>`select action_write_id as id from authentication_required_action_write`.execute(
+          old.database,
+        )
+      ).rows.map((row) => row.id);
+    expect(await required()).toEqual([siteWay]);
+    expect(shopWay).not.toBe(siteWay);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0015 makes languages rows of one table, carrying every choice over; every account then has exactly one", async () => {
+  const { old, id, person } = await earlier(14);
+  try {
+    const ana = await person("Ana");
+    const bea = await person("Bea");
+    const cid = await person("Cid");
+    const site = await id(
+      old.database,
+      sql`insert into application (identifier, owner_account_id) values ('site', ${ana}) returning id`,
+    );
+    const shop = await id(
+      old.database,
+      sql`insert into application (identifier, owner_account_id) values ('shop', ${ana}) returning id`,
+    );
+    const made = new Date("2026-12-01T10:00:00Z");
+    // The site speaks English and Portuguese, the shop English; Ana chose Portuguese, Bea English,
+    // Cid nothing.
+    const anaChoice = await id(
+      old.database,
+      sql`insert into account_language_portuguese (account_id, created_at, created_by)
+        values (${ana}, ${made}, null) returning id`,
+    );
+    await sql`insert into account_language_english (account_id, created_at) values (${bea}, ${made})`.execute(
+      old.database,
+    );
+    await sql`insert into application_language_english (application_id) values (${site}), (${shop})`.execute(
+      old.database,
+    );
+    await sql`insert into application_language_portuguese (application_id) values (${site})`.execute(old.database);
+    expect(await migrateAccount(old.database)).toEqual(["0015-language-record"]);
+    const chosen = await sql<{ account_id: string; identifier: string; id: string; created_at: Date }>`
+      select chosen.account_id, language.identifier, chosen.id, chosen.created_at from account_language chosen
+      join language on language.id = chosen.language_id`.execute(old.database);
+    const byAccount = Object.fromEntries(chosen.rows.map((row) => [row.account_id, row]));
+    expect(byAccount[ana]).toEqual({ account_id: ana, identifier: "pt", id: anaChoice, created_at: made });
+    expect(byAccount[bea]).toMatchObject({ identifier: "en", created_at: made });
+    // Cid had none: English, the default.
+    expect(byAccount[cid]).toMatchObject({ identifier: "en" });
+    expect(chosen.rows).toHaveLength(3);
+    // Carried over, none of them changed.
+    expect(
+      (
+        await sql<{
+          count: number;
+        }>`select count(*)::int as count from account_language where last_updated_at is not null`.execute(old.database)
+      ).rows,
+    ).toEqual([{ count: 0 }]);
+    const spoken = await sql<{ application_id: string; identifier: string }>`
+      select spoken.application_id, language.identifier from application_language spoken
+      join language on language.id = spoken.language_id order by 1, 2`.execute(old.database);
+    expect(spoken.rows).toEqual(
+      [
+        { application_id: site, identifier: "en" },
+        { application_id: site, identifier: "pt" },
+        { application_id: shop, identifier: "en" },
+      ].sort((one, other) =>
+        `${one.application_id} ${one.identifier}`.localeCompare(`${other.application_id} ${other.identifier}`),
+      ),
+    );
+    const left = await sql<{ name: string }>`select table_name as name from information_schema.tables
+      where table_schema = 'index' and table_name like '%language\\_%' order by 1`.execute(old.database);
+    expect(left.rows).toEqual([]);
+    // A new account gets English; the check holds.
+    const dan = await person("Dan");
+    expect(
+      (
+        await sql<{ identifier: string }>`select language.identifier from account_language
+          join language on language.id = account_language.language_id where account_id = ${dan}`.execute(old.database)
+      ).rows,
+    ).toEqual([{ identifier: "en" }]);
+    expect(
+      await failure(() => sql`delete from account_language where account_id = ${dan}`.execute(old.database)),
+    ).toMatch(/account has 0 type rows \(exactly-one\)/);
+    expect(await migrateAccount(old.database)).toEqual([]);
+  } finally {
+    await old.close();
   }
 });

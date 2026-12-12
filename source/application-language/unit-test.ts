@@ -5,6 +5,7 @@ import {
   readApplicationLanguages,
   setApplicationLanguages,
 } from "@sharadox/account-web-library/application-language";
+import { addLanguage } from "@sharadox/account-web-library/language-add";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -14,33 +15,35 @@ let context: TestServer;
 beforeEach(async () => (context = await createTestServer()));
 afterEach(() => context.close());
 
-test("an Application speaks English and the languages it declares, English and Portuguese, each a table of its own", async () => {
+test("an Application speaks English and the languages it declares, rows linking it to the language table", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
   const applicationId = await createTestApplication(database, accountId);
-  const stored = async () => ({
-    english: await database.selectFrom("application_language_english").select("application_id").execute(),
-    portuguese: await database.selectFrom("application_language_portuguese").select("application_id").execute(),
-  });
+  const stored = async () =>
+    (
+      await database
+        .selectFrom("application_language")
+        .innerJoin("language", "language.id", "application_language.language_id")
+        .select(["application_language.application_id", "language.identifier"])
+        .orderBy("language.identifier")
+        .execute()
+    ).map(({ application_id, identifier }) => `${identifier} ${application_id === applicationId}`);
   expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en"]);
   expect(await setApplicationLanguages(database, { applicationId, languages: ["PT"] })).toEqual({
     set: true,
     languages: ["en", "pt"],
   });
   expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en", "pt"]);
-  expect(await stored()).toEqual({
-    english: [{ application_id: applicationId }],
-    portuguese: [{ application_id: applicationId }],
-  });
+  expect(await stored()).toEqual(["en true", "pt true"]);
   expect(await setApplicationLanguages(database, { applicationId, languages: ["en"] })).toEqual({
     set: true,
     languages: ["en"],
   });
   expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en"]);
-  expect(await stored()).toEqual({ english: [{ application_id: applicationId }], portuguese: [] });
+  expect(await stored()).toEqual(["en true"]);
 });
 
-test("a language other than English or Portuguese is refused, and nothing changes", async () => {
+test("a language the account system hasn't is refused, and nothing changes; once added, any is spoken", async () => {
   const { database } = context.server;
   const { accountId } = await createTestAccount(database, "ana");
   const applicationId = await createTestApplication(database, accountId);
@@ -51,6 +54,12 @@ test("a language other than English or Portuguese is refused, and nothing change
       reason: "language-invalid",
     });
   expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en", "pt"]);
+  await addLanguage(database, { identifier: "fr" });
+  expect(await setApplicationLanguages(database, { applicationId, languages: ["fr-FR", "pt"] })).toEqual({
+    set: true,
+    languages: ["en", "fr", "pt"],
+  });
+  expect(await listApplicationLanguages(database, { applicationId })).toEqual(["en", "fr", "pt"]);
 });
 
 test("its owner reads and changes an Application's languages; anyone else gets nothing", async () => {

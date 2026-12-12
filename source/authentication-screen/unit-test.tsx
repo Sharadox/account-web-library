@@ -31,14 +31,14 @@ const later = (seconds: number) => new Date(Date.now() + seconds * 1_000).toISOS
 
 const email: AuthenticationScreenMethod = {
   reference: "e1",
-  kind: "email",
+  type: "email",
   hint: "ana@example.com",
   required: true,
   proven: false,
 };
 const authenticator: AuthenticationScreenMethod = {
   reference: "a1",
-  kind: "authenticator-application",
+  type: "authenticator-application",
   hint: "",
   required: true,
   proven: false,
@@ -109,7 +109,7 @@ test("signed out: buttons to pick how to identify the Account, then its field; U
   expect(screen.getByText("@")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Use Another Way" }));
   await byEmail("nope ");
-  expect(start).toHaveBeenCalledWith({ identification: { kind: "email", address: "nope" }, solution });
+  expect(start).toHaveBeenCalledWith({ identification: { type: "email", address: "nope" }, solution });
   expect(screen.getByRole("alert").textContent).toBe("That email doesn't look right.");
   fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "ana@example.com" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
@@ -128,7 +128,7 @@ test("an Identifier is sent without its @; a failure to start is apologized for"
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
   expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Please try again.");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
-  expect(start).toHaveBeenLastCalledWith({ identification: { kind: "identifier", value: "ana" }, solution });
+  expect(start).toHaveBeenLastCalledWith({ identification: { type: "identifier", value: "ana" }, solution });
   expect(screen.getByText("ana@example.com")).toBeTruthy();
 });
 

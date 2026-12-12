@@ -42,11 +42,16 @@ test("a requested language, else its base language, when the server's Applicatio
   expect(await supportedLanguage(server, "not a language")).toBe("en");
 });
 
-test("an account has one language, English until it chooses one its Application speaks", async () => {
+test("an account has exactly one language, English until it chooses one its Application speaks", async () => {
   const { server } = context;
   const { accountId } = await createTestAccount(server.database, "ana");
   await bilingual(accountId);
-  expect(await readAccountLanguage(server, { accountId })).toEqual({ chosen: null, language: "en" });
+  expect(await readAccountLanguage(server, { accountId })).toEqual({ chosen: "en", language: "en" });
+  // No such account: English.
+  expect(await readAccountLanguage(server, { accountId: crypto.randomUUID() })).toEqual({
+    chosen: "en",
+    language: "en",
+  });
   expect(await setAccountLanguage(server, { accountId, language: "fr" })).toEqual({
     changed: false,
     reason: "language-unsupported",
@@ -54,18 +59,21 @@ test("an account has one language, English until it chooses one its Application 
   expect(await setAccountLanguage(server, { accountId, language: "pt-PT" })).toEqual({ changed: true });
   expect(await readAccountLanguage(server, { accountId })).toEqual({ chosen: "pt", language: "pt" });
   expect(await accountLanguage(server, { accountId })).toBe("pt");
-  expect(await database(server).selectFrom("account_language_portuguese").select("account_id").execute()).toEqual([
-    { account_id: accountId },
-  ]);
+  expect(await stored(server)).toEqual([{ account_id: accountId, identifier: "pt" }]);
   expect(await setAccountLanguage(server, { accountId, language: "en" })).toEqual({ changed: true });
-  // At most one language: choosing another moves the account to its table.
-  expect(await database(server).selectFrom("account_language_english").select("account_id").execute()).toEqual([
-    { account_id: accountId },
-  ]);
-  expect(await database(server).selectFrom("account_language_portuguese").select("account_id").execute()).toEqual([]);
+  // Exactly one language: choosing another changes the account's one row.
+  expect(await stored(server)).toEqual([{ account_id: accountId, identifier: "en" }]);
+  const portuguese = await database(server)
+    .selectFrom("language")
+    .select("id")
+    .where("identifier", "=", "pt")
+    .executeTakeFirstOrThrow();
   await expect(
-    database(server).insertInto("account_language_portuguese").values({ account_id: accountId }).execute(),
-  ).rejects.toThrow("account has 2 type rows (at-most-one)");
+    database(server)
+      .insertInto("account_language")
+      .values({ account_id: accountId, language_id: portuguese.id })
+      .execute(),
+  ).rejects.toThrow("account_language_account_id_key");
   expect(await accountLanguage(server, { accountId })).toBe("en");
 });
 
@@ -92,3 +100,11 @@ test("a Contact is written to in its account's language, or else the one asked f
 });
 
 const database = (server: TestServer["server"]) => server.database;
+
+/** Every account's language row, by identifier. */
+const stored = async (server: TestServer["server"]) =>
+  database(server)
+    .selectFrom("account_language")
+    .innerJoin("language", "language.id", "account_language.language_id")
+    .select(["account_language.account_id", "language.identifier"])
+    .execute();

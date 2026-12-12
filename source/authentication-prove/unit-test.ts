@@ -64,7 +64,7 @@ test("an Email that identified an account, proven, continues to the account's Re
     required: true,
     now: 0,
   });
-  const view = await start({ kind: "email", address: "ana@example.com" });
+  const view = await start({ type: "email", address: "ana@example.com" });
   const reference = view.methods[0]!.reference;
   const sentView = await send(view.ticket, reference);
   const wrong = test_.codes[0]!.code === "000000" ? "111111" : "000000";
@@ -72,11 +72,11 @@ test("an Email that identified an account, proven, continues to the account's Re
   const proven = await prove(sentView.ticket, reference, test_.codes[0]!.code);
   if (proven.status !== "proven") throw new Error(proven.reason);
   expect(proven.view).toMatchObject({ step: "methods", rule: "all" });
-  expect(proven.view.methods.map(({ kind, proven: done }) => [kind, done]).sort()).toEqual([
+  expect(proven.view.methods.map(({ type, proven: done }) => [type, done]).sort()).toEqual([
     ["authenticator-application", false],
     ["email", true],
   ]);
-  const device = proven.view.methods.find(({ kind }) => kind === "authenticator-application")!.reference;
+  const device = proven.view.methods.find(({ type }) => type === "authenticator-application")!.reference;
   expect(await prove(proven.view.ticket, device, "000000", 60_000)).toEqual({ status: "refused", reason: "incorrect" });
   const complete = await prove(proven.view.ticket, device, totpCode(secret, 60_000), 60_000);
   if (complete.status !== "proven") throw new Error(complete.reason);
@@ -84,7 +84,7 @@ test("an Email that identified an account, proven, continues to the account's Re
 });
 
 test("an Email without an account, proven, asks to create one", async () => {
-  const view = await start({ kind: "email", address: "zed@example.com" });
+  const view = await start({ type: "email", address: "zed@example.com" });
   const reference = view.methods[0]!.reference;
   expect(await prove(view.ticket, reference, "123456")).toEqual({ status: "refused", reason: "none" });
   const sentView = await send(view.ticket, reference);
@@ -95,7 +95,7 @@ test("an Email without an account, proven, asks to create one", async () => {
 
 test("an unknown Identifier's method never proves, and says so like a real one", async () => {
   await createTestAccount(test_.server.database, "ana");
-  const view = await start({ kind: "identifier", value: "nobody" });
+  const view = await start({ type: "identifier", value: "nobody" });
   const reference = view.methods[0]!.reference;
   expect(await prove(view.ticket, reference, "123456")).toEqual({ status: "refused", reason: "none" });
   const sentView = await send(view.ticket, reference);
@@ -110,7 +110,7 @@ test("an unknown Identifier's method never proves, and says so like a real one",
 
 test("by Identifier without Required methods: any one method proven completes", async () => {
   await createTestAccount(test_.server.database, "ana");
-  const view = await start({ kind: "identifier", value: "ana" });
+  const view = await start({ type: "identifier", value: "ana" });
   const reference = view.methods[0]!.reference;
   const sentView = await send(view.ticket, reference);
   const proven = await prove(sentView.ticket, reference, test_.codes[0]!.code);
@@ -119,7 +119,7 @@ test("by Identifier without Required methods: any one method proven completes", 
 
 test("refuses a bad ticket, an unknown method, and too many codes typed from one place", async () => {
   await createTestAccount(test_.server.database, "ana");
-  const view = await start({ kind: "identifier", value: "ana" });
+  const view = await start({ type: "identifier", value: "ana" });
   expect(await prove("x", "y", "1")).toEqual({ status: "refused", reason: "ticket" });
   expect(await prove(view.ticket, "y", "1")).toEqual({ status: "refused", reason: "method" });
   expect(await prove(view.ticket, view.methods[0]!.reference, "123456")).toEqual({ status: "refused", reason: "none" });
@@ -152,10 +152,10 @@ test("refuses a missing, invalid or reused proof of work, for an Email's code an
     code: totpCode(secret, 0),
     now: 0,
   });
-  const view = await start({ kind: "identifier", value: "ana" });
-  const email = view.methods.find(({ kind }) => kind === "email")!.reference;
+  const view = await start({ type: "identifier", value: "ana" });
+  const email = view.methods.find(({ type }) => type === "email")!.reference;
   const sentView = await send(view.ticket, email);
-  const device = view.methods.find(({ kind }) => kind === "authenticator-application")!.reference;
+  const device = view.methods.find(({ type }) => type === "authenticator-application")!.reference;
   const solution = await createTestSolution(test_.server, 1_000);
   const proof = (reference: string, code: string, given: unknown) =>
     proveAuthenticationMethod(test_.server, {

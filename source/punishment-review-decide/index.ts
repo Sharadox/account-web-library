@@ -70,7 +70,7 @@ export async function decidePunishmentReview(
       if (accountId === null) return;
       await communicate(server, {
         accountId,
-        content: { kind: "punishment-review-decided", application: review.application, outcome },
+        content: { type: "punishment-review-decided", application: review.application, outcome },
         now,
       });
     },

@@ -402,6 +402,90 @@ const typeTableMigration = `
       ])}
 `;
 
+/** 0013's language tables, by identifier. */
+const LANGUAGE_RECORD_CARRIED = [
+  ["en", "english"],
+  ["pt", "portuguese"],
+] as const;
+
+const languageRecordMigration = `
+      -- A table can't change with checks pending: they run now, then wait for the commit again.
+      set constraints all immediate;
+      set constraints all deferred;
+
+      create function language_identifier(value text) returns boolean
+      language sql immutable as $$ select value ~ '^[a-z]{2,3}(-[a-z0-9]{1,8})*$' and length(value) <= 35 $$;
+      create table language (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        identifier text not null check (language_identifier(identifier))
+      );
+      create unique index language_identifier_key on language (lower(identifier));
+      select audit_columns('language');
+      insert into language (identifier) values ('en'), ('pt');
+      -- English is the default and the fallback: it stays.
+      create function language_default_kept() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        if old.identifier = 'en' then
+          raise exception 'english stays, the default language' using errcode = '23514';
+        end if;
+        return case when tg_op = 'DELETE' then old else new end;
+      end $$;
+      create trigger language_default_kept before update of identifier or delete on language
+        for each row execute function language_default_kept();
+
+      create table application_language (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        application_id uuid not null references application (id) on delete cascade,
+        language_id uuid not null references language (id) on delete cascade,
+        unique (application_id, language_id)
+      );
+      create index application_language_language on application_language (language_id);
+      select audit_columns('application_language');
+      create table account_language (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_id uuid not null unique references account (id) on delete cascade,
+        language_id uuid not null references language (id) on delete cascade
+      );
+      create index account_language_language on account_language (language_id);
+      select audit_columns('account_language');
+
+      -- 0013's rows, each kept whole (its id and audit columns): the audit trigger stays out of the copy.
+      alter table application_language disable trigger audit;
+      alter table account_language disable trigger audit;
+      ${LANGUAGE_RECORD_CARRIED.map(
+        ([identifier, word]) => `
+      insert into application_language (id, application_id, language_id, created_at, created_by, last_updated_at,
+        last_updated_by)
+        select spoken.id, spoken.application_id, language.id, spoken.created_at, spoken.created_by,
+          spoken.last_updated_at, spoken.last_updated_by
+        from application_language_${word} spoken, language where language.identifier = '${identifier}';
+      insert into account_language (id, account_id, language_id, created_at, created_by, last_updated_at,
+        last_updated_by)
+        select chosen.id, chosen.account_id, language.id, chosen.created_at, chosen.created_by,
+          chosen.last_updated_at, chosen.last_updated_by
+        from account_language_${word} chosen, language where language.identifier = '${identifier}';
+      drop table application_language_${word};
+      drop table account_language_${word};`,
+      ).join("")}
+      alter table application_language enable trigger audit;
+      alter table account_language enable trigger audit;
+
+      -- Every account has exactly one: English for those that never chose, and for every new account.
+      insert into account_language (account_id, language_id)
+        select account.id, language.id from account, language
+        where language.identifier = 'en' and not exists (select 1 from account_language where account_id = account.id);
+      create function account_language_default() returns trigger
+      language plpgsql set search_path = index as $$
+      begin
+        insert into account_language (account_id, language_id) select new.id, id from language where identifier = 'en';
+        return null;
+      end $$;
+      create trigger account_language_default after insert on account
+        for each row execute function account_language_default();
+      ${typeCheck("exactly-one", "account", "account_id", ["account_language"], "account_language")}
+`;
+
 const roleAndWay = `
       -- Authorization Groups are Roles.
       alter table authorization_group rename to role;
@@ -2066,6 +2150,26 @@ export const accountMigrations: Migration[] = [
     // and Authentication Methods, already a table per type, get the exactly-one check.
     name: "0013-type-table",
     sql: typeTableMigration,
+  },
+  {
+    // Writing an Access's type asks for a recent Authentication, like the other ways that change what an Access is,
+    // in the Application that has the account system's Actions (setUpAccountApplication keeps it so from then on).
+    name: "0014-access-type-authentication",
+    sql: `
+      insert into authentication_required_action_write (action_write_id)
+        select way.id from action_write way join action on action.id = way.action_id
+        where action.identifier = 'access-type'
+          and action.application_id in (select application_id from action where identifier = 'issued-punishment')
+        on conflict do nothing;
+    `,
+  },
+  {
+    // Languages are records, not one table per language: the language table's rows (BCP 47 identifiers in lowercase,
+    // no display text: their names come from internationalization), English and Portuguese to start with, any other
+    // a new row. An Application speaks some (application_language); an account has exactly one (account_language),
+    // English from its creation until it chooses another. 0013's tables are carried over, row for row.
+    name: "0015-language-record",
+    sql: languageRecordMigration,
   },
 ];
 

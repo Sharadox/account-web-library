@@ -92,7 +92,7 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
       { address: "six@example.com", language: "pt", monthsLeft: 6, deletionOn: "2030-12-15" },
       { address: "three@example.com", language: "en", monthsLeft: 3, deletionOn: "2030-09-15" },
       { address: "one@example.com", language: "en", monthsLeft: 1, deletionOn: "2030-07-01" },
-    ].map((expected) => ({ ...expected, kind: "inactivity-warning" })),
+    ].map((expected) => ({ ...expected, type: "inactivity-warning" })),
   );
   // And in the bell of each warned account but "quiet".
   expect(

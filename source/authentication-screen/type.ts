@@ -5,7 +5,7 @@ import type { AccountLocale } from "@sharadox/account-web-library/account-words/
 export interface AuthenticationScreenMethod {
   /** Names the method within this Authentication only. */
   reference: string;
-  kind: "email" | "authenticator-application";
+  type: "email" | "authenticator-application";
   /** The Email, in full or hinted; empty for an Authenticator Application. */
   hint: string;
   required: boolean;
@@ -26,7 +26,7 @@ export interface AuthenticationScreenView {
 }
 
 /** How the person identifies the Account. */
-export type AuthenticationIdentification = { kind: "identifier"; value: string } | { kind: "email"; address: string };
+export type AuthenticationIdentification = { type: "identifier"; value: string } | { type: "email"; address: string };
 
 /** Why an action was refused (the reasons `explainRefusal` words; `ticket` starts again). */
 export interface AuthenticationRefusal {

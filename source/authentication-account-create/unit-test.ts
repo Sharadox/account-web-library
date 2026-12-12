@@ -27,7 +27,7 @@ const solve = () => createTestSolution(test_.server, 0);
 
 const provenEmail = async (address: string) => {
   const started = await startAuthentication(test_.server, {
-    identification: { kind: "email", address },
+    identification: { type: "email", address },
     solution: await solve(),
     now: 0,
   });
@@ -162,8 +162,8 @@ test("keeps the language the person was using when the Application speaks it, el
   }
   expect(accounts).toEqual([
     { chosen: "pt", language: "pt" },
-    { chosen: null, language: "en" },
-    { chosen: null, language: "en" },
+    { chosen: "en", language: "en" },
+    { chosen: "en", language: "en" },
   ]);
 });
 

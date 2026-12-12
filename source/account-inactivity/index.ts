@@ -86,7 +86,7 @@ export async function handleInactiveAccounts(
     try {
       const sent = await communicate(server, {
         accountId,
-        content: { kind: INACTIVITY_WARNING_COMMUNICATION, monthsLeft, deletionOn },
+        content: { type: INACTIVITY_WARNING_COMMUNICATION, monthsLeft, deletionOn },
         now,
       });
       // Counted when it reached the account somewhere (it may have turned the warnings off everywhere).

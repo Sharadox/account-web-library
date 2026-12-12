@@ -12,9 +12,9 @@ import type { AuthenticationScreenView } from "@sharadox/account-web-library/aut
 export function authenticationScreenView(view: AuthenticationView): AuthenticationScreenView {
   return {
     ...view,
-    methods: view.methods.map(({ reference, kind, hint, required, proven, expiresAt, resendAt }) => ({
+    methods: view.methods.map(({ reference, type, hint, required, proven, expiresAt, resendAt }) => ({
       reference,
-      kind,
+      type,
       hint,
       required,
       proven,

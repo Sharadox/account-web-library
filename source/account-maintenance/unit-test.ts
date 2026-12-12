@@ -115,7 +115,7 @@ test("deletes accounts idle for two years and warns the others, in English unles
     contacts: 0,
   });
   expect(test_.communications).toMatchObject([
-    { address: "warned@example.com", language: "en", content: { kind: "inactivity-warning", monthsLeft: 6 } },
+    { address: "warned@example.com", language: "en", content: { type: "inactivity-warning", monthsLeft: 6 } },
   ]);
   expect(await database.selectFrom("email").select("address").execute()).toEqual([{ address: "warned@example.com" }]);
 });

@@ -1,6 +1,6 @@
 /** How the person said which account: by Identifier, by Email, or already signed in (an Action). */
 export type AuthenticationIdentification =
-  { kind: "identifier"; value: string } | { kind: "email"; address: string } | { kind: "access" };
+  { type: "identifier"; value: string } | { type: "email"; address: string } | { type: "access" };
 
 /**
  * An Authentication in progress, carried sealed between steps (see `sealAuthentication`): nothing is stored until it

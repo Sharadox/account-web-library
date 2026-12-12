@@ -60,7 +60,7 @@ test("an Email joins the account once its code is proven, and the account's othe
     {
       address: "ana@example.com",
       language: "en",
-      content: { kind: "contact-added", address: "new@example.com" },
+      content: { type: "contact-added", address: "new@example.com" },
       disablingTicket: expect.any(String),
     },
   ]);
@@ -73,7 +73,7 @@ test("an Email joins the account once its code is proven, and the account's othe
     ).items,
   ).toEqual([expect.objectContaining({ identifier: "contact-added" })]);
   const methods = (await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId })).items;
-  expect(methods.map((method) => (method.kind === "email" ? [method.address, method.required] : []))).toEqual([
+  expect(methods.map((method) => (method.type === "email" ? [method.address, method.required] : []))).toEqual([
     ["ana@example.com", false],
     ["new@example.com", true],
   ]);
@@ -101,7 +101,7 @@ test("the Communication goes in the account's language, as does the new Email's 
     expect.objectContaining({
       address: "ana@example.com",
       language: "pt",
-      content: { kind: "contact-added", address: "new@example.com" },
+      content: { type: "contact-added", address: "new@example.com" },
     }),
   ]);
 });

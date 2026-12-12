@@ -35,7 +35,7 @@ const AVAILABILITY_PAUSE_MILLISECONDS = 400;
 
 /** A method's name: its Email's hint, or "Authenticator Application". */
 const methodName = (method: AuthenticationScreenMethod, locale: AccountLocale) =>
-  method.kind === "email" ? method.hint : say(ACCOUNT_WORDS.account.authenticatorApplication, locale);
+  method.type === "email" ? method.hint : say(ACCOUNT_WORDS.account.authenticatorApplication, locale);
 
 /** Any failure reads as a general refusal. */
 const failed = (): AuthenticationRefusal => ({ status: "refused", reason: "failed" });
@@ -58,7 +58,7 @@ function MethodCard({
   const wait = useCountdown(method.resendAt);
   const live = left !== undefined && left > 0;
   const enter = (
-    <Button look={method.kind === "email" ? "secondary" : "primary"} onClick={onEnter}>
+    <Button look={method.type === "email" ? "secondary" : "primary"} onClick={onEnter}>
       {say(words.enterCode, locale)}
     </Button>
   );
@@ -70,7 +70,7 @@ function MethodCard({
         {say(words.proven, locale)}
       </span>
     );
-  else if (method.kind === "authenticator-application") action = enter;
+  else if (method.type === "authenticator-application") action = enter;
   else
     action = (
       <span className={styles.buttons}>
@@ -94,10 +94,10 @@ function MethodCard({
     <article className={styles.method}>
       <Card
         title={say(
-          method.kind === "email" ? ACCOUNT_WORDS.account.email : ACCOUNT_WORDS.account.authenticatorApplication,
+          method.type === "email" ? ACCOUNT_WORDS.account.email : ACCOUNT_WORDS.account.authenticatorApplication,
           locale,
         )}
-        description={method.kind === "email" ? method.hint : undefined}
+        description={method.type === "email" ? method.hint : undefined}
         action={action}
       >
         {live && !method.proven && (
@@ -328,8 +328,8 @@ export function AuthenticationScreen({
     setFieldError(null);
     const identification =
       by === "email"
-        ? { kind: "email" as const, address: value }
-        : { kind: "identifier" as const, value: value.replace(/^@/, "") };
+        ? { type: "email" as const, address: value }
+        : { type: "identifier" as const, value: value.replace(/^@/, "") };
     const answer = await nextSolution()
       .then((solution) => start({ identification, solution }))
       .catch(failed);
@@ -516,9 +516,9 @@ export function AuthenticationScreen({
         locale={locale}
         open={Boolean(asking?.open && asked)}
         onClose={() => setAsking((before) => ({ ...before!, open: false }))}
-        title={say(asked?.kind === "email" ? words.checkEmail : words.enterCode, locale)}
+        title={say(asked?.type === "email" ? words.checkEmail : words.enterCode, locale)}
         text={
-          asked?.kind === "email" ? (
+          asked?.type === "email" ? (
             <p>
               {say(words.emailText, locale)} <strong>{asked.hint}</strong>
             </p>
@@ -529,7 +529,7 @@ export function AuthenticationScreen({
         onSubmit={check}
         expiresAt={asked?.expiresAt}
         resendAt={asked?.resendAt}
-        onResend={asked?.kind === "email" ? () => send(asked.reference) : undefined}
+        onResend={asked?.type === "email" ? () => send(asked.reference) : undefined}
       />
     </section>
   );

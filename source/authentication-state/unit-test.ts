@@ -7,7 +7,7 @@ const server = { secret: TEST_SECRET } as Parameters<typeof sealAuthentication>[
 const state: AuthenticationState = {
   purpose: "sign-in",
   nonce: "n",
-  identification: { kind: "identifier", value: "ana" },
+  identification: { type: "identifier", value: "ana" },
   accountId: null,
   proven: [],
   sent: {},

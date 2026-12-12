@@ -23,7 +23,7 @@ authentication framework, in Postgres (Kysely):
   changeable on the Account page), and every Email to it uses that language. English is the default everywhere.
 
 The database stores no display text: things are named by identifiers, unique without regard to case; the words come
-from the library (`ACCOUNT_WORDS`, `accountIdentifierWords`) and the Application (`IdentifierWords`). Every kind is
+from the library (`ACCOUNT_WORDS`, `accountIdentifierWords`) and the Application (`IdentifierWords`). Every type value is
 a table of its own and every flag a table whose row means yes, so a new type is a new row or table, never a column.
 
 One deployment per company. Everything company-specific is configuration.
@@ -64,7 +64,7 @@ await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when t
 ```
 
 - `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
-  (`account/0013-type-table`): the protection migrations, then the account ones, each library in one
+  (`account/0015-language-record`): the protection migrations, then the account ones, each library in one
   transaction behind an advisory lock. A deploy step: run it from the build (with the database's direct, unpooled
   address), so a failed migration fails the deploy and the server never migrates.
 - `/account-system-migration-check`: `checkAccountSystemMigrations(database)` → `{ pending, unknown }`, reading only
@@ -103,7 +103,7 @@ cascade unless they protect something. Tables: `account`, `identifier`, `account
 `access` (with its one `application_id`), exactly one of `access_human`, `access_artificial_intelligence` and
 `access_application` (its type, checked at commit, switchable), `access_expiry` (a row: when it expires), `access_authentication` (a row:
 its last Authentication), `access_action_<way>` (its specific Authorizations), `application`, `application_address`,
-`application_secret`, `application_language_english`, `application_language_portuguese`, `action`, `action_<way>` (the ways it is done: `create`, `read`,
+`application_secret`, `language` (rows by BCP 47 identifier in lowercase, `en` and `pt` to start with; English can't go), `application_language` (the languages an Application speaks, each once), `action`, `action_<way>` (the ways it is done: `create`, `read`,
 `write`, `delete`; at least one, checked at commit), `authentication_required_action_<way>` (a row: that way requires
 an Authentication), `role`, `role_action_<way>` with exactly one of `role_action_<way>_permission` and
 `role_action_<way>_prohibition` (checked at commit), `account_role` (given by hand), `punishment`, `punishment_role`,
@@ -117,11 +117,13 @@ with…; deleting it takes them, and its bell and switches there, with it), `com
 `communication_application` (the bell) and `communication_contact` (Emails) per Communication (every Communication on
 both, Authentication Codes only to Contacts), `application_communication` (the bell, per Application Account),
 `application_communication_read`, `application_communication_disabled`, `contact_communication_disabled`,
-`required_communication` (`authentication-code` only), at most one of `account_language_english` and
-`account_language_portuguese`, `account_activity`, `inactivity_warning_six_months`, `inactivity_warning_three_months`,
+`required_communication` (`authentication-code` only), exactly one `account_language` per account (English from its
+creation until it chooses another, checked at commit), `account_activity`, `inactivity_warning_six_months`, `inactivity_warning_three_months`,
 `inactivity_warning_one_month` (each warning once), `branch`, `file` with exactly one type (`file_png`, `file_jpeg`,
 `file_gif`, `file_webp`, `file_avif`, `file_svg`) and exactly one use (`file_account_avatar`), `account_avatar`.
-Migration `0013-type-table` made every fixed classification a table per value, carrying every row over.
+Migration `0013-type-table` made every fixed classification a table per value, carrying every row over; `0015-language-record`
+made languages records again (rows of `language`, linked by `account_language` and `application_language`), carrying
+0013's rows over, so any language is one more row, never a migration.
 
 Things are named by an `identifier` column, never by display text: unique without regard to case in their scope
 (`lower(identifier)` unique indexes; code compares with `identifierIs` and upserts with `identifierConflict` from
@@ -134,8 +136,8 @@ identifiers and a type id column), checked at commit by `type_count_check` (`exa
 `identifierRowId(database, table, identifier)` adds one the first time it is used; `findIdentifierRowId` only looks);
 the only nullable columns are the audit columns `created_by`, `last_updated_at` and `last_updated_by`. Files:
 `/file-type` `FILE_TYPES`, `FILE_USES`. Inactivity: `/inactivity-warning-stage` `INACTIVITY_WARNING_STAGES`. Languages
-are BCP 47, stored as English or Portuguese (`/language` `DEFAULT_LANGUAGE` `"en"`, `LANGUAGES`, `storedLanguage`,
-`languageTable`, `canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
+are BCP 47 rows of `language` (`/language` `DEFAULT_LANGUAGE` `"en"`, `languageIdentifier` (the stored form, `pt-PT` →
+`pt-pt`), `canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
 requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a region can't be avoided)). Every table, function
 and migration table lives in the Postgres schema `index` (migration `0005-index-schema` moves them there and drops
 `public`).
@@ -168,12 +170,12 @@ Every step takes a single-use proof-of-work `solution` and is refused with `proo
 
 1. `issueChallenge(server)` → a proof-of-work challenge for the browser (`@sharadox/protection-web-library`), valid
    `CHALLENGE_LIFETIME_SECONDS` (300; `/challenge-lifetime`, with `CHALLENGE_RENEWAL_SECONDS` 240, browser-safe).
-2. `startAuthentication(server, { identification: { kind: "identifier", value } | { kind: "email", address }, solution
+2. `startAuthentication(server, { identification: { type: "identifier", value } | { type: "email", address }, solution
 })` → `{ status: "started", view }` or `refused` (`proof`, `identifier`, `address`).
    `startActionAuthentication(server, { access, solution })` → `{ status: "started", view }` or refused (`proof`) for
    an Action that requires Authentication.
 3. A view is `{ ticket, step: "methods" | "create-account" | "complete", rule: "all" | "any", methods }`; each method
-   `{ reference, kind: "email" | "authenticator-application", hint, required, proven, sentAt?, expiresAt?, resendAt? }`.
+   `{ reference, type: "email" | "authenticator-application", hint, required, proven, sentAt?, expiresAt?, resendAt? }`.
 4. `requestAuthenticationCode(server, { ticket, reference, language?, clientAddress, solution })` (`language`: the
    page's, used only for an Email without an account; an account's Email gets its account's language) → `{ status: "sent",
 view, expiresAt, resendAt, deliver }` (call `deliver()` after answering) or refused (`ticket`, `method`,
@@ -216,7 +218,8 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
   Words: `ACCOUNT_WORDS.accessType[type]`. Create Access makes any of the three (the creator must choose: no default).
 - `/access-type-set`: `setAccessType(database, { accountId, accessId, type })` → `{ set: true }` |
   `{ set: false, reason: "access" | "access-type" }` switches any Access of the account, a sign-in's included (the
-  Action `access-type`, way `write`: the Index Role permits it, the Ban Role prohibits it).
+  Action `access-type`, way `write`, which requires a recent Authentication (migration `0014-access-type-authentication`):
+  the Index Role permits it, the Ban Role prohibits it).
 - `/access-create`: `createAccess(database, { type, accountId, applicationId, expiresAt?, authorizations?: { actionId,
 way }[], authenticatedAt? })` → `{ accessId, token }` (valid in that one Application only; no `expiresAt`: never
   expires; with `authorizations`, only those ways, all of that Application's Actions; a `type` that isn't one throws).
@@ -262,7 +265,11 @@ identifier, actions: { actionIdentifier, way, effect }[], memberCount }[]`, `fin
   Action an Application defined itself kept its identifier with the `write` way.
 - `/application-language`: `listApplicationLanguages(database, { applicationId })` (English first, always),
   `setApplicationLanguages(database, { applicationId, languages })` → `{ set: true, languages }` or refused
-  `language-invalid` (replaces the declared ones).
+  `language-invalid` (replaces the declared ones). `/language-list`: `listLanguages(database)` (every language the
+  account system has, English first), `findLanguage(database, requested)` (its row, else its base language's).
+  `/language-add`: `addLanguage(database, { identifier })` → `{ added: true, identifier }` | refused `language-invalid`:
+  one more row (no display text: its name comes from the site's translations, so only code adds one;
+  `setUpAccountApplication` adds every language the server's Application declares).
 - `/system-identifier-check` `isSystemIdentifier(text)` (lowercase words joined by `-`); `/defined-identifier-check`
   `isDefinedIdentifier(text)`; `/identifier-match` `identifierIs(column, value)`, `identifierConflict(scope?)`;
   `/branch-check` `isBranchName(text)`; `/uuid-check` `isUuid(text)`; `/return-address-check` `isReturnAddress(address)` (browser-safe).
@@ -327,7 +334,7 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   `/image-type` `sniffImageType`, `/image-end` `findImageEnd`, `/foreign-signature` `findForeignSignature`,
   `/svg-check` `checkSvg`.
 - `/file-record`: `insertFile(database, { applicationId, branch, area, thing, contentType, extension, byteSize })` →
-  `{ fileId, key }` (the kinds become rows), `readFiles(database, { fileIds } | { branch } | { applicationId })` →
+  `{ fileId, key }` (its type and use become rows of their tables), `readFiles(database, { fileIds } | { branch } | { applicationId })` →
   `StoredFile[]` with their keys, `deleteBranchRow(database, branch)`.
 - `/file-delete`: `removeFiles(server, { fileIds })` → objects deleted and confirmed gone first, then the rows that
   point to them and the `file` rows (refused `file-storage` when an object stays). `/file-sweep`:
@@ -336,7 +343,7 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   `removeFiles`, then any objects left under its prefix, then the branch's row (refuses `index`, `development` and the server's own branch:
   `branch-invalid`, `branch-protected`, `file-storage`).
 - `/account-export`: `exportAccount(database, { accountId })` → everything the account holds, as JSON (with
-  `lastActiveOn` and `language`, null when none was chosen).
+  `lastActiveOn` and `language`, English until another is chosen).
 - `/account-delete`: `deleteAccount(server, { accountId })`: every Application the account owns goes too
   (`deleteApplication`, other accounts' Avatars in it included), then its Avatar, then the account; external files
   first and confirmed (refused `account`, `file-storage`). Deleting the owner of the site's own Application deletes
@@ -411,7 +418,7 @@ punishmentReviewId, outcome: "upheld" | "lifted" })` (lifted: the issued Punishm
 ## Paging
 
 Every list is read a page at a time, never whole: `listAccesses`, `listApplicationAccounts`, `listAuthenticationMethods`
-(`kind: "email" | "authenticator-application"` for one kind), `listApplicationCommunications`,
+(`type: "email" | "authenticator-application"` for one type), `listApplicationCommunications`,
 `listCommunicationSettings`, `listAccountRoles`, `listOwnedApplications`, `listActions`, `listApplicationRoles`,
 `listRoleMembers` (new: a Role's accounts given by hand, owner only), `listPunishments`, `listRules`,
 `listIssuedPunishments`, `listPunishmentReviews` and `listApplicationAddresses` take `{ cursor?, limit? }` beside their
@@ -527,10 +534,10 @@ confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticator
   (QR code from `QrCode({ value, label })`, `/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
-deleteAllAccesses() })` (its kind as a label, creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
-actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ kind, applicationIdentifier,
+deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
+actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ type, applicationIdentifier,
 authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`
-  (its kind first, Artificial Intelligence or Application with no default (refused here, `kind`, until one is chosen), then the Access's one Application, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
+  (its type first, any of the three with no default (refused here, `access-type`, until one is chosen), then the Access's one Application, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
   a copy button).
 - **Communications:** `CommunicationInbox({ locale, communications: Promise<Page<{ id, identifier, createdAt, readAt }>>, readCommunicationPage,
 words, markRead(ids), deleteCommunication(id) })`; `CommunicationList({ locale, communications:
