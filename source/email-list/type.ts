@@ -25,7 +25,7 @@ export interface EmailListProperties {
   locale: AccountLocale;
   /** The account's Emails, on their way. */
   emails: Promise<Page<ListedEmail>>;
-  /** Reads the next page of Emails (a server action around `listAuthenticationMethods` with `kind: "email"`), as the list's end scrolls near. */
+  /** Reads the next page of Emails (a server action around `listAuthenticationMethods` with `type: "email"`), as the list's end scrolls near. */
   readEmailPage: PageRead<ListedEmail>;
   /** The server action around `issueChallenge` (each code sent needs a proof of work, solved invisibly). */
   challenge: () => Promise<Challenge>;

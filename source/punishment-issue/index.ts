@@ -91,7 +91,7 @@ export async function issuePunishment(
       await communicate(server, {
         accountId,
         content: {
-          kind: "punishment-issued",
+          type: "punishment-issued",
           application: rule.application,
           rule: rule.identifier,
           endsOn: endsAt === null ? null : endsAt.toISOString().slice(0, 10),

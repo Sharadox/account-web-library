@@ -43,7 +43,7 @@ export async function liftPunishment(
     lifted: true,
     deliver: async () => {
       if (accountId === null) return;
-      await communicate(server, { accountId, content: { kind: "punishment-lifted", application }, now });
+      await communicate(server, { accountId, content: { type: "punishment-lifted", application }, now });
     },
   };
 }

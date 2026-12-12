@@ -9,13 +9,13 @@ import type {
 } from "@sharadox/account-web-library/contact-channel/type";
 import type { EmailChannelOptions } from "@sharadox/account-web-library/email-channel/type";
 
-type ContentOf<Kind extends CommunicationContent["kind"]> = Extract<CommunicationContent, { kind: Kind }>;
+type ContentOf<Type extends CommunicationContent["type"]> = Extract<CommunicationContent, { type: Type }>;
 
 /** The words of one Communication; `link` names the link that turns it off for this Contact (sent with a ticket). */
-interface CommunicationWords<Kind extends CommunicationContent["kind"]> {
+interface CommunicationWords<Type extends CommunicationContent["type"]> {
   subject: string;
   heading: string;
-  body: (content: ContentOf<Kind>) => string[];
+  body: (content: ContentOf<Type>) => string[];
   link: string;
 }
 
@@ -36,7 +36,7 @@ interface Words {
   ignore: string;
   never: string;
   closing: string;
-  communication: { [Kind in CommunicationContent["kind"]]: CommunicationWords<Kind> };
+  communication: { [Type in CommunicationContent["type"]]: CommunicationWords<Type> };
 }
 
 const ENGLISH: Words = {
@@ -208,7 +208,7 @@ export function createEmailChannel({
     },
     async communicate({ address, language, content, disablingTicket }: CommunicationDelivery) {
       const words = wordsFor(language);
-      const message = words.communication[content.kind] as CommunicationWords<CommunicationContent["kind"]>;
+      const message = words.communication[content.type] as CommunicationWords<CommunicationContent["type"]>;
       const paragraphs = message.body(content as never);
       const href = disablingTicket === undefined ? "" : communicationDisableLink(siteAddress, disablingTicket);
       const link = href ? [{ label: message.link, value: message.link, href }] : [];

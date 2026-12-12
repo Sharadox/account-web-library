@@ -6,7 +6,7 @@ import { ApplicationLanguageList } from "@sharadox/account-web-library/applicati
 
 afterEach(cleanup);
 
-test("the languages it speaks by name, English locked; English or Portuguese checked as typed; added and deleted at once", async () => {
+test("the languages it speaks by name, English locked; a BCP 47 tag checked as typed, taken as its base language; added and deleted at once", async () => {
   const setLanguages = vi.fn(async () => null);
   render(
     <ToastProvider label="Communications" dismissLabel="Dismiss">
@@ -24,9 +24,9 @@ test("the languages it speaks by name, English locked; English or Portuguese che
   expect(screen.queryByRole("button", { name: "Delete English" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Add Language" }));
   const field = screen.getByRole("textbox", { name: "Language" });
-  for (const value of ["Portuguese", "FR"]) {
+  for (const value of ["Portuguese", "pt_PT"]) {
     fireEvent.change(field, { target: { value } });
-    expect(screen.getByRole("alert").textContent).toBe("Only English (en) and Portuguese (pt), for now.");
+    expect(screen.getByRole("alert").textContent).toBe("This site doesn't have that language.");
   }
   fireEvent.change(field, { target: { value: "PT-pt" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));

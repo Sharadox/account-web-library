@@ -66,8 +66,8 @@ export async function authenticationChoices(
   };
   const { identification } = state;
   if (state.accountId === null) {
-    if (identification.kind === "email") {
-      const subject: AuthenticationSubject = { kind: "identifying-email", address: identification.address };
+    if (identification.type === "email") {
+      const subject: AuthenticationSubject = { type: "identifying-email", address: identification.address };
       const proven = state.emailContactId !== undefined;
       return {
         step: proven ? "create-account" : "methods",
@@ -75,7 +75,7 @@ export async function authenticationChoices(
         choices: [
           timed({
             reference: reference(`email:${identification.address}`),
-            kind: "email",
+            type: "email",
             hint: identification.address,
             required: true,
             proven,
@@ -95,11 +95,11 @@ export async function authenticationChoices(
       choices: [
         timed({
           reference: reference(`decoy:${key}`),
-          kind: "email",
+          type: "email",
           hint: hintEmail(made),
           required: false,
           proven: false,
-          subject: { kind: "decoy", key },
+          subject: { type: "decoy", key },
         }),
       ],
     };
@@ -108,16 +108,16 @@ export async function authenticationChoices(
   const { accountId } = state;
   const methods = await readEveryPage((page) => listAuthenticationMethods(server.database, { accountId, ...page }));
   const signedIn = state.purpose === "action";
-  const identifying = identification.kind === "email" ? identification.address : undefined;
+  const identifying = identification.type === "email" ? identification.address : undefined;
   const choices = methods.map((method) => {
-    const isIdentifying = method.kind === "email" && method.address === identifying;
+    const isIdentifying = method.type === "email" && method.address === identifying;
     return timed({
       reference: reference(isIdentifying ? `email:${method.address}` : method.id),
-      kind: method.kind,
-      hint: method.kind === "email" ? (signedIn ? method.address : hintEmail(method.address)) : "",
+      type: method.type,
+      hint: method.type === "email" ? (signedIn ? method.address : hintEmail(method.address)) : "",
       required: method.required || isIdentifying,
       proven: state.proven.includes(method.id),
-      subject: { kind: "method", method },
+      subject: { type: "method", method },
     });
   });
   const required = choices.filter((choice) => choice.required);

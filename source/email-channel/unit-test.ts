@@ -80,7 +80,7 @@ test("uses the clock by default and carries the logos when given", async () => {
   await withLogo.communicate({
     address: "a@example.com",
     language: "en",
-    content: { kind: "contact-added", address: "b@example.com" },
+    content: { type: "contact-added", address: "b@example.com" },
   });
   expect(sent[1]!.inlineImages).toHaveLength(1);
 });
@@ -90,7 +90,7 @@ test("tells the account's Contacts that an Email was added, in both languages", 
   await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    content: { kind: "contact-added", address: "new@example.com" },
+    content: { type: "contact-added", address: "new@example.com" },
   });
   expect(sent[0]).toMatchObject({ to: "ana@example.com", subject: "Account · Email Added" });
   expect(sent[0]!.text!.split("\n")[0]).toBe("An Email Was Added");
@@ -100,7 +100,7 @@ test("tells the account's Contacts that an Email was added, in both languages", 
   await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    content: { kind: "contact-added", address: "b@example.com" },
+    content: { type: "contact-added", address: "b@example.com" },
   });
   expect(sent[1]!.subject).toBe("Conta · Email Adicionado");
   expect(sent[1]!.text).toContain("b@example.com pode agora ser usado para entrar na sua conta.");
@@ -111,7 +111,7 @@ test("warns that an inactive account will be deleted, with a link that turns the
   await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    content: { kind: "inactivity-warning", monthsLeft: 6, deletionOn: "2027-06-06" },
+    content: { type: "inactivity-warning", monthsLeft: 6, deletionOn: "2027-06-06" },
     disablingTicket: "t+1",
   });
   const link = "https://account.luispiresdecor.com/communication/disable?ticket=t%2B1";
@@ -129,7 +129,7 @@ test("warns that an inactive account will be deleted, with a link that turns the
   await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    content: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31" },
+    content: { type: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31" },
     disablingTicket: "t",
   });
   expect(sent[1]!.subject).toBe("Conta · Aviso de Inatividade");
@@ -139,14 +139,14 @@ test("warns that an inactive account will be deleted, with a link that turns the
   await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    content: { kind: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31" },
+    content: { type: "inactivity-warning", monthsLeft: 1, deletionOn: "2027-01-31" },
     disablingTicket: "t",
   });
   expect(sent[2]!.text).toContain("in 1 month, on January 31, 2027");
   await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    content: { kind: "inactivity-warning", monthsLeft: 3, deletionOn: "2027-03-01" },
+    content: { type: "inactivity-warning", monthsLeft: 3, deletionOn: "2027-03-01" },
     disablingTicket: "t",
   });
   expect(sent[3]!.text).toContain("dentro de 3 meses, a 1 de março de 2027");
@@ -157,7 +157,7 @@ test("tells of a Punishment and of a Punishment Review decided, each with its li
   await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: "2027-01-31" },
+    content: { type: "punishment-issued", application: "shop", rule: "spam", endsOn: "2027-01-31" },
     disablingTicket: "p",
   });
   expect(sent[0]!.subject).toBe("Account · Punishment");
@@ -168,7 +168,7 @@ test("tells of a Punishment and of a Punishment Review decided, each with its li
   await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: null },
+    content: { type: "punishment-issued", application: "shop", rule: "spam", endsOn: null },
   });
   expect(sent[1]!.subject).toBe("Conta · Punição");
   expect(sent[1]!.text).toContain("shop deu à sua conta um Banimento permanente por quebrar a sua Regra spam.");
@@ -177,39 +177,39 @@ test("tells of a Punishment and of a Punishment Review decided, each with its li
   await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    content: { kind: "punishment-review-decided", application: "shop", outcome: "lifted" },
+    content: { type: "punishment-review-decided", application: "shop", outcome: "lifted" },
   });
   expect(sent[2]!.subject).toBe("Account · Punishment Review");
   expect(sent[2]!.text).toContain("shop reviewed your Punishment and lifted it.");
   await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    content: { kind: "punishment-review-decided", application: "shop", outcome: "upheld" },
+    content: { type: "punishment-review-decided", application: "shop", outcome: "upheld" },
   });
   expect(sent[3]!.text).toContain("shop reviewed your Punishment and upheld it.");
   await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    content: { kind: "punishment-review-decided", application: "shop", outcome: "lifted" },
+    content: { type: "punishment-review-decided", application: "shop", outcome: "lifted" },
   });
   expect(sent[4]!.subject).toBe("Conta · Revisão de Punição");
   expect(sent[4]!.text).toContain("shop reviu a sua Punição e levantou-a.");
   await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    content: { kind: "punishment-review-decided", application: "shop", outcome: "upheld" },
+    content: { type: "punishment-review-decided", application: "shop", outcome: "upheld" },
   });
   expect(sent[5]!.text).toContain("shop reviu a sua Punição e manteve-a.");
   await channel.communicate({
     address: "ana@example.com",
     language: "en",
-    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: null },
+    content: { type: "punishment-issued", application: "shop", rule: "spam", endsOn: null },
   });
   expect(sent[6]!.text).toContain("a permanent Ban for breaking its Rule spam.");
   await channel.communicate({
     address: "ana@example.com",
     language: "pt",
-    content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: "2027-01-31" },
+    content: { type: "punishment-issued", application: "shop", rule: "spam", endsOn: "2027-01-31" },
   });
   expect(sent[7]!.text).toContain("um Banimento por quebrar a sua Regra spam, até 31 de janeiro de 2027.");
   for (const [language, subject, line] of [
@@ -219,7 +219,7 @@ test("tells of a Punishment and of a Punishment Review decided, each with its li
     await channel.communicate({
       address: "ana@example.com",
       language,
-      content: { kind: "punishment-lifted", application: "shop" },
+      content: { type: "punishment-lifted", application: "shop" },
     });
     expect(sent.at(-1)!.subject).toBe(subject);
     expect(sent.at(-1)!.text).toContain(line);

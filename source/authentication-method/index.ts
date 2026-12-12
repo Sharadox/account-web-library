@@ -14,7 +14,7 @@ import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
  */
 export async function listAuthenticationMethods(
   database: Kysely<AccountDatabase>,
-  { accountId, kind, ...page }: { accountId: string; kind?: AuthenticationMethod["kind"] } & PageInput,
+  { accountId, type, ...page }: { accountId: string; type?: AuthenticationMethod["type"] } & PageInput,
 ): Promise<Page<AuthenticationMethod>> {
   let query = database
     .selectFrom("authentication_method")
@@ -38,7 +38,7 @@ export async function listAuthenticationMethods(
       "email.address",
     ])
     .where("authentication_method.account_id", "=", accountId);
-  if (kind !== undefined) query = query.where("email.address", kind === "email" ? "is not" : "is", null);
+  if (type !== undefined) query = query.where("email.address", type === "email" ? "is not" : "is", null);
   const { items: rows, nextCursor } = await readPage(
     query,
     [
@@ -51,13 +51,13 @@ export async function listAuthenticationMethods(
     row.contact_id !== null && row.address !== null
       ? {
           id: row.id,
-          kind: "email",
+          type: "email",
           contactId: row.contact_id,
           address: row.address,
           required: row.required,
           createdAt: row.created_at,
         }
-      : { id: row.id, kind: "authenticator-application", required: row.required, createdAt: row.created_at },
+      : { id: row.id, type: "authenticator-application", required: row.required, createdAt: row.created_at },
   );
   return { items, nextCursor };
 }

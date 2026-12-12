@@ -5,10 +5,8 @@ import {
   formattingLocale,
   isLanguageIdentifier,
   languageFallbacks,
-  languageTable,
-  LANGUAGES,
+  languageIdentifier,
   resolveLanguage,
-  storedLanguage,
 } from "@sharadox/account-web-library/language";
 
 test("English is the default language", () => {
@@ -49,18 +47,9 @@ test("where a region is needed (dates, numbers, og:locale): Portugal's Portugues
   expect(formattingLocale("fr")).toBe("fr");
 });
 
-test("the languages the account system stores are English and Portuguese, each with tables of its own", () => {
-  expect(LANGUAGES).toEqual(["en", "pt"]);
-  expect(storedLanguage("PT")).toBe("pt");
-  expect(storedLanguage("pt-PT")).toBe("pt");
-  expect(storedLanguage("en-GB")).toBe("en");
-  for (const identifier of ["fr", "portuguese", "", "zh-Hant-TW"]) expect(storedLanguage(identifier)).toBeUndefined();
-  expect(LANGUAGES.map((language) => languageTable("account", language))).toEqual([
-    "account_language_english",
-    "account_language_portuguese",
-  ]);
-  expect(LANGUAGES.map((language) => languageTable("application", language))).toEqual([
-    "application_language_english",
-    "application_language_portuguese",
-  ]);
+test("a language is stored by its canonical identifier in lowercase, a row of the language table", () => {
+  expect(languageIdentifier("PT")).toBe("pt");
+  expect(languageIdentifier("pt-PT")).toBe("pt-pt");
+  expect(languageIdentifier("zh-Hant-TW")).toBe("zh-hant-tw");
+  for (const identifier of ["portuguese", "", "pt_PT"]) expect(languageIdentifier(identifier)).toBeUndefined();
 });

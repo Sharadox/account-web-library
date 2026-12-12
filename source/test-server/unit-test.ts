@@ -7,7 +7,7 @@ test("a server in memory that keeps what it sends", async () => {
   await server.emailChannel.communicate({
     address: "a@example.com",
     language: "en",
-    content: { kind: "contact-added", address: "b@example.com" },
+    content: { type: "contact-added", address: "b@example.com" },
   });
   expect(codes).toHaveLength(1);
   expect(communications).toHaveLength(1);

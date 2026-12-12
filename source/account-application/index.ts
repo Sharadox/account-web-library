@@ -4,6 +4,7 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import type { AccountAction, AccountActionWay } from "@sharadox/account-web-library/account-application/type";
 import { setActionWays } from "@sharadox/account-web-library/action";
 import { setApplicationLanguages } from "@sharadox/account-web-library/application-language";
+import { addLanguage } from "@sharadox/account-web-library/language-add";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { INDEX_ROLE, setRoleWay } from "@sharadox/account-web-library/role";
@@ -28,7 +29,7 @@ const authenticated = { requiresAuthentication: true } as const;
  */
 export const ACCOUNT_ACTIONS: readonly AccountAction[] = [
   { identifier: "access", ways: { create: authenticated, read: free, delete: free } },
-  { identifier: "access-type", ways: { write: free } },
+  { identifier: "access-type", ways: { write: authenticated } },
   { identifier: "account", ways: { read: free, delete: authenticated } },
   { identifier: "account-export", ways: { read: free } },
   { identifier: "account-language", ways: { read: free, write: free } },
@@ -107,9 +108,9 @@ const banExcepted = new Set(BAN_EXCEPTIONS.map(({ actionIdentifier, way }) => `$
  * created for `ownerAccountId` if missing, with `ACCOUNT_ACTIONS` and their ways (those of `OBSOLETE_ACCOUNT_ACTIONS`
  * deleted), its Index Role permitting every way, every existing account given it, the Ban Role prohibiting every way
  * but `BAN_EXCEPTIONS`, the Ban Punishment giving the Ban Role, and the languages it speaks
- * (`server.application.languages`, English always; throws on one other than English or Portuguese). Accounts created afterwards get
- * the Index Role through `createAccount`'s `applicationIdentifier` (the Authentication flow passes
- * `server.application.identifier`).
+ * (`server.application.languages`, English always; each added to the account system when it hasn't it yet,
+ * `addLanguage`; throws on one that isn't BCP 47). Accounts created afterwards get the Index Role through
+ * `createAccount`'s `applicationIdentifier` (the Authentication flow passes `server.application.identifier`).
  *
  * @example
  * await setUpAccountApplication(server, { ownerAccountId }); // { applicationId }
@@ -118,6 +119,12 @@ export async function setUpAccountApplication(
   server: AccountServer,
   { ownerAccountId }: { ownerAccountId: string },
 ): Promise<{ applicationId: string }> {
+  const declared = server.application.languages ?? [];
+  for (const identifier of declared)
+    if (!(await addLanguage(server.database, { identifier })).added)
+      throw new Error(
+        `the Application "${server.application.identifier}" declares "${identifier}", which isn't a BCP 47 language`,
+      );
   const prepared = await inTransaction(server.database, async (transaction) => {
     await transaction
       .insertInto("application")
@@ -184,14 +191,8 @@ export async function setUpAccountApplication(
       .execute();
     return { applicationId: application.id };
   });
-  const languages = await setApplicationLanguages(server.database, {
-    applicationId: prepared.applicationId,
-    languages: server.application.languages ?? [],
-  });
-  if (!languages.set)
-    throw new Error(
-      `the Application "${server.application.identifier}" declares a language other than English or Portuguese`,
-    );
+  // Every language it declares is one the account system has (added with the translations the site brings).
+  await setApplicationLanguages(server.database, { applicationId: prepared.applicationId, languages: declared });
   return prepared;
 }
 

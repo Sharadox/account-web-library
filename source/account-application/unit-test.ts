@@ -8,6 +8,7 @@ import {
 } from "@sharadox/account-web-library/account-application";
 import { defineAction, listActions } from "@sharadox/account-web-library/action";
 import { listApplicationLanguages } from "@sharadox/account-web-library/application-language";
+import { listLanguages } from "@sharadox/account-web-library/language-list";
 import { listPunishments } from "@sharadox/account-web-library/punishment";
 import { listApplicationRoles } from "@sharadox/account-web-library/role";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
@@ -45,6 +46,8 @@ test("the account system's own Actions are nouns with ways; the Ban exceptions a
   });
   expect(ways("sign-in")).toEqual({ delete: { requiresAuthentication: false } });
   expect(ways("identifier").write?.requiresAuthentication).toBe(true);
+  // Changing what an Access is asks for a recent Authentication.
+  expect(ways("access-type")).toEqual({ write: { requiresAuthentication: true } });
   // As granular as possible: a way named create is never done through write.
   const authenticated = { requiresAuthentication: true };
   expect(ways("punishment")).toEqual({ create: authenticated, delete: authenticated });
@@ -113,16 +116,20 @@ test("the server's Application id, once set up; before, an error says what to do
   );
 });
 
-test("stores the languages the server's Application speaks, and refuses one other than English or Portuguese", async () => {
+test("stores the languages the server's Application speaks, adding any the account system hasn't yet, and refuses one that isn't BCP 47", async () => {
   const { server } = context;
   const owner = await createTestAccount(server.database, "owner");
   server.application = { ...server.application, languages: ["pt"] };
   const { applicationId } = await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
   expect(await listApplicationLanguages(server.database, { applicationId })).toEqual(["en", "pt"]);
-  for (const languages of [["Portuguese"], ["fr"]]) {
-    server.application = { ...server.application, languages };
-    await expect(setUpAccountApplication(server, { ownerAccountId: owner.accountId })).rejects.toThrow(
-      `the Application "example" declares a language other than English or Portuguese`,
-    );
-  }
+  // A language comes with the site's translations: declaring it is all it takes.
+  server.application = { ...server.application, languages: ["pt", "FR"] };
+  await setUpAccountApplication(server, { ownerAccountId: owner.accountId });
+  expect(await listApplicationLanguages(server.database, { applicationId })).toEqual(["en", "fr", "pt"]);
+  expect(await listLanguages(server.database)).toEqual(["en", "fr", "pt"]);
+  server.application = { ...server.application, languages: ["Portuguese"] };
+  await expect(setUpAccountApplication(server, { ownerAccountId: owner.accountId })).rejects.toThrow(
+    `the Application "example" declares "Portuguese", which isn't a BCP 47 language`,
+  );
+  expect(await listApplicationLanguages(server.database, { applicationId })).toEqual(["en", "fr", "pt"]);
 });

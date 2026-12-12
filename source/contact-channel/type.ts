@@ -8,17 +8,17 @@ export interface CodeDelivery {
   expiresAt: Date;
 }
 
-/** What a Communication sent to a Contact says, by the Communication's identifier (`kind`). */
+/** What a Communication sent to a Contact says, by the Communication's identifier (`type`). */
 export type CommunicationContent =
   /** Another Email was added to the account. */
-  | { kind: "contact-added"; address: string }
+  | { type: "contact-added"; address: string }
   /** The account will be deleted for inactivity in `monthsLeft` months, on `deletionOn` (`yyyy-mm-dd`, UTC), unless it signs in. */
-  | { kind: "inactivity-warning"; monthsLeft: number; deletionOn: string }
+  | { type: "inactivity-warning"; monthsLeft: number; deletionOn: string }
   /** An Application (by identifier) gave the account a Ban for breaking one of its Rules, until `endsOn` (`yyyy-mm-dd`, UTC; null: permanent). */
-  | { kind: "punishment-issued"; application: string; rule: string; endsOn: string | null }
+  | { type: "punishment-issued"; application: string; rule: string; endsOn: string | null }
   /** An Application decided the account's Punishment Review: the Punishment upheld or lifted. */
-  | { kind: "punishment-review-decided"; application: string; outcome: "upheld" | "lifted" }
-  | { kind: "punishment-lifted"; application: string };
+  | { type: "punishment-review-decided"; application: string; outcome: "upheld" | "lifted" }
+  | { type: "punishment-lifted"; application: string };
 
 /** A Communication to deliver to one Contact. */
 export interface CommunicationDelivery {

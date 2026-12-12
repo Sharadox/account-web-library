@@ -7,8 +7,6 @@ import { readEveryPage } from "@sharadox/account-web-library/page";
 import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
 import { listAccountRoles } from "@sharadox/account-web-library/role";
 import { readFiles } from "@sharadox/account-web-library/file-record";
-import { LANGUAGES, languageTable } from "@sharadox/account-web-library/language";
-import type { StoredLanguage } from "@sharadox/account-web-library/language/type";
 
 const iso = (date: Date) => date.toISOString();
 const isoOrNull = (date: Date | null) => (date === null ? null : date.toISOString());
@@ -137,16 +135,12 @@ export async function exportAccount(
       `${other.identifier} ${other.type} ${other.applicationIdentifier ?? other.address}`,
     ),
   );
-  let language: StoredLanguage | null = null;
-  for (const one of LANGUAGES)
-    if (
-      await database
-        .selectFrom(languageTable("account", one))
-        .select("id")
-        .where("account_id", "=", accountId)
-        .executeTakeFirst()
-    )
-      language = one;
+  const languageRow = await database
+    .selectFrom("account_language")
+    .innerJoin("language", "language.id", "account_language.language_id")
+    .select("language.identifier")
+    .where("account_language.account_id", "=", accountId)
+    .executeTakeFirstOrThrow();
   const avatarRow = await database
     .selectFrom("account_avatar")
     .select("file_id")
@@ -196,7 +190,7 @@ export async function exportAccount(
         createdAt: iso(method.contact_created_at!),
       })),
     authenticationMethods: methods.map((method) => ({
-      kind: method.address === null ? "authenticator-application" : "email",
+      type: method.address === null ? "authenticator-application" : "email",
       required: method.required,
       createdAt: iso(method.created_at),
     })),
@@ -226,7 +220,7 @@ export async function exportAccount(
       readAt: isoOrNull(communication.read_at),
     })),
     disabledCommunications: disabled,
-    language,
+    language: languageRow.identifier,
     avatar: avatar
       ? { contentType: avatar.contentType, byteSize: avatar.byteSize, createdAt: iso(avatar.createdAt) }
       : null,

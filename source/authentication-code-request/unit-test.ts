@@ -39,7 +39,7 @@ const started = async (identification: Parameters<typeof startAuthentication>[1]
 test("sends a code only when asked, with the countdowns, to a known or unknown Email alike", async () => {
   await createTestAccount(test_.server.database, "ana");
   for (const address of ["ana@example.com", "zed@example.com"]) {
-    const view = await started({ kind: "email", address });
+    const view = await started({ type: "email", address });
     const sent = await ask(view.ticket, view.methods[0]!.reference, 0);
     if (sent.status !== "sent") throw new Error(sent.reason);
     expect(sent).toMatchObject({ expiresAt: new Date(600_000), resendAt: new Date(60_000) });
@@ -55,8 +55,8 @@ test("sends a code only when asked, with the countdowns, to a known or unknown E
 
 test("an unknown Identifier's method answers like a real one, and sends nothing", async () => {
   await createTestAccount(test_.server.database, "ana");
-  const real = await started({ kind: "identifier", value: "ana" });
-  const decoy = await started({ kind: "identifier", value: "nobody" });
+  const real = await started({ type: "identifier", value: "ana" });
+  const decoy = await started({ type: "identifier", value: "nobody" });
   const realSent = await ask(real.ticket, real.methods[0]!.reference, 0);
   const decoySent = await ask(decoy.ticket, decoy.methods[0]!.reference, 0);
   if (realSent.status !== "sent" || decoySent.status !== "sent") throw new Error("refused");
@@ -84,12 +84,12 @@ test("refuses a bad ticket, an unknown reference, an Authenticator Application, 
     code: totpCode(decodeBase32(setup.secret), 0),
     now: 0,
   });
-  const view = await started({ kind: "identifier", value: "ana" });
+  const view = await started({ type: "identifier", value: "ana" });
   expect(await ask("x", "y", 0)).toEqual({ status: "refused", reason: "ticket" });
   expect(await ask(view.ticket, "unknown", 0)).toEqual({ status: "refused", reason: "method" });
-  const device = view.methods.find(({ kind }) => kind === "authenticator-application")!;
+  const device = view.methods.find(({ type }) => type === "authenticator-application")!;
   expect(await ask(view.ticket, device.reference, 0)).toEqual({ status: "refused", reason: "method" });
-  const email = view.methods.find(({ kind }) => kind === "email")!;
+  const email = view.methods.find(({ type }) => type === "email")!;
   expect((await ask(view.ticket, email.reference, 0)).status).toBe("sent");
   expect(await ask(view.ticket, email.reference, 1_000)).toMatchObject({ status: "refused", reason: "too-soon" });
 });

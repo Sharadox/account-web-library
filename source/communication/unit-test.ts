@@ -144,7 +144,7 @@ test("a Communication goes in the bell and to each Contact that has it on, in th
     type: "contact",
     contactId: other.contactId,
   });
-  const content = { kind: "inactivity-warning", monthsLeft: 3, deletionOn: "2027-03-01" } as const;
+  const content = { type: "inactivity-warning", monthsLeft: 3, deletionOn: "2027-03-01" } as const;
   expect(await communicate(server, { accountId, content, now: 5_000 })).toEqual({ application: true, contacts: 2 });
   expect(context.communications.map(({ address, language, content: sent }) => ({ address, language, sent }))).toEqual([
     { address: "ana@example.com", language: "pt", sent: content },
@@ -173,7 +173,7 @@ test("a Communication goes in the bell and to each Contact that has it on, in th
   expect(
     await communicate(server, {
       accountId,
-      content: { kind: "contact-added", address: "ana@other.example" },
+      content: { type: "contact-added", address: "ana@other.example" },
       exceptContactIds: [other.contactId, contactId],
     }),
   ).toEqual({ application: true, contacts: 1 });
@@ -187,7 +187,7 @@ test("a Communication goes in the bell and to each Contact that has it on, in th
     })
     .execute();
   context.communications.length = 0;
-  await communicate(server, { accountId, content: { kind: "contact-added", address: "x@example.com" } });
+  await communicate(server, { accountId, content: { type: "contact-added", address: "x@example.com" } });
   expect(context.communications.map(({ disablingTicket }) => disablingTicket)).toEqual([
     undefined,
     undefined,
@@ -198,7 +198,7 @@ test("a Communication goes in the bell and to each Contact that has it on, in th
 test("no bell before the server's Application is set up, nor for an account without an Application Account in it", async () => {
   const { server } = context;
   const { accountId } = await createTestAccount(server.database, "ana");
-  const content = { kind: "contact-added", address: "x@example.com" } as const;
+  const content = { type: "contact-added", address: "x@example.com" } as const;
   expect(await communicate(server, { accountId, content })).toEqual({ application: false, contacts: 1 });
   const bea = await createTestAccount(server.database, "bea");
   await setUpAccountApplication(server, { ownerAccountId: bea.accountId });
@@ -213,7 +213,7 @@ test("the bell comes first, so it shows a Communication without waiting on the E
   const down = async () => {
     throw new Error("the email service is down");
   };
-  const content = { kind: "contact-added", address: "x@example.com" } as const;
+  const content = { type: "contact-added", address: "x@example.com" } as const;
   // Before the server's Application is set up there is no bell to take back.
   await expect(
     communicate(

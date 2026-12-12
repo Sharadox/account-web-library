@@ -27,14 +27,14 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
     account: { name: "Ana", createdAt: at(1_000), lastActiveOn: "1970-01-01" },
     identifier: "Ana",
     emails: [{ address: "ana@example.com", required: false, createdAt: expect.any(String) }],
-    authenticationMethods: [{ kind: "email", required: false, createdAt: expect.any(String) }],
+    authenticationMethods: [{ type: "email", required: false, createdAt: expect.any(String) }],
     accesses: [],
     roles: [],
     applications: [],
     applicationAccounts: [],
     communications: [],
     disabledCommunications: [],
-    language: null,
+    language: "en",
     avatar: null,
     issuedPunishments: [],
   });
@@ -135,7 +135,11 @@ test("everything the model keeps about the account, never a secret or a token", 
     type: "contact",
     contactId: ana.contactId,
   });
-  await database.insertInto("account_language_portuguese").values({ account_id: ana.accountId }).execute();
+  await database
+    .updateTable("account_language")
+    .set({ language_id: database.selectFrom("language").select("id").where("identifier", "=", "pt") })
+    .where("account_id", "=", ana.accountId)
+    .execute();
   await setAvatar(test_.server, { accountId: ana.accountId, bytes: png, contentType: "image/png", now: 9_000 });
   const rule = await createTestRule(database, { applicationId: application.id, identifier: "spam" });
   const issuedPunishmentId = await issueTestPunishment(database, {
@@ -168,8 +172,8 @@ test("everything the model keeps about the account, never a secret or a token", 
   expect(exported).toMatchObject({
     account: { lastActiveOn: "2026-12-06" },
     authenticationMethods: [
-      { kind: "email", required: false },
-      { kind: "authenticator-application", required: true, createdAt: expect.any(String) },
+      { type: "email", required: false },
+      { type: "authenticator-application", required: true, createdAt: expect.any(String) },
     ],
     accesses: [
       {

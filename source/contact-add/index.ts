@@ -77,7 +77,7 @@ export async function confirmContactAdd(
     deliver: async () => {
       await communicate(server, {
         accountId,
-        content: { kind: "contact-added", address: added.address },
+        content: { type: "contact-added", address: added.address },
         exceptContactIds: [contactId],
         now,
       });

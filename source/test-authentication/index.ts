@@ -18,7 +18,7 @@ export async function signInByEmail(
   now = Date.now(),
 ): Promise<{ token: string; accessId: string; accountId: string }> {
   const started = await startAuthentication(server, {
-    identification: { kind: "email", address },
+    identification: { type: "email", address },
     solution: await createTestSolution(server, now),
     now,
   });

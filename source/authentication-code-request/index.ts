@@ -30,10 +30,10 @@ export async function requestAuthenticationCode(
   const { choices } = await authenticationChoices(server, state);
   const choice = choices.find((candidate) => candidate.reference === reference);
   const { subject } = choice ?? {};
-  if (!subject || (subject.kind === "method" && subject.method.kind !== "email"))
+  if (!subject || (subject.type === "method" && subject.method.type !== "email"))
     return { status: "refused", reason: "method" };
   let sent;
-  if (subject.kind === "decoy") {
+  if (subject.type === "decoy") {
     const refusal = await checkCodeSend(server, {
       subjectKey: `decoy:${subject.key}`,
       clientAddress,
@@ -48,7 +48,7 @@ export async function requestAuthenticationCode(
     };
   } else {
     const contact =
-      subject.kind === "identifying-email"
+      subject.type === "identifying-email"
         ? await findOrCreateEmailContact(server.database, subject.address)
         : {
             contactId: (subject.method as { contactId: string }).contactId,

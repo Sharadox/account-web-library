@@ -14,7 +14,7 @@ export interface AuthenticatorApplicationListProperties {
   locale: AccountLocale;
   /** The account's Authenticator Applications, on their way. */
   authenticatorApplications: Promise<Page<ListedAuthenticatorApplication>>;
-  /** Reads the next page (a server action around `listAuthenticationMethods` with `kind: "authenticator-application"`), as the list's end scrolls near. */
+  /** Reads the next page (a server action around `listAuthenticationMethods` with `type: "authenticator-application"`), as the list's end scrolls near. */
   readAuthenticatorApplicationPage: PageRead<ListedAuthenticatorApplication>;
   /** The server action around `startAuthenticatorApplication`: the ticket, the `otpauth://` address and the key. */
   startAuthenticatorApplication: () => Promise<{ ticket: string; uri: string; secret: string } | ScreenRefusal>;

@@ -371,7 +371,7 @@ export const ACCOUNT_WORDS = {
     },
     addLanguage: { en: "Add Language", pt: "Adicionar Idioma" },
     language: { en: "Language", pt: "Idioma" },
-    languageTip: { en: "A BCP 47 tag: en or pt.", pt: "Uma etiqueta BCP 47: en ou pt." },
+    languageTip: { en: "A BCP 47 tag, such as en or pt.", pt: "Uma etiqueta BCP 47, como en ou pt." },
     punishments: { en: "Punishments", pt: "Punições" },
     punishmentsText: {
       en: "What a Punishment does is the Roles it gives while issued.",
@@ -656,8 +656,8 @@ export const ACCOUNT_WORDS = {
     banInvalid: { en: "A Ban lasts at least one day.", pt: "Um Banimento dura pelo menos um dia." },
     owner: { en: "Only the Application's owner can do that.", pt: "Só o dono da Aplicação pode fazer isso." },
     languageInvalid: {
-      en: "Only English (en) and Portuguese (pt), for now.",
-      pt: "Só Inglês (en) e Português (pt), por agora.",
+      en: "This site doesn't have that language.",
+      pt: "Este site não tem esse idioma.",
     },
     hostingApplication: {
       en: "This Application's Account goes only with your whole Account.",

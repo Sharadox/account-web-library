@@ -388,6 +388,26 @@ export interface AccountActivityTable extends Audit {
   active_on: ColumnType<Date, Date | string, Date | string>;
 }
 
+/** A language, by its BCP 47 identifier in lowercase (`en`, `pt`): a record any Application may speak. */
+export interface LanguageTable extends Audit {
+  id: Id;
+  identifier: string;
+}
+
+/** A language an Application speaks (English always, as the default). */
+export interface ApplicationLanguageTable extends Audit {
+  id: Id;
+  application_id: string;
+  language_id: string;
+}
+
+/** The one language an account is written to in (English from its creation until it chooses another). */
+export interface AccountLanguageTable extends Audit {
+  id: Id;
+  account_id: string;
+  language_id: string;
+}
+
 /** The tables `accountMigrations` creates, for typing a Kysely instance. */
 export interface AccountDatabase {
   account: AccountTable;
@@ -474,10 +494,9 @@ export interface AccountDatabase {
   file_webp: TypeRowTable<"file_id">;
   file_avif: TypeRowTable<"file_id">;
   file_svg: TypeRowTable<"file_id">;
-  account_language_english: TypeRowTable<"account_id">;
-  account_language_portuguese: TypeRowTable<"account_id">;
-  application_language_english: TypeRowTable<"application_id">;
-  application_language_portuguese: TypeRowTable<"application_id">;
+  language: LanguageTable;
+  application_language: ApplicationLanguageTable;
+  account_language: AccountLanguageTable;
 }
 
 /** The account tables and protection-web-library's, as one server database has them. */

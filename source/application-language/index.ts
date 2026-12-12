@@ -4,9 +4,11 @@ import type {
   ApplicationLanguageSet,
   ApplicationLanguageSetting,
 } from "@sharadox/account-web-library/application-language/type";
+import type { LanguageRow } from "@sharadox/account-web-library/language-list/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
-import { DEFAULT_LANGUAGE, LANGUAGES, languageTable, storedLanguage } from "@sharadox/account-web-library/language";
+import { DEFAULT_LANGUAGE } from "@sharadox/account-web-library/language";
+import { findLanguage } from "@sharadox/account-web-library/language-list";
 
 /** English first, then the others in order. */
 const ordered = (languages: string[]) => [
@@ -15,8 +17,8 @@ const ordered = (languages: string[]) => [
 ];
 
 /**
- * The languages an Application speaks (its rows in `application_language_english` and
- * `application_language_portuguese`): always English, first, then the others in order.
+ * The languages an Application speaks (its `application_language` rows): always English, first, then the others in
+ * order.
  *
  * @example
  * await listApplicationLanguages(database, { applicationId }); // ["en", "pt"]
@@ -25,23 +27,20 @@ export async function listApplicationLanguages(
   database: Kysely<AccountDatabase>,
   { applicationId }: { applicationId: string },
 ): Promise<string[]> {
-  const spoken = [];
-  for (const language of LANGUAGES) {
-    const row = await database
-      .selectFrom(languageTable("application", language))
-      .select("id")
-      .where("application_id", "=", applicationId)
-      .executeTakeFirst();
-    if (row) spoken.push(language);
-  }
-  return ordered(spoken);
+  const rows = await database
+    .selectFrom("application_language")
+    .innerJoin("language", "language.id", "application_language.language_id")
+    .select("language.identifier")
+    .where("application_language.application_id", "=", applicationId)
+    .execute();
+  return ordered(rows.map(({ identifier }) => identifier));
 }
 
 /**
- * Declares the languages an Application speaks (English and Portuguese, by BCP 47 identifier, a region standing for
- * its base language; English always, so it needn't be listed), replacing what it declared before: a row in each
- * language's table. Any other language is refused (`language-invalid`), changing nothing. Accounts that chose a
- * language it no longer speaks are written to in English.
+ * Declares the languages an Application speaks (any the account system has, `listLanguages`, by BCP 47 identifier, a
+ * region it hasn't standing for its base language; English always, so it needn't be listed), replacing what it
+ * declared before: an `application_language` row each. A language the account system hasn't is refused
+ * (`language-invalid`), changing nothing. Accounts that chose a language it no longer speaks are written to in English.
  *
  * @example
  * await setApplicationLanguages(database, { applicationId, languages: ["pt"] }); // { set: true, languages: ["en", "pt"] }
@@ -50,22 +49,27 @@ export async function setApplicationLanguages(
   database: Kysely<AccountDatabase>,
   { applicationId, languages }: { applicationId: string; languages: readonly string[] },
 ): Promise<ApplicationLanguageSetting> {
-  const stored = languages.map(storedLanguage);
-  if (stored.some((language) => language === undefined)) return { set: false, reason: "language-invalid" };
-  const spoken = ordered([...new Set(stored as string[])]);
+  const found = await Promise.all(languages.map((language) => findLanguage(database, language)));
+  if (found.some((row) => row === undefined)) return { set: false, reason: "language-invalid" };
+  const english = await findLanguage(database, DEFAULT_LANGUAGE);
+  // English (always there: the database keeps it) first, each language once.
+  const rows = [english!, ...(found as LanguageRow[])].filter(
+    (row, index, all) => all.findIndex((other) => other.id === row.id) === index,
+  );
+  const ids = rows.map(({ id }) => id);
   await inTransaction(database, async (transaction) => {
-    for (const language of LANGUAGES) {
-      const table = languageTable("application", language);
-      if (spoken.includes(language))
-        await transaction
-          .insertInto(table)
-          .values({ application_id: applicationId })
-          .onConflict((conflict) => conflict.column("application_id").doNothing())
-          .execute();
-      else await transaction.deleteFrom(table).where("application_id", "=", applicationId).execute();
-    }
+    await transaction
+      .deleteFrom("application_language")
+      .where("application_id", "=", applicationId)
+      .where("language_id", "not in", ids)
+      .execute();
+    await transaction
+      .insertInto("application_language")
+      .values(ids.map((id) => ({ application_id: applicationId, language_id: id })))
+      .onConflict((conflict) => conflict.columns(["application_id", "language_id"]).doNothing())
+      .execute();
   });
-  return { set: true, languages: spoken };
+  return { set: true, languages: ordered(rows.map(({ identifier }) => identifier)) };
 }
 
 /**

@@ -68,14 +68,14 @@ export async function createApplicationCommunication(
  * sending again doesn't repeat it.
  *
  * @example
- * await communicate(server, { accountId, content: { kind: "contact-added", address } });
+ * await communicate(server, { accountId, content: { type: "contact-added", address } });
  */
 export async function communicate(
   server: AccountServer,
   { accountId, content, exceptContactIds = [], now = Date.now() }: CommunicationSend,
 ): Promise<CommunicationSent> {
   const { database } = server;
-  const identifier = content.kind;
+  const identifier = content.type;
   // The bell first: it shows the Communication at once, without waiting on the Emails.
   const application = await database
     .selectFrom("application")

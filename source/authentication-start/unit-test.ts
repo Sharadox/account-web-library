@@ -20,11 +20,11 @@ test("by Email: one method, the Email itself, the same whether or not an account
   await createTestAccount(test_.server.database, "ana");
   const known = await startAuthentication(test_.server, {
     solution: await solve(),
-    identification: { kind: "email", address: " Ana@Example.com " },
+    identification: { type: "email", address: " Ana@Example.com " },
   });
   const unknown = await startAuthentication(test_.server, {
     solution: await solve(),
-    identification: { kind: "email", address: "zed@example.com" },
+    identification: { type: "email", address: "zed@example.com" },
   });
   if (known.status !== "started" || unknown.status !== "started") throw new Error("refused");
   for (const [view, address] of [
@@ -38,7 +38,7 @@ test("by Email: one method, the Email itself, the same whether or not an account
       methods: [
         {
           reference: expect.stringMatching(/^[\w-]{22}$/),
-          kind: "email",
+          type: "email",
           hint: address,
           required: true,
           proven: false,
@@ -50,7 +50,7 @@ test("by Email: one method, the Email itself, the same whether or not an account
   expect(
     await startAuthentication(test_.server, {
       solution: await solve(),
-      identification: { kind: "email", address: "nope" },
+      identification: { type: "email", address: "nope" },
     }),
   ).toEqual({
     status: "refused",
@@ -64,7 +64,7 @@ test("by Identifier: the account's methods, hinted; an unknown Identifier looks 
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId });
   const known = await startAuthentication(test_.server, {
     solution: await solve(),
-    identification: { kind: "identifier", value: "ANA" },
+    identification: { type: "identifier", value: "ANA" },
   });
   if (known.status !== "started") throw new Error(known.reason);
   expect(known.view.rule).toBe("any");
@@ -74,11 +74,11 @@ test("by Identifier: the account's methods, hinted; an unknown Identifier looks 
   ]);
   const unknown = await startAuthentication(test_.server, {
     solution: await solve(),
-    identification: { kind: "identifier", value: "nobody" },
+    identification: { type: "identifier", value: "nobody" },
   });
   const again = await startAuthentication(test_.server, {
     solution: await solve(),
-    identification: { kind: "identifier", value: "Nobody" },
+    identification: { type: "identifier", value: "Nobody" },
   });
   if (unknown.status !== "started" || again.status !== "started") throw new Error("refused");
   expect(unknown.view).toEqual({
@@ -88,7 +88,7 @@ test("by Identifier: the account's methods, hinted; an unknown Identifier looks 
     methods: [
       {
         reference: expect.stringMatching(/^[\w-]{22}$/),
-        kind: "email",
+        type: "email",
         hint: expect.stringMatching(/^[a-z]•••@[a-z]•••\.[a-z]+$/),
         required: false,
         proven: false,
@@ -99,7 +99,7 @@ test("by Identifier: the account's methods, hinted; an unknown Identifier looks 
   expect(
     await startAuthentication(test_.server, {
       solution: await solve(),
-      identification: { kind: "identifier", value: "-" },
+      identification: { type: "identifier", value: "-" },
     }),
   ).toEqual({
     status: "refused",
@@ -113,7 +113,7 @@ test("Required methods are the ones listed, all to prove", async () => {
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId, required: true });
   const started = await startAuthentication(test_.server, {
     solution: await solve(),
-    identification: { kind: "identifier", value: "ana" },
+    identification: { type: "identifier", value: "ana" },
   });
   if (started.status !== "started") throw new Error(started.reason);
   expect(started.view.rule).toBe("all");
@@ -133,7 +133,7 @@ test("for an Action when signed in: the Required methods, or all to pick one, sh
   expect(started.view).toMatchObject({
     step: "methods",
     rule: "any",
-    methods: [{ kind: "email", hint: "ana@example.com", required: false }],
+    methods: [{ type: "email", hint: "ana@example.com", required: false }],
   });
 });
 
@@ -146,7 +146,7 @@ test("every start, Sign In or an Action's, refuses a missing, invalid or reused 
   });
   const access = (await readAccess(test_.server.database, { applicationIdentifier: "example", token }))!;
   const solution = await solve();
-  const identification = { kind: "identifier", value: "ana" } as const;
+  const identification = { type: "identifier", value: "ana" } as const;
   expect((await startAuthentication(test_.server, { identification, solution })).status).toBe("started");
   for (const proof of [solution, undefined, { ...solution, nonce: "x" }]) {
     expect(await startAuthentication(test_.server, { identification, solution: proof as never })).toEqual({
@@ -155,7 +155,7 @@ test("every start, Sign In or an Action's, refuses a missing, invalid or reused 
     });
     expect(
       await startAuthentication(test_.server, {
-        identification: { kind: "identifier", value: "nobody" },
+        identification: { type: "identifier", value: "nobody" },
         solution: proof as never,
       }),
     ).toEqual({ status: "refused", reason: "proof" });

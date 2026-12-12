@@ -19,7 +19,7 @@ export interface AccountExport {
   account: { name: string; createdAt: string; lastActiveOn: string };
   identifier: string;
   emails: { address: string; required: boolean; createdAt: string }[];
-  authenticationMethods: { kind: "email" | "authenticator-application"; required: boolean; createdAt: string }[];
+  authenticationMethods: { type: "email" | "authenticator-application"; required: boolean; createdAt: string }[];
   accesses: {
     createdAt: string;
     expiresAt: string | null;
@@ -47,8 +47,8 @@ export interface AccountExport {
     applicationIdentifier: string | null;
     address: string | null;
   }[];
-  /** The language chosen for everything sent to the account (BCP 47: `pt`); null: none chosen, English. */
-  language: string | null;
+  /** The language chosen for everything sent to the account (BCP 47: `pt`; English until another is chosen). */
+  language: string;
   avatar: { contentType: string; byteSize: number; createdAt: string } | null;
   /** Its issued Punishments in force. */
   issuedPunishments: {

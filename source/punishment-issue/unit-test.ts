@@ -59,7 +59,7 @@ test("a Punishment attaches to the account's Identifier and every Contact; a Ban
   expect(context.communications.map(({ address, content }) => ({ address, content }))).toEqual(
     ["ana@example.com", "second@example.com"].map((address) => ({
       address,
-      content: { kind: "punishment-issued", application: "shop", rule: "spam", endsOn: "1970-01-01" },
+      content: { type: "punishment-issued", application: "shop", rule: "spam", endsOn: "1970-01-01" },
     })),
   );
   expect(await database.selectFrom("application_communication").select("account_id").execute()).toEqual([
@@ -119,7 +119,7 @@ test("a permanent Ban never ends; a Rule carries each of its Punishments; a Rule
   if (!both.issued) throw new Error(both.reason);
   await both.deliver();
   expect(context.communications.at(-1)!.content).toEqual({
-    kind: "punishment-issued",
+    type: "punishment-issued",
     application: "shop",
     rule: "late",
     endsOn: null,
