@@ -67,8 +67,8 @@ importers:
         specifier: 0.1.4-development.32
         version: 0.1.4-development.32(turbo@2.11.13)
       '@sharadox/type-script-configuration-web-library':
-        specifier: 0.2.3-development.26
-        version: 0.2.3-development.26(typescript@6.0.3)
+        specifier: 0.2.3
+        version: 0.2.3(typescript@6.0.3)
       '@sharadox/vitest-configuration-web-library':
         specifier: 0.2.1-development.33
         version: 0.2.1-development.33(@vitest/coverage-v8@5.1.1)(vite@8.3.8(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1))(vitest@5.1.1)
@@ -909,8 +909,8 @@ packages:
     peerDependencies:
       turbo: '>=2'
 
-  '@sharadox/type-script-configuration-web-library@0.2.3-development.26':
-    resolution: {integrity: sha512-CVedvXmREILDmz8e25yh6aqIClGrby8Xt/zPnrveQ9/ISO2KbiRntpZpX2kdmx96c4i4H2umh0yzvZgIgNp9bA==}
+  '@sharadox/type-script-configuration-web-library@0.2.3':
+    resolution: {integrity: sha512-CmybB8AZbozgvmBTfChz1TEFwTJ93knF9bgAU2Yjbfqm5ADNsLdRS7IbF8E9cpi4Rr9/asRyQy8Bp1HEtK2Mag==}
     engines: {node: '>=26'}
     peerDependencies:
       typescript: '>=6'
@@ -3010,7 +3010,7 @@ snapshots:
     dependencies:
       turbo: 2.11.13
 
-  '@sharadox/type-script-configuration-web-library@0.2.3-development.26(typescript@6.0.3)':
+  '@sharadox/type-script-configuration-web-library@0.2.3(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
 
