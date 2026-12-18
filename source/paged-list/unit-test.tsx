@@ -31,6 +31,7 @@ function Shown({ page, readPage }: { page?: Page<Item>; readPage?: (cursor: stri
     <div>
       <p>{list.items === undefined ? "waiting" : list.items.map(({ key }) => key).join(",")}</p>
       {list.loading && <p>loading</p>}
+      {list.complete && <p>complete</p>}
       {list.sentinel}
     </div>
   );
@@ -79,4 +80,17 @@ test("a refreshed first page keeps the pages loaded after it; a failed page stop
 test("without a way to read more, the first page is all", () => {
   const { container } = render(<Shown page={{ items: [{ key: "a" }], nextCursor: "2" }} />);
   expect(container.querySelector("[aria-hidden]")).toBeNull();
+});
+
+test("complete once every page is there: never while the first is on its way or another page is left", async () => {
+  const readPage = vi.fn(async () => ({ items: [{ key: "b" }], nextCursor: null }));
+  const { rerender } = render(<Shown readPage={readPage} />);
+  expect(screen.queryByText("complete")).toBeNull();
+  rerender(<Shown page={{ items: [{ key: "a" }], nextCursor: "2" }} readPage={readPage} />);
+  expect(screen.queryByText("complete")).toBeNull();
+  await act(async () => visible());
+  expect(screen.getByText("complete")).toBeTruthy();
+  cleanup();
+  render(<Shown page={{ items: [{ key: "a" }], nextCursor: null }} />);
+  expect(screen.getByText("complete")).toBeTruthy();
 });

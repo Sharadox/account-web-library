@@ -127,12 +127,15 @@ function EmailCard({
   locale,
   email,
   pending,
+  last = false,
   onRequired,
   onRemove,
 }: {
   locale: EmailListProperties["locale"];
   email?: ListedEmail;
   pending?: boolean;
+  /** The account's only Email left: it can't be removed (the server refuses it too). */
+  last?: boolean;
   onRequired?: (required: boolean) => Promise<boolean>;
   onRemove?: () => void;
 }) {
@@ -153,6 +156,7 @@ function EmailCard({
             look="secondary"
             icon="trash"
             disabled={!ready}
+            {...(last ? { reason: say(ACCOUNT_WORDS.methods.keepOneContact, locale) } : {})}
             onClick={onRemove}
           >
             {say(ACCOUNT_WORDS.common.remove, locale)}
@@ -196,6 +200,8 @@ function LoadedEmails({ emails, readEmailPage, ...actions }: EmailListProperties
       setRemoving((before) => before.filter((id) => id !== contactId));
   };
   const shown = listed.filter(({ contactId }) => !removing.includes(contactId));
+  // The only Email left (every page read) can't be removed: its Remove is disabled, with a tip saying why.
+  const last = pages.complete && shown.length === 1;
   return (
     <>
       <ul className={styles.list}>
@@ -204,6 +210,7 @@ function LoadedEmails({ emails, readEmailPage, ...actions }: EmailListProperties
             <EmailCard
               locale={locale}
               email={email}
+              last={last}
               onRequired={(required) =>
                 run(
                   () => setRequired({ authenticationMethodId: email.authenticationMethodId, required }),
@@ -243,7 +250,8 @@ function LoadedEmails({ emails, readEmailPage, ...actions }: EmailListProperties
 
 /**
  * The account's Emails, each a Contact and an Authentication Method, one card each: its address, when it was added, a
- * Required switch (flips at once, back if refused) and Remove (gone at once, back if refused: the last Email stays).
+ * Required switch (flips at once, back if refused) and Remove (gone at once, back if refused; the last Email's is disabled, with a tip: "You Must Keep at Least One
+ * Contact Authentication Method", and the server refuses it too).
  * "Add Email" opens the form; the code sent to the new address goes in the code dialog, with its countdowns to expiry
  * and to a new code. Codes need a proof of work, solved invisibly in the background. A page at a time: the next as
  * the list's end scrolls near.

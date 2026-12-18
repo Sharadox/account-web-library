@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { AuthenticationScreen } from "@sharadox/account-web-library/authentication-screen";
@@ -115,6 +116,17 @@ test("signed out: buttons to pick how to identify the Account, then its field; U
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Prove It's You");
   expect(screen.getByText("Prove every Authentication Method below, in any order.")).toBeTruthy();
+});
+
+test("hidden and shown again (Next.js keeps a page left, as Activity): it starts from the beginning", async () => {
+  const shown = (mode: "visible" | "hidden") => <Activity mode={mode}>{authentication({})}</Activity>;
+  const { rerender } = render(shown("visible"));
+  await byEmail();
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Prove It's You");
+  await act(async () => rerender(shown("hidden")));
+  await act(async () => rerender(shown("visible")));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sign In or Create Account");
+  expect(screen.getByRole("button", { name: "Email" })).toBeTruthy();
 });
 
 test("an Identifier is sent without its @; a failure to start is apologized for", async () => {

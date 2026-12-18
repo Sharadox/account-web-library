@@ -6,6 +6,7 @@ import { Icon } from "@sharadox/icon-web-library/icon";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { CHOOSE_ACCOUNT } from "@sharadox/account-web-library/account-area";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
+import { setAvatarPreview } from "@sharadox/account-web-library/avatar-preview";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
@@ -19,11 +20,11 @@ import type {
 /** The Avatar's width in the bar. */
 const AVATAR_SIZE = 36;
 
-/** An account's Avatar, name and Identifier on one line. */
-function Who({ account, size }: { account: MenuAccount; size: number }) {
+/** An account's Avatar (`preview`: the account in use's, showing a picture just chosen), name and Identifier on one line. */
+function Who({ account, size, preview = false }: { account: MenuAccount; size: number; preview?: boolean }) {
   return (
     <>
-      <AccountAvatar name={account.name} avatarUrl={account.avatarUrl} size={size} />
+      <AccountAvatar name={account.name} avatarUrl={account.avatarUrl} size={size} preview={preview} />
       <span className={styles.names}>
         <strong>{account.name}</strong>
         <span>@{account.identifier}</span>
@@ -68,6 +69,8 @@ function Menu({
 
   // Sent to #choose-account (an account was just deleted): open on the other accounts, to pick one.
   const several = others.length > 0;
+  // A picture previewed for one account is never shown for the next one in use.
+  useEffect(() => () => setAvatarPreview(null), [current.accountId]);
   useEffect(() => {
     if (location.hash !== CHOOSE_ACCOUNT || !several) return;
     history.replaceState(null, "", location.pathname + location.search);
@@ -103,12 +106,12 @@ function Menu({
         aria-label={`${say(text.open, locale)}: ${current.name}`}
         onClick={() => setOpen(!open)}
       >
-        <AccountAvatar name={current.name} avatarUrl={current.avatarUrl} size={AVATAR_SIZE} />
+        <AccountAvatar name={current.name} avatarUrl={current.avatarUrl} size={AVATAR_SIZE} preview />
       </button>
       {open && (
         <div id={panel} className={styles.panel}>
           <div className={styles.who}>
-            <Who account={current} size={44} />
+            <Who account={current} size={44} preview />
           </div>
           {roles.length > 0 && (
             <ul className={styles.chips} aria-label={say(text.roles, locale)}>
@@ -148,13 +151,15 @@ function Menu({
                 {say(text.signOut, locale)}
               </SendButton>
             </form>
-            <form action={send(signOut)}>
-              <input type="hidden" name="account" value="" />
-              <SendButton className={styles.item}>
-                <Icon name="sign-out" />
-                {say(text.signOutAll, locale)}
-              </SendButton>
-            </form>
+            {several && (
+              <form action={send(signOut)}>
+                <input type="hidden" name="account" value="" />
+                <SendButton className={styles.item}>
+                  <Icon name="sign-out" />
+                  {say(text.signOutAll, locale)}
+                </SendButton>
+              </form>
+            )}
           </div>
         </div>
       )}
@@ -171,7 +176,7 @@ function KnownMenu({ accounts, ...properties }: AccountMenuProperties) {
 /**
  * The signed-in account's Avatar for the site's bar, to the right of its main action button, opening its menu: who
  * it is with its Roles as chips (never the Index one), Account Settings, the browser's other accounts
- * to switch to, Add Account, Sign Out and Sign Out of All Accounts. Switching and signing out are forms posting to
+ * to switch to, Add Account, Sign Out and (with more than one account signed in) Sign Out of All Accounts. Switching and signing out are forms posting to
  * server actions: the menu stays open with a loader on the choice until it's done. Escape, a click outside or a
  * choice closes it; an address ending in `#choose-account` (`CHOOSE_ACCOUNT`) opens it on the other accounts. While
  * it is not known who is signed in, a circle the Avatar's size waits in its place; signed out, nothing shows (the

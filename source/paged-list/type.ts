@@ -13,4 +13,6 @@ export interface PageMore {
 /** A paged list as a screen shows it: every item loaded so far (undefined while the first page is on its way), and its end. */
 export interface PagedList<Item> extends PageMore {
   items: Item[] | undefined;
+  /** Every page is there: the first came and no other is left to read. */
+  complete: boolean;
 }
