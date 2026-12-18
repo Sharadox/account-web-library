@@ -73,7 +73,7 @@
     "@sharadox/es-lint-configuration-web-library": "0.1.3-development.21",
     "@sharadox/library-build-web-library": "0.2.1-development.28",
     "@sharadox/prettier-configuration-web-library": "0.1.2-development.20",
-    "@sharadox/turborepo-configuration-web-library": "0.1.4-development.32",
+    "@sharadox/turborepo-configuration-web-library": "0.1.4",
     "@sharadox/type-script-configuration-web-library": "0.2.3-development.26",
     "@sharadox/vitest-configuration-web-library": "0.2.1-development.33",
     "@testing-library/dom": "^10.4.2",
