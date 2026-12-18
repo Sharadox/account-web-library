@@ -7,18 +7,30 @@ import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
+import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 import type { TestDataResetCardProperties } from "@sharadox/account-web-library/test-data-reset-card/type";
 
 /**
- * For testers on a development deployment only (the site shows it there alone, and its action refuses anywhere
- * else): Reset Test Data asks first, then deletes every account and everything made since and puts the seed back
- * (`resetAccountSystem`, then the site's preparation), with a loader on the button; once done, everyone is signed
- * out and this browser goes to sign in.
+ * Posts to the site's reset route and answers like a screen action: null once done, else why not. A route rather
+ * than a server action: the reset signs this browser out, and a server action would draw the page again first (an
+ * Account Settings page sends a signed-out visitor away), never answering.
+ */
+async function post(href: string): Promise<ScreenAnswer> {
+  const response = await fetch(href, { method: "POST" });
+  const answer = (await response.json()) as { status: "done" } | { status: "refused"; reason: string };
+  return answer.status === "done" ? null : { reason: answer.reason };
+}
+
+/**
+ * For testers on a development deployment only (the site shows it there alone, and its route refuses anywhere
+ * else): Reset Test Data asks first, then posts to `href`, which deletes every account and everything made since and
+ * puts the seed back (`resetAccountSystem`, then the site's preparation), with a loader on the button; once done,
+ * everyone is signed out and this browser goes to sign in.
  *
  * @example
- * <TestDataResetCard locale="en" resetTestData={resetTestData} signInHref="/en/account/authentication" />
+ * <TestDataResetCard locale="en" href="/api/test-data/reset" signInHref="/en/account/authentication" />
  */
-export function TestDataResetCard({ locale, resetTestData, signInHref }: TestDataResetCardProperties) {
+export function TestDataResetCard({ locale, href, signInHref }: TestDataResetCardProperties) {
   const router = useRouter();
   const run = useScreenAction(locale);
   const [asking, setAsking] = useState(false);
@@ -28,7 +40,7 @@ export function TestDataResetCard({ locale, resetTestData, signInHref }: TestDat
   const reset = async () => {
     setAsking(false);
     setPending(true);
-    const done = await run(resetTestData, words.done);
+    const done = await run(() => post(href), words.done);
     setPending(false);
     if (!done) return;
     router.replace(signInHref);

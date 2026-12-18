@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { TestDataResetCard } from "@sharadox/account-web-library/test-data-reset-card";
-import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -20,48 +19,60 @@ beforeEach(() => {
   router.replace.mockClear();
   router.refresh.mockClear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
-const card = (resetTestData: () => Promise<ScreenAnswer>, locale: "en" | "pt" = "en") =>
+const card = (locale: "en" | "pt" = "en") =>
   render(
     <ToastProvider label="Communications" dismissLabel="Dismiss">
-      <TestDataResetCard
-        locale={locale}
-        resetTestData={resetTestData}
-        signInHref={`/${locale}/account/authentication`}
-      />
+      <TestDataResetCard locale={locale} href="/api/test-data/reset" signInHref={`/${locale}/account/authentication`} />
     </ToastProvider>,
   );
+const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-test("asks first; Cancel changes nothing; Reset Test Data resets, with a loader, then goes to sign in", async () => {
-  let finish: (answer: ScreenAnswer) => void = () => {};
-  const resetTestData = vi.fn(() => new Promise<ScreenAnswer>((resolve) => (finish = resolve)));
-  card(resetTestData);
+test("asks first; Cancel or Close changes nothing; Reset posts, with a loader, then goes to sign in", async () => {
+  let finish: (response: Response) => void = () => {};
+  const post = vi.fn<(href: string, init: RequestInit) => Promise<Response>>(
+    () => new Promise<Response>((resolve) => (finish = resolve)),
+  );
+  vi.stubGlobal("fetch", post);
+  card();
   expect(screen.getByText(/Development only/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Reset Test Data" }));
   expect(screen.getByRole("dialog").getAttribute("open")).toBe("");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(resetTestData).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Reset Test Data" }));
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(resetTestData).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Reset Test Data" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reset" })));
-  expect(resetTestData).toHaveBeenCalledOnce();
+  expect(post).toHaveBeenCalledWith("/api/test-data/reset", { method: "POST" });
   expect(screen.getByRole("button", { name: "Reset Test Data" }).getAttribute("aria-busy")).toBe("true");
-  await act(async () => finish(null));
+  await act(async () => finish(answer({ status: "done", accounts: ["ana"] })));
   expect(screen.getByText("Test data reset.")).toBeTruthy();
   expect(router.replace).toHaveBeenCalledWith("/en/account/authentication");
   expect(router.refresh).toHaveBeenCalled();
 });
 
-test("refused: says why and stays; in Portuguese too", async () => {
-  card(
-    vi.fn(async () => ({ reason: "who-knows" })),
-    "pt",
+test("refused or failed: says why and stays; in Portuguese too", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => answer({ status: "refused", reason: "environment" }, 403)),
   );
+  card("pt");
   fireEvent.click(screen.getByRole("button", { name: "Repor Dados de Teste" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Repor" })));
   expect(screen.getByText("Algo correu mal. Tente novamente.")).toBeTruthy();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("offline");
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Repor Dados de Teste" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Repor" })));
+  expect(screen.getAllByText("Algo correu mal. Tente novamente.").length).toBeGreaterThan(0);
   expect(router.replace).not.toHaveBeenCalled();
 });
