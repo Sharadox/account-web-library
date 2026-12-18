@@ -77,6 +77,8 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
   (`setUpAccountApplication`) and its public Rules (one left out is deleted), and the test accounts for previews only
   on development branches: on `index` (production) only the owner exists. Running it again changes nothing.
 
+- `TestDataResetCard({ locale, resetTestData, signInHref })` (`/test-data-reset-card`): Reset Test Data for testers on a
+  development deployment (the site shows it there alone): asks first, then resets with a loader and goes to sign in.
 - `/account-system-reset`: `resetAccountSystem(server)` → `{ reset: true, files, objects }` or `{ reset: false, reason:
 "branch-protected" | "file-storage" }`. For testers on a development database, to start again from the seed: every
   file's object first (confirmed gone) and any object left under the server's branch prefix, then, in one

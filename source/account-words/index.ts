@@ -412,6 +412,20 @@ export const ACCOUNT_WORDS = {
       pt: "Para onde o Entrar com… devolve as pessoas: um endereço https completo (http só em localhost), comparado exatamente.",
     },
   },
+  testData: {
+    title: { en: "Test Data", pt: "Dados de Teste" },
+    text: {
+      en: "Development only: deletes every account and everything made since, then puts the test accounts, their Bans and every default back. Everyone is signed out.",
+      pt: "Só em desenvolvimento: elimina todas as contas e tudo o que foi feito desde então, e repõe as contas de teste, os seus Banimentos e todos os valores predefinidos. Todos terminam sessão.",
+    },
+    reset: { en: "Reset Test Data", pt: "Repor Dados de Teste" },
+    confirmText: {
+      en: "Every account and everything made on this development database will be deleted, and the test data put back. You will be signed out.",
+      pt: "Todas as contas e tudo o que foi feito nesta base de dados de desenvolvimento serão eliminados, e os dados de teste repostos. A sua sessão será terminada.",
+    },
+    confirm: { en: "Reset", pt: "Repor" },
+    done: { en: "Test data reset.", pt: "Dados de teste repostos." },
+  },
   data: {
     downloadText: {
       en: "Everything we keep about your Account, in one JSON file.",
