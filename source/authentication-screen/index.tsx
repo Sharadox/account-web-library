@@ -265,6 +265,25 @@ export function AuthenticationScreen({
   const [asking, setAsking] = useState<{ reference: string; open: boolean } | null>(null);
   const [completing, setCompleting] = useState(false);
 
+  // Next.js keeps a page left hidden (React's Activity), with its state: once hidden (signed in, or left), the screen
+  // goes back to its beginning, so coming back (after signing out, say) never shows the last account's steps.
+  useEffect(
+    () => () => {
+      setView(null);
+      setActionRefusal(null);
+      setDeleteAfterThirtyDays(false);
+      setBy(null);
+      setTyped("");
+      setFieldError(null);
+      setStarting(false);
+      setChosen(undefined);
+      setSending(null);
+      setAsking(null);
+      setCompleting(false);
+    },
+    [],
+  );
+
   // An Action's Authentication starts at once (and again after a ticket ran out, or on Try Again).
   useEffect(() => {
     if (!startAction) return;

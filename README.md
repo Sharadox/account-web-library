@@ -77,6 +77,13 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
   (`setUpAccountApplication`) and its public Rules (one left out is deleted), and the test accounts for previews only
   on development branches: on `index` (production) only the owner exists. Running it again changes nothing.
 
+- `/account-system-reset`: `resetAccountSystem(server)` → `{ reset: true, files, objects }` or `{ reset: false, reason:
+"branch-protected" | "file-storage" }`. For testers on a development database, to start again from the seed: every
+  file's object first (confirmed gone) and any object left under the server's branch prefix, then, in one
+  transaction, every row of the schema `index` but `KEPT_TABLES` (the migrations' records and defaults, and the
+  spending caps' counts). Never on `index`; the site checks its database is the development one, then runs
+  `prepareAccountSystem` (and its test accounts' states) again.
+
 - `DEFAULT_ACCOUNT_LIMITS`: `perContact`, `perAddress`, `global` (token buckets for code sending),
   `verificationsPerAddress`, `applicationRequestsPerAddress`, `dailyEmails` (2000), `difficulty` (proof of work, 14).
   `accountLimits(server)` merges them; `accountTables(server)` types the database.
@@ -434,7 +441,7 @@ inside one item (a Role's links to ways, a Rule's Punishments, an Access's Actio
 it shows.
 
 On screen every list shows its first page and loads the next as its end scrolls near: `usePagedList(page, readPage,
-identify)` (`/paged-list`) → `{ items, loading, sentinel }` (a refreshed first page keeps the pages after it), with
+identify)` (`/paged-list`) → `{ items, loading, complete, sentinel }` (`complete`: every page there) (a refreshed first page keeps the pages after it), with
 `PageSentinel` (`/page-sentinel`, an IntersectionObserver mark) at the list's end and a skeleton shaped like the list's
 cards while a page is on its way. Each list component takes its first page as a `Promise<Page<Item>>` and a server
 action for the next: `readAccessPage`, `readApplicationAccountPage`, `readEmailPage`,
@@ -527,7 +534,7 @@ languages }>, changeLanguage(language) })` (the account's one language for every
 Promise<Page<AccountRole>>, readAccountRolePage, words })` (the account's Roles in each Application; never the Index one).
 - **Authentication:** `EmailList({ locale, emails: Promise<Page<ListedEmail>>, readEmailPage, challenge, requestEmail({ address, solution
 }) → { status: "sent", contactId, expiresAt, resendAt } | refusal, confirmEmail({ contactId, code, required }),
-removeEmail(contactId), setRequired({ authenticationMethodId, required }) })`;
+removeEmail(contactId), setRequired({ authenticationMethodId, required }) })` (the last Email's Remove is disabled, with the tip "You Must Keep at Least One Contact Authentication Method");
   `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<Page<{ authenticationMethodId, required,
 createdAt }>>, readAuthenticatorApplicationPage, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
 confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticatorApplication(id), setRequired })`
@@ -564,13 +571,13 @@ requestPunishmentReview({ issuedPunishmentId, statement }) })`: the account's Pu
   the Punishment, a countdown to its end (or Permanent) and "Ask for a Punishment Review" (two at most).
 - **What the account may do:** `WayRefusalProvider({ locale, answers: Promise<WayAnswer[] | null>, children })` (the
   page computes `listWayAnswers` on the server) gives every control below it what the account may not do:
-  `WayButton` (`Button` with `way: { action, way }`), `WaySwitch`, `WayTip` (any control and its refusal) and
+  `WayButton` (`Button` with `way: { action, way }`, and an optional `reason` of its own to be disabled, said in its tip), `WaySwitch`, `WayTip` (any control and its refusal) and
   `useWayRefusal(way)` → `{ disabled, refusal? }` disable themselves up front with a tip saying why (a Prohibition,
   or no Permission; a way that asks for a recent Authentication stays enabled); `WayGate({ way, children })` and
   `AccountSection`'s `read` put a short notice where content the account may not read would be. Every list and card
   passes its ways (`IdentifierList`'s `addWay`, `deleteWay`; `EditablePanel`'s `way`). The server still refuses
   every operation with `may`; this is a courtesy.
-- Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size? })`, `formatAccountTime(iso,
+- Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size?, preview? })` (a new picture crossfades in over the old, 250 ms, at once with reduced motion; `preview`: the account in use's own, showing a picture just chosen, `setAvatarPreview` / `useAvatarPreview` in `/avatar-preview`, everywhere at the same moment), `formatAccountTime(iso,
 locale)`, `AccountTheme({ theme })`.
 
 ### Navigation, Rules, Sign In with an Application
@@ -581,7 +588,7 @@ locale)`, `AccountTheme({ theme })`.
 - `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
   only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
-  Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts
+  Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts (only with more than one account signed in)
   and the account's Roles (never the Index one); forms post `account` (empty: every account).
   `CommunicationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteCommunication(id),
 inboxHref })`.

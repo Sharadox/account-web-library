@@ -182,6 +182,22 @@ test("a refused new code says why in the dialog; Cancel closes the form; closing
   expect(screen.queryByRole("textbox", { name: "Email" })).toBeNull();
 });
 
+test("the last Email can't be removed: Remove disabled, with a tip saying to keep one (more pages left: allowed)", async () => {
+  const keep = "You Must Keep at Least One Contact Authentication Method";
+  await act(async () => render(list({ emails: Promise.resolve({ items: [ana], nextCursor: null }) })));
+  expect((screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("tooltip", { hidden: true }).textContent).toBe(keep);
+  cleanup();
+  stubScroll();
+  await act(async () => render(list({ emails: Promise.resolve({ items: [ana], nextCursor: "2" }) })));
+  expect((screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(false);
+  cleanup();
+  // One of two going: the other is the last one now.
+  await act(async () => render(list({ removeEmail: () => new Promise(() => {}) })));
+  fireEvent.click(within(screen.getAllByRole("listitem")[1]!).getByRole("button", { name: "Remove" }));
+  expect((screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 test("the next page comes as the list's end scrolls near, with a skeleton while on its way", async () => {
   const scroll = stubScroll();
   let finish: (page: { items: ListedEmail[]; nextCursor: null }) => void = () => {};

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
+import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { AvatarCard } from "@sharadox/account-web-library/avatar-card";
 import type { AvatarCardProperties } from "@sharadox/account-web-library/avatar-card/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
@@ -24,6 +25,12 @@ const card = (properties: Partial<AvatarCardProperties>) => (
     />
   </ToastProvider>
 );
+
+/** The picture the Avatar shows or is fading to (an old one may still be fading out under it); null: the initials. */
+const shown = (root: ParentNode = document) => {
+  const layer = [...root.querySelectorAll("[data-avatar-layer]")].at(-1)!;
+  return layer.tagName === "IMG" ? layer.getAttribute("src") : null;
+};
 
 const choose = () =>
   act(async () =>
@@ -55,11 +62,11 @@ test("initials without an Avatar; a chosen image shows at once with a loader, th
   fireEvent.click(screen.getByRole("button", { name: "Upload Avatar" }));
   expect(click).toHaveBeenCalled();
   await choose();
-  expect(document.querySelector("img")!.getAttribute("src")).toBe("blob:chosen");
+  expect(shown()).toContain("blob:chosen");
   expect(screen.getByRole("status").textContent).toBe("Uploading…");
   await act(async () => finish(null));
   expect(screen.getByText("Saved.")).toBeTruthy();
-  expect(document.querySelector("img")!.getAttribute("src")).toBe("blob:chosen");
+  expect(shown()).toContain("blob:chosen");
   // Choosing nothing changes nothing.
   await act(async () =>
     fireEvent.change(screen.getByLabelText("Upload Avatar", { selector: "input" }), { target: { files: [] } }),
@@ -67,11 +74,22 @@ test("initials without an Avatar; a chosen image shows at once with a loader, th
   expect(changeAvatar).toHaveBeenCalledOnce();
 });
 
+test("a chosen image shows at once wherever the account's Avatar is (the bar, its menu), and goes back there if refused", async () => {
+  let finish: (answer: ScreenAnswer) => void = () => {};
+  const changeAvatar = vi.fn(() => new Promise<ScreenAnswer>((resolve) => (finish = resolve)));
+  await act(async () => render(card({ changeAvatar })));
+  const bar = render(<AccountAvatar name="Ana Silva" avatarUrl={null} preview />).container;
+  await choose();
+  expect(shown(bar)).toContain("blob:chosen");
+  await act(async () => finish({ reason: "unsafe" }));
+  expect(shown(bar)).toBeNull();
+});
+
 test("a refused image goes back to what was there, with the reason", async () => {
   await act(async () => render(card({ changeAvatar: vi.fn(async () => ({ reason: "unsafe" })) })));
   await choose();
   expect(screen.getByText("That SVG has scripts or points outside itself, so it was refused.")).toBeTruthy();
-  expect(document.querySelector("img")).toBeNull();
+  expect(shown()).toBeNull();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:chosen");
 });
 
@@ -81,16 +99,16 @@ test("Remove takes the Avatar away at once, and brings it back if refused", asyn
   await act(async () =>
     render(card({ account: Promise.resolve({ name: "Ana", avatarUrl: "/avatar/a.svg" }), removeAvatar })),
   );
-  expect(document.querySelector("img")!.getAttribute("src")).toBe("/avatar/a.svg");
+  expect(shown()).toContain("/avatar/a.svg");
   fireEvent.click(screen.getByRole("button", { name: "Remove Avatar" }));
-  expect(document.querySelector("img")).toBeNull();
+  expect(shown()).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("Removing…");
   await act(async () => finish({ reason: "who-knows" }));
-  expect(document.querySelector("img")!.getAttribute("src")).toBe("/avatar/a.svg");
+  expect(shown()).toContain("/avatar/a.svg");
   removeAvatar.mockResolvedValueOnce(null);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove Avatar" })));
   expect(screen.getByText("Removed.")).toBeTruthy();
-  expect(document.querySelector("img")).toBeNull();
+  expect(shown()).toBeNull();
 });
 
 test("what a Role prohibits (uploading, removing) is disabled up front, with why", async () => {

@@ -9,7 +9,7 @@ import type { PageRead, PagedList } from "@sharadox/account-web-library/paged-li
  * as the list's end scrolls near (`readPage` with the last cursor), until the last. While a page is on its way
  * `loading` is true (show a skeleton like the list's items); `sentinel` goes at the list's end. A refreshed first page
  * (after a change) keeps the pages loaded after it, each item once (by `identify`); a page that fails stops the
- * loading.
+ * loading. `complete` once every page is there (none left to read).
  *
  * @example
  * const { items, loading, sentinel } = usePagedList(page, readAccessPage, (access) => access.id);
@@ -51,6 +51,7 @@ export function usePagedList<Item>(
   return {
     items,
     loading,
+    complete: page !== undefined && cursor === null,
     sentinel: page && cursor && readPage && !loading ? <PageSentinel onVisible={() => void load()} /> : null,
   };
 }

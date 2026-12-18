@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { AccountMenu } from "@sharadox/account-web-library/account-menu";
+import { setAvatarPreview } from "@sharadox/account-web-library/avatar-preview";
 import type { AccountMenuProperties, SignedInAccounts } from "@sharadox/account-web-library/account-menu/type";
 
 afterEach(cleanup);
@@ -48,7 +50,7 @@ test("while the accounts are on their way: a circle the Avatar's size; signed ou
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-test("the Avatar opens who it is, its Roles (never Index), Account Settings, Add Account, Sign Out and Sign Out of All Accounts", async () => {
+test("the Avatar opens who it is, its Roles (never Index), Account Settings, Add Account and Sign Out (Sign Out of All Accounts only with several)", async () => {
   await act(async () => void menu());
   open();
   expect(screen.getByText("@ana")).toBeTruthy();
@@ -56,7 +58,7 @@ test("the Avatar opens who it is, its Roles (never Index), Account Settings, Add
   expect(screen.getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe("/en/account");
   expect(screen.getByRole("link", { name: "Add Account" }).getAttribute("href")).toBe("/en/account/authentication");
   expect(screen.getByRole("button", { name: "Sign Out" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Sign Out of All Accounts" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Sign Out of All Accounts" })).toBeNull();
   expect(screen.queryByText("Switch To")).toBeNull();
   fireEvent.click(screen.getByRole("link", { name: "Account Settings" }));
   expect(screen.queryByRole("link", { name: "Account Settings" })).toBeNull();
@@ -90,7 +92,7 @@ test("Escape, a click outside or the Avatar again closes it", async () => {
 test("signing out posts the account, or nothing for all, with a loader on its button", async () => {
   let finish: () => void = () => {};
   const signOut = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-  await act(async () => void menu({ signOut }));
+  await act(async () => void menu({ signedIn: { current: ana, others: [bea] }, signOut }));
   open();
   const one = screen.getByRole("button", { name: "Sign Out" }).closest("form")!;
   expect((one.querySelector("input") as HTMLInputElement).value).toBe("a");
@@ -127,4 +129,33 @@ test("opened at #choose-account (after an account is deleted), it shows the acco
   await act(async () => void menu());
   expect(screen.queryByText("@ana")).toBeNull();
   history.replaceState(null, "", "/en");
+});
+
+test("a picture just chosen shows at once on the account in use's Avatar (never another's), until another account is in use", async () => {
+  const { rerender } = await act(async () => menu({ signedIn: { current: ana, others: [bea] } }));
+  act(() => setAvatarPreview({ url: "blob:chosen", over: null }));
+  const bar = () => screen.getByRole("button", { name: "Account Menu: Ana Silva" }).querySelector("img");
+  expect(bar()!.getAttribute("src")).toBe("blob:chosen");
+  open();
+  expect(screen.getByRole("button", { name: /Bea/ }).querySelector("img")!.getAttribute("src")).toContain("b.svg");
+  // Bea in use now: the preview is over.
+  const signedIn = Promise.resolve({ current: { ...bea, roles: [] }, others: [ana] });
+  await act(async () =>
+    rerender(
+      <div>
+        <AccountMenu
+          locale="en"
+          accounts={signedIn}
+          words={{}}
+          settingsHref="/en/account"
+          addAccountHref="/en/account/authentication"
+          switchAccount={vi.fn(async () => {})}
+          signOut={vi.fn(async () => {})}
+        />
+      </div>,
+    ),
+  );
+  await act(async () => rerender(<div />));
+  render(<AccountAvatar name="Ana Silva" avatarUrl={null} preview />);
+  expect(screen.getByText("AS")).toBeTruthy();
 });

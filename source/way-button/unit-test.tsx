@@ -40,3 +40,23 @@ test("its own disabled state still counts", () => {
   expect((screen.getByRole("button", { name: "Change" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
 });
+
+test("a reason of its own: disabled, with a tip saying it; the way's refusal wins over it", async () => {
+  render(
+    <WayRefusalProvider
+      locale="en"
+      answers={Promise.resolve([{ actionIdentifier: "contact", way: "delete", allowed: false, reason: "prohibition" }])}
+    >
+      <WayButton reason="Keep one." onClick={vi.fn()}>
+        Remove
+      </WayButton>
+      <WayButton way={{ action: "contact", way: "delete" }} reason="Keep one.">
+        Prohibited
+      </WayButton>
+    </WayRefusalProvider>,
+  );
+  await act(async () => {});
+  expect((screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
+  const tips = screen.getAllByRole("tooltip", { hidden: true }).map((tip) => tip.textContent);
+  expect(tips).toEqual(["Keep one.", "One of your Roles prohibits that."]);
+});

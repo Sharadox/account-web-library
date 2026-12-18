@@ -222,6 +222,10 @@ export const ACCOUNT_WORDS = {
     qr: { en: "QR Code", pt: "Código QR" },
     preparing: { en: "Preparing…", pt: "A preparar…" },
     required: { en: "Required", pt: "Obrigatório" },
+    keepOneContact: {
+      en: "You Must Keep at Least One Contact Authentication Method",
+      pt: "Tem de Manter pelo Menos um Método de Autenticação de Contacto",
+    },
     noAuthenticators: { en: "No Authenticator Application yet.", pt: "Ainda nenhuma Aplicação de Autenticação." },
   },
   access: {

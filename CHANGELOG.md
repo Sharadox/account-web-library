@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.22.0
+
+Sign Out of All Accounts only with more than one account signed in; the Authentication screen starts over once left (never the last account's steps after signing out); the last Email's Remove disabled with a tip; a new Avatar crossfades in everywhere at once (AccountAvatar preview, /avatar-preview); resetAccountSystem for testers on development databases; WayButton reason; usePagedList complete.
+
 ## 0.21.0
 
 Languages are records again (owner's decision 2026-12-12): migration 0015-language-record makes them rows of the language table (BCP 47 identifier in lowercase, unique without regard to case, no display text; en and pt seeded, English can't go), linked by account_language (exactly one per account, checked at commit, English from the account's creation) and application_language (each language once per Application), carrying 0013's per-language tables over row for row. Any language row can be used without a migration: /language-add addLanguage (code only, since a language's name comes from the site's translations; setUpAccountApplication adds every language its Application declares, refusing one that isn't BCP 47), /language-list listLanguages and findLanguage; setApplicationLanguages takes any language the account system has; readAccountLanguage's chosen and the export's language are never null (English until another is chosen). Writing an Access's type (access-type:write) requires a recent Authentication (migration 0014-access-type-authentication for existing databases). Breaking: kind is type everywhere in the API: an Authentication Method's type, a Communication's content.type, the identification's type in startAuthentication and the Authentication screen's view, the export's authenticationMethods type, and listAuthenticationMethods' type filter; /language's LANGUAGES, storedLanguage, languageTable and StoredLanguage are gone (languageIdentifier gives the stored form).

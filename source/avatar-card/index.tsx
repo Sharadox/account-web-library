@@ -4,6 +4,7 @@ import { Card } from "@sharadox/interface-web-library/card";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
+import { setAvatarPreview } from "@sharadox/account-web-library/avatar-preview";
 import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
@@ -41,20 +42,27 @@ function AvatarView({
     const chosen = URL.createObjectURL(file);
     const form = new FormData();
     form.set("avatar", file);
+    // Shown at once here and wherever the account's Avatar is (the bar, its menu), all crossfading together.
     setShown({ url: chosen, over: account });
+    setAvatarPreview({ url: chosen, over: account?.avatarUrl ?? null });
     setPending("uploading");
     const changed = await run(() => changeAvatar(form), ACCOUNT_WORDS.common.saved);
     setPending(null);
     if (!changed) {
       setShown(null);
+      setAvatarPreview(null);
       URL.revokeObjectURL(chosen);
     }
   };
 
   const remove = async () => {
     setShown({ url: null, over: account });
+    setAvatarPreview({ url: null, over: account!.avatarUrl });
     setPending("removing");
-    if (!(await run(removeAvatar, ACCOUNT_WORDS.common.removed))) setShown(null);
+    if (!(await run(removeAvatar, ACCOUNT_WORDS.common.removed))) {
+      setShown(null);
+      setAvatarPreview(null);
+    }
     setPending(null);
   };
 
@@ -115,8 +123,9 @@ function LoadedAvatar({ account, ...properties }: AvatarCardProperties) {
 
 /**
  * The account's Avatar: any image type, shown in its own format (SVG included), with Upload Avatar and, when there is
- * one, Remove Avatar. A chosen picture shows at once with a loader, and goes back if the server refuses it (the
- * reason in a communication); removing works the same way.
+ * one, Remove Avatar. A chosen picture shows at once with a loader, here and wherever the account's Avatar is (every
+ * `AccountAvatar` with `preview`: the bar, its menu), crossfading everywhere at the same moment, and goes back if the
+ * server refuses it (the reason in a communication); removing works the same way.
  *
  * @example
  * <AvatarCard locale="en" account={readAvatar()} changeAvatar={changeAvatar} removeAvatar={removeAvatar} />
