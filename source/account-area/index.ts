@@ -8,12 +8,13 @@ const S = ACCOUNT_WORDS.section;
 export const CHOOSE_ACCOUNT = "#choose-account";
 
 /**
- * Every area of Account Settings, one page each (`/<locale>/account` for the Profile, `/<locale>/account/<path>`
- * for the rest), and its sections, one under another.
+ * Every area of Account Settings, one page each, at the root of the account site (`account.<domain>`, owner's
+ * decision 2026-12-19): `/<locale>` for the Profile, `/<locale>/<path>` for the rest; and its sections, one under
+ * another.
  */
 export const ACCOUNT_AREAS: readonly {
   key: AccountAreaKey;
-  /** Its address after `/<locale>/account` (the Authentication area's leaves `/authentication` to the Authentication page). */
+  /** Its address after `/<locale>` (the Authentication area's leaves `/authentication` to the Authentication page). */
   path: string;
   sections: readonly [string, Words][];
 }[] = [
@@ -79,11 +80,11 @@ export const ACCOUNT_AREAS: readonly {
  * The address of an area, or of one of its sections on the area's page.
  *
  * @example
- * accountSectionPath("en", "access", "accesses"); // "/en/account/access#accesses"
+ * accountSectionPath("en", "access", "accesses"); // "/en/access#accesses"
  */
 export function accountSectionPath(locale: string, area: AccountAreaKey, section?: string): string {
   const { path } = ACCOUNT_AREAS.find(({ key }) => key === area)!;
-  return `/${locale}/account${path ? `/${path}` : ""}${section ? `#${section}` : ""}`;
+  return `/${locale}${path ? `/${path}` : ""}${section ? `#${section}` : ""}`;
 }
 
 /**
@@ -91,22 +92,23 @@ export function accountSectionPath(locale: string, area: AccountAreaKey, section
  * back to afterwards.
  *
  * @example
- * accountAuthenticationPath("en", "/en/account/data"); // "/en/account/authentication?return=%2Fen%2Faccount%2Fdata"
+ * accountAuthenticationPath("en", "/en/data"); // "/en/authentication?return=%2Fen%2Fdata"
  */
 export function accountAuthenticationPath(locale: string, returnAddress?: string): string {
-  const path = `/${locale}/account/authentication`;
+  const path = `/${locale}/authentication`;
   return returnAddress ? `${path}?return=${encodeURIComponent(returnAddress)}` : path;
 }
 
 /**
- * Which area of Account Settings an address is in; undefined outside them (the Authentication page, the rules).
+ * Which area of Account Settings an address is in; undefined outside them (the Authentication page, a
+ * Communication's disable page).
  *
  * @example
- * accountAreaOfPath("/en/account/access"); // "access"
+ * accountAreaOfPath("/en/access"); // "access"
  */
 export function accountAreaOfPath(path: string): AccountAreaKey | undefined {
-  const [, , account, segment = ""] = path.split("/");
-  if (account !== "account") return undefined;
+  const [, locale, segment = "", ...rest] = path.split("/");
+  if (!locale || rest.length > 0) return undefined;
   return ACCOUNT_AREAS.find((area) => area.path === segment)?.key;
 }
 

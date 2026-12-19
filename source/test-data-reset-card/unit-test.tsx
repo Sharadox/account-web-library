@@ -27,7 +27,7 @@ afterEach(() => {
 const card = (locale: "en" | "pt" = "en") =>
   render(
     <ToastProvider label="Communications" dismissLabel="Dismiss">
-      <TestDataResetCard locale={locale} href="/api/test-data/reset" signInHref={`/${locale}/account/authentication`} />
+      <TestDataResetCard locale={locale} href="/api/test-data/reset" signInHref={`/${locale}/authentication`} />
     </ToastProvider>,
   );
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -52,7 +52,7 @@ test("asks first; Cancel or Close changes nothing; Reset posts, with a loader, t
   expect(screen.getByRole("button", { name: "Reset Test Data" }).getAttribute("aria-busy")).toBe("true");
   await act(async () => finish(answer({ status: "done", accounts: ["ana"] })));
   expect(screen.getByText("Test data reset.")).toBeTruthy();
-  expect(router.replace).toHaveBeenCalledWith("/en/account/authentication");
+  expect(router.replace).toHaveBeenCalledWith("/en/authentication");
   expect(router.refresh).toHaveBeenCalled();
 });
 

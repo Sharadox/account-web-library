@@ -7,19 +7,19 @@ afterEach(cleanup);
 
 test("signed out: the Account button, leading to the Authentication page", async () => {
   await act(async () =>
-    render(<AccountButton locale="en" href="/en/account/authentication" signedIn={Promise.resolve(false)} />),
+    render(<AccountButton locale="en" href="/en/authentication" signedIn={Promise.resolve(false)} />),
   );
-  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/en/account/authentication");
+  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/en/authentication");
 });
 
 test("signed in, or not known yet: nothing", async () => {
   const { container } = render(
-    <AccountButton locale="pt" href="/pt/account/authentication" signedIn={new Promise(() => {})} />,
+    <AccountButton locale="pt" href="/pt/authentication" signedIn={new Promise(() => {})} />,
   );
   expect(container.innerHTML).toBe("");
   cleanup();
   await act(async () =>
-    render(<AccountButton locale="pt" href="/pt/account/authentication" signedIn={Promise.resolve(true)} />),
+    render(<AccountButton locale="pt" href="/pt/authentication" signedIn={Promise.resolve(true)} />),
   );
   expect(screen.queryByRole("link", { name: "Conta" })).toBeNull();
 });

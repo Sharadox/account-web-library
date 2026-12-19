@@ -183,7 +183,7 @@ function KnownMenu({ accounts, ...properties }: AccountMenuProperties) {
  * `AccountButton` does).
  *
  * @example
- * <AccountMenu locale="en" accounts={readSignedIn()} words={words} settingsHref="/en/account" addAccountHref="/en/account/authentication" switchAccount={switchAccount} signOut={signOut} />
+ * <AccountMenu locale="en" accounts={readSignedIn()} words={words} settingsHref="/en" addAccountHref="/en/authentication" switchAccount={switchAccount} signOut={signOut} />
  */
 export function AccountMenu(properties: AccountMenuProperties) {
   return (
