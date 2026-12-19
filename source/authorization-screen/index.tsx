@@ -101,7 +101,7 @@ function LoadedAuthorization({ request, ...properties }: AuthorizationScreenProp
  * and Use Another Account. The screen shows at once; the request streams in.
  *
  * @example
- * <AuthorizationScreen locale="en" request={readRequest()} words={words} proceed={proceed} cancel={cancel} addAccountHref="/en/account/authentication?return=…" />
+ * <AuthorizationScreen locale="en" request={readRequest()} words={words} proceed={proceed} cancel={cancel} addAccountHref="/en/authentication?return=…" />
  */
 export function AuthorizationScreen(properties: AuthorizationScreenProperties) {
   return (

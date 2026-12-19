@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.23.0
+
+Account Settings and the Authentication page at the root of the account site (account.<domain>): accountSectionPath gives /<locale>/<area>, accountAuthenticationPath /<locale>/authentication, accountAreaOfPath reads them (owner's decision 2026-12-19).
+
 ## 0.22.0
 
 Sign Out of All Accounts only with more than one account signed in; the Authentication screen starts over once left (never the last account's steps after signing out); the last Email's Remove disabled with a tip; a new Avatar crossfades in everywhere at once (AccountAvatar preview, /avatar-preview); resetAccountSystem and TestDataResetCard (Reset Test Data) for testers on development databases; WayButton reason; usePagedList complete; interface-web-library 0.4.0-development.31, the build the sites use, so the screens' notifications reach the site's ToastProvider (two builds meant two toast contexts, and no notification showed).

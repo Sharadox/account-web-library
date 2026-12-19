@@ -25,7 +25,7 @@ const setUp = async (overrides: Partial<CommunicationBellProperties> = {}) => {
     load: vi.fn(async () => page()),
     markRead: vi.fn(async (): Promise<ScreenAnswer> => null),
     deleteCommunication: vi.fn(async (): Promise<ScreenAnswer> => null),
-    inboxHref: "/en/account/communications#inbox",
+    inboxHref: "/en/communications#inbox",
     ...overrides,
   };
   const view = await act(async () =>
@@ -69,7 +69,7 @@ test("a badge with the unread count; opening loads the latest behind a skeleton,
   expect(screen.getByText("order-shipped")).toBeTruthy();
   expect(screen.getByText("Nov 25, 2026, 10:00 AM")).toBeTruthy();
   expect(screen.getByRole("link", { name: "See All Communications" }).getAttribute("href")).toBe(
-    "/en/account/communications#inbox",
+    "/en/communications#inbox",
   );
 });
 

@@ -5,7 +5,7 @@ import { accountAreas } from "@sharadox/account-web-library/account-area";
 import { AccountSection } from "@sharadox/account-web-library/account-section";
 import { AccountShell } from "@sharadox/account-web-library/account-shell";
 
-let path = "/en/account";
+let path = "/en";
 vi.mock("next/navigation", () => ({ usePathname: () => path }));
 
 const glideTo = vi.fn();
@@ -49,7 +49,7 @@ const security = () => (
 );
 
 test("the areas across the top, the area's heading, and its sections to jump to", () => {
-  path = "/en/account";
+  path = "/en";
   render(security());
   const areas = screen.getByRole("navigation", { name: "Account Settings Areas" });
   expect(within(areas).getAllByRole("link")).toHaveLength(7);
@@ -57,7 +57,7 @@ test("the areas across the top, the area's heading, and its sections to jump to"
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Profile");
   const sections = screen.getByRole("navigation", { name: "Sections" });
   const devices = within(sections).getByRole("link", { name: "Name" });
-  expect(devices.getAttribute("href")).toBe("/en/account#name");
+  expect(devices.getAttribute("href")).toBe("/en#name");
   expect(within(sections).getByRole("link", { name: "Avatar" }).getAttribute("aria-current")).toBe("true");
   expect(screen.getByRole("region", { name: "Name" }).textContent).toContain("Name value");
   expect(screen.getByText("Any image.")).toBeTruthy();
@@ -65,7 +65,7 @@ test("the areas across the top, the area's heading, and its sections to jump to"
 });
 
 test("a jump glides to its section (under the bar) and marks it; reading further down moves the mark", () => {
-  path = "/en/account";
+  path = "/en";
   render(security());
   const sections = screen.getByRole("navigation", { name: "Sections" });
   place({ avatar: 100, name: 900, identifier: 1_600 });
@@ -108,7 +108,7 @@ test("a jump glides to its section (under the bar) and marks it; reading further
 });
 
 test("after a jump, the glide is aimed again while what is above fills in, until the reader scrolls or time passes", () => {
-  path = "/en/account";
+  path = "/en";
   let resized: () => void = () => {};
   globalThis.ResizeObserver = class {
     constructor(callback: () => void) {
@@ -139,7 +139,7 @@ test("after a jump, the glide is aimed again while what is above fills in, until
 });
 
 test("a jump while the area's page is still on its way: marked and in the address at once, glided to once it shows", () => {
-  path = "/en/account";
+  path = "/en";
   let resized: () => void = () => {};
   globalThis.ResizeObserver = class {
     constructor(callback: () => void) {
@@ -165,7 +165,7 @@ test("a jump while the area's page is still on its way: marked and in the addres
 });
 
 test("an address with a section opens there", () => {
-  path = "/en/account";
+  path = "/en";
   window.location.hash = "#name";
   const scrolled = vi.fn();
   Element.prototype.scrollIntoView = scrolled;
@@ -175,7 +175,7 @@ test("an address with a section opens there", () => {
 });
 
 test("one section needs no side menu; outside the areas nothing is marked", () => {
-  path = "/pt/account/data";
+  path = "/pt/data";
   const areas = accountAreas({ locale: "pt" }).map((area) => ({ ...area, sections: area.sections.slice(0, 1) }));
   const { rerender } = render(
     <AccountShell locale="pt" areas={areas}>
@@ -186,7 +186,7 @@ test("one section needs no side menu; outside the areas nothing is marked", () =
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dados");
   // Without a side menu, the page takes the whole width.
   expect(screen.getByRole("heading", { level: 1 }).closest("[data-sections]")).toBeNull();
-  path = "/pt/nowhere";
+  path = "/pt/authentication";
   rerender(
     <AccountShell locale="pt" areas={areas}>
       <p />

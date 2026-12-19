@@ -493,7 +493,7 @@ words for its own identifiers and its server actions (passed as props; each answ
   `identifierWord(words, identifier, applicationIdentifier?)`; `accountIdentifierWords(locale, applicationIdentifier?)`
   gives the account system's own Actions, ways, Roles, Communications and the Ban Punishment in English and Portuguese).
 
-### Authentication: `/<locale>/account/authentication`
+### Authentication: `/<locale>/authentication` (on `account.<domain>`)
 
 - `AuthenticationScreen({ locale, returnAddress, rulesHref?, challenge, start, startAction?, requestCode, prove,
 complete, identifierAvailability, createAccount })`: the one place for every Authentication. Signed out: "Identifier" or
@@ -516,9 +516,9 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
 - `CodeDialog({ locale, open, onClose, title, text, onSubmit, expiresAt?, resendAt?, onResend? })`, `useCountdown(until)`
   and `formatClock(seconds)` (`/account-countdown`).
 
-### Account Settings: `/<locale>/account`
+### Account Settings: `/<locale>` (on `account.<domain>`)
 
-- Layout: `accountAreas({ locale })` (Profile at `/<locale>/account`; Authentication `/authentication-methods`,
+- Layout: `accountAreas({ locale })` (Profile at `/<locale>`; Authentication `/authentication-methods`,
   Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
   under it),
   `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
@@ -585,7 +585,7 @@ locale)`, `AccountTheme({ theme })`.
 ### Navigation, Rules, Sign In with an Application
 
 - An account under a Ban (or any Prohibition) uses the same pages and navigation as any other: a section it may not
-  read shows a notice, a control it may not use is disabled with a tip. The Punishments area (`/account/punishments`)
+  read shows a notice, a control it may not use is disabled with a tip. The Punishments area (`/<locale>/punishments`)
   is where every account sees its Punishments and asks for Punishment Reviews.
 - `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
   only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,

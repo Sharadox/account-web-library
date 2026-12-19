@@ -29,8 +29,8 @@ const menu = (overrides: Partial<AccountMenuProperties> & { signedIn?: SignedInA
         locale="en"
         accounts={Promise.resolve(signedIn)}
         words={{ "shop.staff": "Staff" }}
-        settingsHref="/en/account"
-        addAccountHref="/en/account/authentication"
+        settingsHref="/en"
+        addAccountHref="/en/authentication"
         switchAccount={vi.fn(async () => {})}
         signOut={vi.fn(async () => {})}
         {...rest}
@@ -55,8 +55,8 @@ test("the Avatar opens who it is, its Roles (never Index), Account Settings, Add
   open();
   expect(screen.getByText("@ana")).toBeTruthy();
   expect(screen.getByRole("list", { name: "Roles" }).textContent).toBe("Staffeditor");
-  expect(screen.getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe("/en/account");
-  expect(screen.getByRole("link", { name: "Add Account" }).getAttribute("href")).toBe("/en/account/authentication");
+  expect(screen.getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe("/en");
+  expect(screen.getByRole("link", { name: "Add Account" }).getAttribute("href")).toBe("/en/authentication");
   expect(screen.getByRole("button", { name: "Sign Out" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Sign Out of All Accounts" })).toBeNull();
   expect(screen.queryByText("Switch To")).toBeNull();
@@ -147,8 +147,8 @@ test("a picture just chosen shows at once on the account in use's Avatar (never 
           locale="en"
           accounts={signedIn}
           words={{}}
-          settingsHref="/en/account"
-          addAccountHref="/en/account/authentication"
+          settingsHref="/en"
+          addAccountHref="/en/authentication"
           switchAccount={vi.fn(async () => {})}
           signOut={vi.fn(async () => {})}
         />

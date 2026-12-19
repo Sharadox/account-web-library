@@ -164,7 +164,7 @@ function CountedBell({ unread, ...properties }: CommunicationBellProperties) {
  * or delete, "Mark All as Read", and the inbox. Every change shows at once and goes back, saying why, if refused.
  *
  * @example
- * <CommunicationBell locale="en" unread={countUnread()} words={words} load={load} markRead={markRead} deleteCommunication={deleteCommunication} inboxHref="/en/account/communications#inbox" />
+ * <CommunicationBell locale="en" unread={countUnread()} words={words} load={load} markRead={markRead} deleteCommunication={deleteCommunication} inboxHref="/en/communications#inbox" />
  */
 export function CommunicationBell(properties: CommunicationBellProperties) {
   return (

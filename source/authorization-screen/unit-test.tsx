@@ -22,7 +22,7 @@ const screenWith = (properties: Partial<AuthorizationScreenProperties>) => (
     words={{ shop: "The Shop" }}
     proceed={vi.fn(async () => ({ status: "leave" as const, address: "https://shop.example.com/back?code=1" }))}
     cancel={vi.fn(async () => ({ status: "leave" as const, address: "https://shop.example.com/back?error=1" }))}
-    addAccountHref="/en/account/authentication"
+    addAccountHref="/en/authentication"
     {...properties}
   />
 );
@@ -42,9 +42,7 @@ test("which account, what Application, where it goes back; Continue leaves for t
   expect(screen.getByText("@ana")).toBeTruthy();
   expect(screen.getByText("The Shop")).toBeTruthy();
   expect(screen.getByText("shop.example.com")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Use Another Account" }).getAttribute("href")).toBe(
-    "/en/account/authentication",
-  );
+  expect(screen.getByRole("link", { name: "Use Another Account" }).getAttribute("href")).toBe("/en/authentication");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
   expect(proceed).toHaveBeenCalledOnce();
   expect(assign).toHaveBeenCalledWith("https://shop.example.com/back?code=1");

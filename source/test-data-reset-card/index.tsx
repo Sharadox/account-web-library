@@ -28,7 +28,7 @@ async function post(href: string): Promise<ScreenAnswer> {
  * everyone is signed out and this browser goes to sign in.
  *
  * @example
- * <TestDataResetCard locale="en" href="/api/test-data/reset" signInHref="/en/account/authentication" />
+ * <TestDataResetCard locale="en" href="/api/test-data/reset" signInHref="/en/authentication" />
  */
 export function TestDataResetCard({ locale, href, signInHref }: TestDataResetCardProperties) {
   const router = useRouter();
