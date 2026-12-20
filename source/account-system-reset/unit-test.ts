@@ -19,11 +19,11 @@ const owner = { name: "Ana", identifier: "ana", email: "ana@example.com" };
 const previewAccounts = [{ name: "Bea", identifier: "bea", email: "bea@example.com" }];
 const rules = [{ identifier: "spam", punishments: [{ identifier: "ban", seconds: 60 }] }];
 
-/** Every table of the schema `index` and how many rows it holds. */
+/** Every table of the schema `account` and how many rows it holds. */
 async function counts(database = context.server.database): Promise<Record<string, number>> {
   const tables = await sql<{ name: string }>`
     select table_name as name from information_schema.tables
-    where table_schema = 'index' and table_type = 'BASE TABLE' order by table_name`.execute(database);
+    where table_schema = 'account' and table_type = 'BASE TABLE' order by table_name`.execute(database);
   const counted: Record<string, number> = {};
   for (const { name } of tables.rows) {
     const { rows } = await sql<{ count: number }>`select count(*)::int as count from ${sql.table(name)}`.execute(

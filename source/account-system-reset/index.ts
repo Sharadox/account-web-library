@@ -1,4 +1,5 @@
 import { sql } from "kysely";
+import { ACCOUNT_SCHEMA } from "@sharadox/account-web-library/account-system-schema";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { AccountSystemReset } from "@sharadox/account-web-library/account-system-reset/type";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
@@ -21,18 +22,18 @@ export const KEPT_TABLES: readonly string[] = [
   "spending_cap_usage",
 ];
 
-/** The tables of the schema `index` to empty, each after every table whose rows would stop it (a `RESTRICT` key). */
+/** The tables of the account system's schema (`account`) to empty, each after every table whose rows would stop it (a `RESTRICT` key). */
 async function emptyingOrder(database: AccountServer["database"]): Promise<string[]> {
   const kept = new Set(KEPT_TABLES);
   const tables = await sql<{ name: string }>`
-    select tablename as name from pg_tables where schemaname = 'index' order by tablename`.execute(database);
+    select tablename as name from pg_tables where schemaname = ${ACCOUNT_SCHEMA} order by tablename`.execute(database);
   const keys = await sql<{ child: string; parent: string }>`
     select child.relname as child, parent.relname as parent
     from pg_constraint key
     join pg_class child on child.oid = key.conrelid
     join pg_class parent on parent.oid = key.confrelid
     join pg_namespace schema on schema.oid = child.relnamespace
-    where key.contype = 'f' and schema.nspname = 'index' and key.confdeltype in ('r', 'a')
+    where key.contype = 'f' and schema.nspname = ${ACCOUNT_SCHEMA} and key.confdeltype in ('r', 'a')
       and key.conrelid <> key.confrelid`.execute(database);
   let left = tables.rows.map(({ name }) => name).filter((name) => !kept.has(name));
   const order: string[] = [];
@@ -48,7 +49,7 @@ async function emptyingOrder(database: AccountServer["database"]): Promise<strin
 /**
  * Empties the account system of a development database, for testers to start again from the seed: first every
  * file's object, confirmed gone (`removeFiles`), and any object left under the server's branch prefix; then, in one
- * transaction, every row of every table in the schema `index` but the migrations' records and defaults
+ * transaction, every row of every table in the account system's schema (`account`) but the migrations' records and defaults
  * (`KEPT_TABLES`): accounts, Accesses, Applications and everything they made (Actions, Roles, Rules, Punishments,
  * Issued Punishments, Punishment Reviews, Communications), Contacts, Identifiers, codes, proof-of-work and rate-limit
  * records. The schema and its migrations stay. Never on `index` (production); the site checks too that its database

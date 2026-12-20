@@ -11,7 +11,13 @@ import {
   migrateAccount,
 } from "@sharadox/account-web-library/account-migration";
 import { asActor, readActor } from "@sharadox/account-web-library/actor";
-import { createTestAction } from "@sharadox/account-web-library/test-application";
+import {
+  createTestAction,
+  createTestApplication,
+  joinTestApplication,
+} from "@sharadox/account-web-library/test-application";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { migrateAccountSystem } from "@sharadox/account-web-library/account-system-migrate";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
@@ -93,10 +99,11 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0013-type-table",
     "0014-access-type-authentication",
     "0015-language-record",
+    "0016-account-schema",
   ]);
   const tables = await sql<{
     name: string;
-  }>`select table_name as name from information_schema.tables where table_schema = 'index' order by 1`.execute(
+  }>`select table_name as name from information_schema.tables where table_schema = 'account' order by 1`.execute(
     memory.database,
   );
   expect(tables.rows.map(({ name }) => name)).toEqual([
@@ -196,7 +203,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
   // One table per type value: no table of type identifiers, no type id column. The tables with identifiers hold
   // records (what accounts define), Communications (definitions) and branches (any git branch's name).
   const withIdentifier = await sql<{ name: string }>`select table_name as name from information_schema.columns
-    where table_schema = 'index' and column_name = 'identifier' order by 1`.execute(memory.database);
+    where table_schema = 'account' and column_name = 'identifier' order by 1`.execute(memory.database);
   expect(withIdentifier.rows.map(({ name }) => name)).toEqual([
     "action",
     "application",
@@ -208,7 +215,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "rule",
   ]);
   const typeColumns = await sql<{ name: string }>`select table_name || '.' || column_name as name
-    from information_schema.columns where table_schema = 'index'
+    from information_schema.columns where table_schema = 'account'
       and column_name ~ '(type|kind|stage|outcome|language|area|thing)(_id)?$' order by 1`.execute(memory.database);
   // Languages are records (rows anyone may use without a migration), linked by id like Roles.
   expect(typeColumns.rows).toEqual([
@@ -262,15 +269,15 @@ test("applies once, tracked in its own table, creating exactly the model's table
   ]);
   // No name keeps the old word (tables, columns, constraints, indexes, functions), and none is cut at 63 characters.
   const long = await sql<{ name: string }>`select conname as name from pg_constraint
-    where connamespace = 'index'::regnamespace and conname like '%communication%'
+    where connamespace = 'account'::regnamespace and conname like '%communication%'
       and conname not like '%_not_null' and length(conname) >= 63`.execute(memory.database);
   expect(long.rows).toEqual([]);
   const old = await sql<{ name: string }>`select name from (
-      select table_name as name from information_schema.tables where table_schema = 'index'
-      union all select column_name from information_schema.columns where table_schema = 'index'
-      union all select conname from pg_constraint where connamespace = 'index'::regnamespace
-      union all select indexname from pg_indexes where schemaname = 'index'
-      union all select proname from pg_proc where pronamespace = 'index'::regnamespace
+      select table_name as name from information_schema.tables where table_schema = 'account'
+      union all select column_name from information_schema.columns where table_schema = 'account'
+      union all select conname from pg_constraint where connamespace = 'account'::regnamespace
+      union all select indexname from pg_indexes where schemaname = 'account'
+      union all select proname from pg_proc where pronamespace = 'account'::regnamespace
     ) names where name like '%notification%'`.execute(memory.database);
   expect(old.rows).toEqual([]);
   expect(
@@ -283,7 +290,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
   ).toEqual([{ identifier: "authentication-code" }]);
   // No column is null for a fact: only the audit columns naming who, null when nobody (a system job) or gone.
   const nullable = await sql<{ name: string }>`select distinct column_name as name from information_schema.columns
-    where table_schema = 'index' and is_nullable = 'YES' order by 1`.execute(memory.database);
+    where table_schema = 'account' and is_nullable = 'YES' order by 1`.execute(memory.database);
   expect(nullable.rows).toEqual([{ name: "created_by" }, { name: "last_updated_at" }, { name: "last_updated_by" }]);
 });
 
@@ -1479,18 +1486,9 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
     await migrateProtection(old.database);
     await migrate(old.database, accountMigrations.slice(0, 4), { table: ACCOUNT_MIGRATION_TABLE });
     await old.database.insertInto("identifier").values({ value: "Ana" }).execute();
-    expect(await migrateAccount(old.database)).toEqual([
+    // 0005 alone (0016 later moves everything again, into account).
+    expect(await migrate(old.database, accountMigrations.slice(0, 5), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
       "0005-index-schema",
-      "0006-punishment-lifted",
-      "0007-role-and-way",
-      "0008-audit-everywhere",
-      "0009-granular-punishment-actions",
-      "0010-audit-column-rename",
-      "0011-ban-exception-add",
-      "0012-access-kind",
-      "0013-type-table",
-      "0014-access-type-authentication",
-      "0015-language-record",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index')`)).toEqual([
@@ -1511,6 +1509,19 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
     expect(await failure(() => old.database.insertInto("identifier").values({ value: "ANA" }).execute())).toMatch(
       /identifier/,
     );
+    expect(await migrateAccount(old.database)).toEqual([
+      "0006-punishment-lifted",
+      "0007-role-and-way",
+      "0008-audit-everywhere",
+      "0009-granular-punishment-actions",
+      "0010-audit-column-rename",
+      "0011-ban-exception-add",
+      "0012-access-kind",
+      "0013-type-table",
+      "0014-access-type-authentication",
+      "0015-language-record",
+      "0016-account-schema",
+    ]);
     // Migrating again changes nothing, and a fresh database ends the same.
     expect(await migrateAccount(old.database)).toEqual([]);
     expect(await migrateProtection(old.database)).toEqual([]);
@@ -1675,6 +1686,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0013-type-table",
       "0014-access-type-authentication",
       "0015-language-record",
+      "0016-account-schema",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1816,11 +1828,11 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
     // No name keeps an old word.
     expect(
       await rows(sql`select name from (
-        select table_name as name from information_schema.tables where table_schema = 'index'
-        union all select column_name from information_schema.columns where table_schema = 'index'
-        union all select conname from pg_constraint where connamespace = 'index'::regnamespace
-        union all select indexname from pg_indexes where schemaname = 'index'
-        union all select proname from pg_proc where pronamespace = 'index'::regnamespace
+        select table_name as name from information_schema.tables where table_schema = 'account'
+        union all select column_name from information_schema.columns where table_schema = 'account'
+        union all select conname from pg_constraint where connamespace = 'account'::regnamespace
+        union all select indexname from pg_indexes where schemaname = 'account'
+        union all select proname from pg_proc where pronamespace = 'account'::regnamespace
         union all select tgname from pg_trigger where not tgisinternal
       ) names where name like '%authorization_group%' or name like '%punishment_type%' or name like '%membership%'
         or name ~ '(create_at|create_by|last_update_(at|by))' or name like 'punishment_identifier_punishment%' or name like 'punishment_contact%'
@@ -1836,16 +1848,16 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
 test("every table, the migration and protection libraries' too, keeps who made and last changed each row, and when", async () => {
   const columns = await sql<{ table: string; columns: string }>`select table_name as table,
       string_agg(column_name || ':' || is_nullable || ':' || coalesce(column_default, '-'), ',' order by column_name) as columns
-    from information_schema.columns where table_schema = 'index'
+    from information_schema.columns where table_schema = 'account'
       and column_name in ('created_at', 'created_by', 'last_updated_at', 'last_updated_by')
     group by table_name order by table_name`.execute(memory.database);
   const tables = await sql<{ name: string }>`select table_name as name from information_schema.tables
-    where table_schema = 'index' order by 1`.execute(memory.database);
+    where table_schema = 'account' order by 1`.execute(memory.database);
   expect(columns.rows.map(({ table }) => table)).toEqual(tables.rows.map(({ name }) => name));
   for (const { columns: shape } of columns.rows)
     expect(shape).toBe("created_at:NO:now(),created_by:YES:-,last_updated_at:YES:-,last_updated_by:YES:-");
   const triggers = await sql<{ count: number }>`select count(*)::int as count from information_schema.triggers
-    where trigger_schema = 'index' and trigger_name = 'audit' and event_manipulation = 'UPDATE'`.execute(
+    where trigger_schema = 'account' and trigger_name = 'audit' and event_manipulation = 'UPDATE'`.execute(
     memory.database,
   );
   expect(triggers.rows).toEqual([{ count: columns.rows.length }]);
@@ -1924,6 +1936,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0013-type-table",
       "0014-access-type-authentication",
       "0015-language-record",
+      "0016-account-schema",
     ]);
     for (const table of [
       "account_migration",
@@ -1933,7 +1946,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "used_challenge",
     ] as const) {
       const { rows } = await sql<{ name: string }>`select column_name as name from information_schema.columns
-        where table_schema = 'index' and table_name = ${table}
+        where table_schema = 'account' and table_name = ${table}
           and column_name in ('created_at', 'created_by', 'last_updated_at', 'last_updated_by') order by 1`.execute(
         old.database,
       );
@@ -2096,6 +2109,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       "0013-type-table",
       "0014-access-type-authentication",
       "0015-language-record",
+      "0016-account-schema",
     ]);
     const ways = async (application: string) =>
       (
@@ -2178,6 +2192,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       )
     )[0]!.id;
     // Two Rules made as the Application Account: spam never changed, rudeness changed later by a system job.
+    // (The audit trigger read who acts from index.actor until 0016.)
     await old.database.transaction().execute(async (transaction) => {
       await sql`select set_config('index.actor', ${acting}, true)`.execute(transaction);
       await sql`insert into rule (application_id, identifier, create_at)
@@ -2200,6 +2215,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       "0013-type-table",
       "0014-access-type-authentication",
       "0015-language-record",
+      "0016-account-schema",
     ]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
@@ -2227,11 +2243,11 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
     // No column, constraint, index or function keeps an old name.
     expect(
       await rows(sql`select name from (
-        select column_name as name from information_schema.columns where table_schema = 'index'
-        union all select conname from pg_constraint where connamespace = 'index'::regnamespace
-        union all select indexname from pg_indexes where schemaname = 'index'
-        union all select proname from pg_proc where pronamespace = 'index'::regnamespace
-        union all select proname || ':source' from pg_proc where pronamespace = 'index'::regnamespace
+        select column_name as name from information_schema.columns where table_schema = 'account'
+        union all select conname from pg_constraint where connamespace = 'account'::regnamespace
+        union all select indexname from pg_indexes where schemaname = 'account'
+        union all select proname from pg_proc where pronamespace = 'account'::regnamespace
+        union all select proname || ':source' from pg_proc where pronamespace = 'account'::regnamespace
           and prosrc ~ '(create_at|create_by|last_update_)'
       ) names where name ~ '(create_at|create_by|last_update_)'`),
     ).toEqual([]);
@@ -2251,7 +2267,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
     // Only the 4 audit columns may be empty.
     expect(
       await rows(sql`select distinct column_name as name from information_schema.columns
-        where table_schema = 'index' and is_nullable = 'YES' order by 1`),
+        where table_schema = 'account' and is_nullable = 'YES' order by 1`),
     ).toEqual([{ name: "created_by" }, { name: "last_updated_at" }, { name: "last_updated_by" }]);
 
     // From now on: an insert leaves the last change empty, whatever it says; an update fills it.
@@ -2266,7 +2282,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       )[0]!;
     expect(await troll()).toEqual({ last_updated_at: null, last_updated_by: null });
     await old.database.transaction().execute(async (transaction) => {
-      await sql`select set_config('index.actor', ${acting}, true)`.execute(transaction);
+      await sql`select set_config('account.actor', ${acting}, true)`.execute(transaction);
       await sql`update rule set identifier = 'Troll' where identifier = 'troll'`.execute(transaction);
     });
     expect(await troll()).toEqual({ last_updated_at: expect.any(Date), last_updated_by: acting });
@@ -2275,7 +2291,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
     // the audit columns, and its writes keep working.
     expect(
       await rows(sql`select string_agg(column_name, ',' order by column_name) as names from information_schema.columns
-        where table_schema = 'index' and table_name = 'rate_limit_bucket'`),
+        where table_schema = 'account' and table_name = 'rate_limit_bucket'`),
     ).toEqual([{ names: "created_at,created_by,id,key,last_updated_at,last_updated_by,tokens,updated_at" }]);
     await old.database
       .updateTable("rate_limit_bucket")
@@ -2291,7 +2307,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
     await sql`select audit_columns('note')`.execute(old.database);
     expect(
       await rows(sql`select string_agg(column_name || ':' || is_nullable, ',' order by column_name) as names
-        from information_schema.columns where table_schema = 'index' and table_name = 'note'`),
+        from information_schema.columns where table_schema = 'account' and table_name = 'note'`),
     ).toEqual([{ names: "created_at:NO,created_by:YES,id:NO,last_updated_at:YES,last_updated_by:YES" }]);
     expect(await migrateAccount(old.database)).toEqual([]);
   } finally {
@@ -2380,6 +2396,7 @@ test("0011 lets a banned account download its data and read and change its Commu
       "0013-type-table",
       "0014-access-type-authentication",
       "0015-language-record",
+      "0016-account-schema",
     ]);
     const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
       (
@@ -2520,6 +2537,7 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
       "0013-type-table",
       "0014-access-type-authentication",
       "0015-language-record",
+      "0016-account-schema",
     ]);
     const types = async () =>
       Object.fromEntries(
@@ -2703,7 +2721,7 @@ test("0013 makes every type value a table of its own, carrying every row over; r
     expect(await rows("file_account_avatar", "file_id")).toEqual([carried.file]);
     // Nothing of the lookup tables is left.
     const left = await sql<{ name: string }>`select table_name as name from information_schema.tables
-      where table_schema = 'index' and table_name in ('access_kind', 'communication_type',
+      where table_schema = 'account' and table_name in ('access_kind', 'communication_type',
         'communication_communication_type', 'punishment_review_outcome', 'inactivity_warning', 'inactivity_warning_stage',
         'file_type', 'file_area', 'file_thing', 'language', 'account_language', 'application_language')`.execute(
       old.database,
@@ -2852,7 +2870,7 @@ test("0015 makes languages rows of one table, carrying every choice over; every 
       old.database,
     );
     await sql`insert into application_language_portuguese (application_id) values (${site})`.execute(old.database);
-    expect(await migrateAccount(old.database)).toEqual(["0015-language-record"]);
+    expect(await migrateAccount(old.database)).toEqual(["0015-language-record", "0016-account-schema"]);
     const chosen = await sql<{ account_id: string; identifier: string; id: string; created_at: Date }>`
       select chosen.account_id, language.identifier, chosen.id, chosen.created_at from account_language chosen
       join language on language.id = chosen.language_id`.execute(old.database);
@@ -2883,7 +2901,7 @@ test("0015 makes languages rows of one table, carrying every choice over; every 
       ),
     );
     const left = await sql<{ name: string }>`select table_name as name from information_schema.tables
-      where table_schema = 'index' and table_name like '%language\\_%' order by 1`.execute(old.database);
+      where table_schema = 'account' and table_name like '%language\\_%' order by 1`.execute(old.database);
     expect(left.rows).toEqual([]);
     // A new account gets English; the check holds.
     const dan = await person("Dan");
@@ -2897,6 +2915,154 @@ test("0015 makes languages rows of one table, carrying every choice over; every 
       await failure(() => sql`delete from account_language where account_id = ${dan}`.execute(old.database)),
     ).toMatch(/account has 0 type rows \(exactly-one\)/);
     expect(await migrateAccount(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+/** Everything a schema of the account system is made of, to compare two databases (names, definitions, settings). */
+const catalog = async (database: Kysely<AccountServerDatabase>) => {
+  const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(database)).rows;
+  return {
+    schemas: await rows(sql`select nspname from pg_namespace
+      where nspname <> 'information_schema' and nspname not like 'pg\\_%' order by 1`),
+    columns: await rows(sql`select table_schema, table_name, column_name, data_type, is_nullable, column_default
+      from information_schema.columns where table_schema in ('account', 'index') order by 1, 2, 3`),
+    constraints: await rows(sql`select connamespace::regnamespace::text as schema, conrelid::regclass::text as owner,
+      conname, pg_get_constraintdef(oid) as definition, condeferrable, condeferred from pg_constraint
+      where connamespace in (select oid from pg_namespace where nspname in ('account', 'index')) order by 1, 2, 3`),
+    indexes: await rows(sql`select schemaname, indexname, indexdef from pg_indexes
+      where schemaname in ('account', 'index') order by 1, 2`),
+    triggers: await rows(sql`select tgrelid::regclass::text as owner, tgname, tgfoid::regproc::text as function,
+      tgdeferrable, tginitdeferred, tgenabled from pg_trigger where not tgisinternal order by 1, 2`),
+    functions: await rows(sql`select pronamespace::regnamespace::text as schema, oid::regprocedure::text as signature,
+      proconfig, prosrc from pg_proc
+      where pronamespace in (select oid from pg_namespace where nspname in ('account', 'index')) order by 1, 2`),
+    defaults: await rows(sql`select setconfig from pg_db_role_setting
+      where setdatabase = (select oid from pg_database where datname = current_database()) order by 1`),
+  };
+};
+
+/** A database as 0015 left it (everything in index), with the protection's tables too. */
+const before0016 = async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  await migrateProtection(old.database);
+  await migrate(old.database, accountMigrations.slice(0, 15), { table: ACCOUNT_MIGRATION_TABLE });
+  return old;
+};
+
+test("0016 moves the account system from index into its own schema, account; index and its defaults go once empty", async () => {
+  const old = await before0016();
+  try {
+    await old.database.insertInto("identifier").values({ value: "Ana" }).execute();
+    await sql`create role backup_reader`.execute(old.database);
+    await sql`grant usage on schema index to backup_reader; grant select on all tables in schema index to backup_reader;
+      alter default privileges in schema index grant select on tables to backup_reader`.execute(old.database);
+    // What createDatabase({ schema: "account" }) gives every connection of the account site.
+    await sql`set search_path to "account", "public"`.execute(old.database);
+    expect(await migrateAccountSystem(old.database)).toEqual(["account/0016-account-schema"]);
+    const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
+    expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index', 'account')`)).toEqual([
+      { nspname: "account" },
+    ]);
+    // Every table, the migration and protection libraries' too, with its rows.
+    expect(
+      await rows(sql`select table_name as name from information_schema.tables
+        where table_name in ('account_migration', 'protection_migration', 'rate_limit_bucket', 'identifier')
+        and table_schema = 'account' order by 1`),
+    ).toEqual([
+      { name: "account_migration" },
+      { name: "identifier" },
+      { name: "protection_migration" },
+      { name: "rate_limit_bucket" },
+    ]);
+    expect(await old.database.selectFrom("identifier").select("value").execute()).toEqual([{ value: "Ana" }]);
+    // Every function is in account, each one that pins a search path pins account, and none still names index.
+    expect(
+      await rows(sql`select count(*)::int as count from pg_proc where pronamespace = 'account'::regnamespace
+        and array_to_string(proconfig, ',') like '%search_path%' and array_to_string(proconfig, ',') <> 'search_path=account'`),
+    ).toEqual([{ count: 0 }]);
+    expect(
+      await rows(sql`select proname from pg_proc where pronamespace = 'account'::regnamespace
+        and (prosrc like '%index.actor%' or prosrc like '%schema = ''index''%')`),
+    ).toEqual([]);
+    // New sessions start in account, the backup reader's too, and it reads every table of account, new ones included.
+    expect(
+      await rows(sql`select setrole::regrole::text as role, setconfig from pg_db_role_setting
+        where setdatabase in (0, (select oid from pg_database where datname = current_database())) order by 1`),
+    ).toEqual(
+      [
+        { role: "-", setconfig: ["search_path=account"] },
+        { role: "backup_reader", setconfig: ["search_path=account"] },
+        {
+          role: (await rows(sql<{ role: string }>`select current_user::text as role`))[0]!.role,
+          setconfig: ["search_path=account"],
+        },
+      ].sort((one, other) => one.role.localeCompare(other.role)),
+    );
+    await sql`create table account.later (id uuid primary key)`.execute(old.database);
+    expect(
+      await rows(sql`select has_schema_privilege('backup_reader', 'account', 'usage') as schema,
+        has_table_privilege('backup_reader', 'account.identifier', 'select') as moved,
+        has_table_privilege('backup_reader', 'account.later', 'select') as later`),
+    ).toEqual([{ schema: true, moved: true, later: true }]);
+    await sql`drop table account.later`.execute(old.database);
+    // The constraints still hold: identifiers unique without regard to case, an account's parts checked at commit.
+    expect(await failure(() => old.database.insertInto("identifier").values({ value: "ANA" }).execute())).toMatch(
+      /identifier/,
+    );
+    expect(await failure(() => old.database.insertInto("account").values({ name: "Nobody" }).execute())).toMatch(
+      /an account needs an identifier/,
+    );
+    // The audit trigger still knows who acts (asActor's setting, account.actor).
+    const ana = await createTestAccount(old.database, "Bea");
+    const site = await createTestApplication(old.database, ana.accountId);
+    await joinTestApplication(old.database, { accountId: ana.accountId, applicationId: site });
+    await asActor(old.database, { accountId: ana.accountId, applicationId: site }, async (transaction) => {
+      expect(await readActor(transaction)).not.toBeNull();
+      await transaction.updateTable("account").set({ name: "Bea B" }).where("id", "=", ana.accountId).execute();
+    });
+    const changed = await old.database
+      .selectFrom("account")
+      .select(["last_updated_by"])
+      .where("id", "=", ana.accountId)
+      .executeTakeFirstOrThrow();
+    expect(changed.last_updated_by).not.toBeNull();
+    // Migrating again changes nothing.
+    expect(await migrateAccountSystem(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0016 leaves what isn't the account system's in index (a main site's tables), and the database's defaults with it", async () => {
+  const old = await before0016();
+  try {
+    await sql`create table index.page (id uuid primary key default uuidv7()); insert into index.page default values`.execute(
+      old.database,
+    );
+    expect(await migrateAccountSystem(old.database)).toEqual(["account/0016-account-schema"]);
+    const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
+    expect(
+      await rows(sql`select table_name as name from information_schema.tables where table_schema = 'index'`),
+    ).toEqual([{ name: "page" }]);
+    expect(await rows(sql`select count(*)::int as count from index.page`)).toEqual([{ count: 1 }]);
+    expect(
+      await rows(sql`select setconfig from pg_db_role_setting
+        where setdatabase = (select oid from pg_database where datname = current_database()) and setrole = 0`),
+    ).toEqual([{ setconfig: ["search_path=index"] }]);
+    expect(await old.database.selectFrom("account").select("id").execute()).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("a database made fresh ends exactly as one carried over by 0016", async () => {
+  const old = await before0016();
+  try {
+    await migrateAccountSystem(old.database);
+    expect(await catalog(old.database)).toEqual(await catalog(memory.database));
+    expect((await catalog(memory.database)).schemas).toEqual([{ nspname: "account" }]);
   } finally {
     await old.close();
   }

@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.24.0
+
+The account system lives in its own Postgres schema, `account` (owner's decision, 2026-12-20: one database per domain, one schema per application, `index` the main site's). Migration `0016-account-schema` moves the account and protection tables (with their indexes, constraints, triggers and rows) and functions from `index` to `account`, leaving anything else there, pins the functions' search path to `account`, makes the audit trigger read `account.actor`, grants `backup_reader` the schema, and drops an emptied `index` (new sessions start in `account`). New `/account-system-schema`: `ACCOUNT_SCHEMA` (give it to `createDatabase`'s `schema`) and `findAccountSystemSchema`. `migrateAccountSystem` runs on one connection looking where the migration records are, so it works from the site's own connections; `checkAccountSystemMigrations` reads them there too; `resetAccountSystem` empties `account`.
+
 ## 0.23.0
 
 Account Settings and the Authentication page at the root of the account site (account.<domain>): accountSectionPath gives /<locale>/<area>, accountAuthenticationPath /<locale>/authentication, accountAreaOfPath reads them (owner's decision 2026-12-19).

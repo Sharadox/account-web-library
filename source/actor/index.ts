@@ -3,13 +3,13 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 
 /** The transaction setting the audit trigger reads: the acting Application Account's id. */
-const ACTOR_SETTING = "index.actor";
+const ACTOR_SETTING = "account.actor";
 
 /**
  * Runs `work` in a transaction (the one `database` is, or a new one) acting as an account's Application Account in
  * an Application (the one the request came through, for example the account site's own): every row made or changed
  * in it records that Application Account in `created_by` / `last_updated_by` (the database's `audit_row` trigger reads
- * the transaction-local setting `index.actor`). Outside it, rows record nobody (null), as a system job does. Throws
+ * the transaction-local setting `account.actor`). Outside it, rows record nobody (null), as a system job does. Throws
  * when the account has no Application Account there.
  *
  * @example
