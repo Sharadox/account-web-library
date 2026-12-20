@@ -7,7 +7,6 @@ import { Icon } from "@sharadox/icon-web-library/icon";
 import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
 import { Checkbox } from "@sharadox/interface-web-library/checkbox";
-import { Select } from "@sharadox/interface-web-library/select";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { TextField } from "@sharadox/interface-web-library/text-field";
 import { useToast } from "@sharadox/interface-web-library/toast";
@@ -32,10 +31,6 @@ const creation = ACCOUNT_WORDS.createAccount;
 
 /** How long typing must pause before an Identifier's availability is asked. */
 const AVAILABILITY_PAUSE_MILLISECONDS = 400;
-
-/** A method's name: its Email's hint, or "Authenticator Application". */
-const methodName = (method: AuthenticationScreenMethod, locale: AccountLocale) =>
-  method.type === "email" ? method.hint : say(ACCOUNT_WORDS.account.authenticatorApplication, locale);
 
 /** Any failure reads as a general refusal. */
 const failed = (): AuthenticationRefusal => ({ status: "refused", reason: "failed" });
@@ -226,8 +221,8 @@ function CreateAccountForm({
  * field, with an unchecked box "Delete this Access after 30 days" (the new Access never expires otherwise); then the
  * Authentication Methods to prove, each its own card: an Email's code is sent only when its Send Code button is
  * pressed, typed in a dialog (one box per digit) with countdowns to its expiry and to a new code; an Authenticator
- * Application's code is typed without sending. With every Required method proven (or, with none Required, the one
- * chosen in the selector), it completes. An Email without an Account asks for a Name and an Identifier (checked as
+ * Application's code is typed without sending. Every method shows at once, nothing to open first: with every Required
+ * method proven (or, with none Required, any one of them), it completes. An Email without an Account asks for a Name and an Identifier (checked as
  * it's typed, with the same box) and stores the Account only then. It follows the views it is given, so it never shows
  * whether an Account exists. With `startAction` (an Action's Authentication), it starts at once: no buttons to pick,
  * no box. Every step sends a proof-of-work solution, solved in the background from the page's load (`useSolutions`).
@@ -260,7 +255,6 @@ export function AuthenticationScreen({
   const [typed, setTyped] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [sending, setSending] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ reference: string; open: boolean } | null>(null);
   const [completing, setCompleting] = useState(false);
@@ -276,7 +270,6 @@ export function AuthenticationScreen({
       setTyped("");
       setFieldError(null);
       setStarting(false);
-      setChosen(undefined);
       setSending(null);
       setAsking(null);
       setCompleting(false);
@@ -306,7 +299,6 @@ export function AuthenticationScreen({
 
   const restart = () => {
     setAsking(null);
-    setChosen(undefined);
     setView(null);
     if (action) return setActionStart((count) => count + 1);
     setBy(null);
@@ -494,7 +486,6 @@ export function AuthenticationScreen({
       </section>
     );
 
-  const shown = view.rule === "all" ? view.methods : view.methods.filter(({ reference }) => reference === chosen);
   const asked = view.methods.find(({ reference }) => reference === asking?.reference);
   return (
     <section className={styles.screen}>
@@ -507,17 +498,8 @@ export function AuthenticationScreen({
       {action && (
         <p className={styles.text}>{say(view.rule === "all" ? words.methodsAll : words.methodsAny, locale)}</p>
       )}
-      {view.rule === "any" && (
-        <Select
-          label={say(words.method, locale)}
-          placeholder={say(words.chooseMethod, locale)}
-          options={view.methods.map((method) => ({ value: method.reference, label: methodName(method, locale) }))}
-          value={chosen}
-          onChange={setChosen}
-        />
-      )}
       <div className={styles.methods}>
-        {shown.map((method) => (
+        {view.methods.map((method) => (
           <MethodCard
             key={method.reference}
             locale={locale}

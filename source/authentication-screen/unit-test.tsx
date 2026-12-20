@@ -229,7 +229,7 @@ test("a ticket that ran out starts again from the beginning", async () => {
   expect(screen.getByRole("button", { name: "Identifier" })).toBeTruthy();
 });
 
-test("with none Required, a selector of every method; an Authenticator Application takes a code without sending", async () => {
+test("with none Required, every method at once (no selector); an Authenticator Application takes a code without sending", async () => {
   const properties = actions();
   const methods = [
     { ...email, hint: "a•••@e•••.com", required: false },
@@ -248,10 +248,11 @@ test("with none Required, a selector of every method; an Authenticator Applicati
   );
   await byEmail();
   expect(screen.getByText("Choose one of your Authentication Methods and prove it.")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Enter Code" })).toBeNull();
-  fireEvent.click(screen.getByRole("combobox", { name: "Authentication Method" }));
-  fireEvent.click(screen.getByRole("option", { name: "Authenticator Application" }));
-  expect(screen.queryByRole("button", { name: "Send Code" })).toBeNull();
+  // Every option shows at once, each its own card: nothing to open first.
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+  expect(screen.getByText("a•••@e•••.com")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Send Code" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Enter Code" }));
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByText("Type the code your Authenticator Application shows.")).toBeTruthy();
@@ -445,7 +446,7 @@ test("creating an Account: a failure is apologized for, a ticket that ran out st
   expect(screen.getByRole("button", { name: "Email" })).toBeTruthy();
 });
 
-test("an Action's Authentication with none Required: a selector of every method", async () => {
+test("an Action's Authentication with none Required: every method at once, no selector", async () => {
   await act(async () =>
     render(
       authentication({
@@ -454,7 +455,9 @@ test("an Action's Authentication with none Required: a selector of every method"
     ),
   );
   expect(screen.getByText("Choose one of your Authentication Methods and prove it.")).toBeTruthy();
-  expect(screen.getByRole("combobox", { name: "Authentication Method" })).toBeTruthy();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.getByRole("button", { name: "Send Code" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Enter Code" })).toBeTruthy();
 });
 
 test("an Identifier's availability that arrives after another was typed is left out", async () => {
