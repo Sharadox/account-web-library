@@ -844,6 +844,197 @@ const roleAndWay = `
 `;
 
 /**
+ * The account system's tables as 0015 left them, the protection library's and both migration tables included: what
+ * 0016 moves from `index` to `account` (frozen with the migration). Anything else in `index` (a main site's own
+ * tables) stays.
+ */
+const ACCOUNT_SCHEMA_TABLES = [
+  "access",
+  "access_action_create",
+  "access_action_delete",
+  "access_action_read",
+  "access_action_write",
+  "access_application",
+  "access_artificial_intelligence",
+  "access_authentication",
+  "access_expiry",
+  "access_human",
+  "account",
+  "account_activity",
+  "account_avatar",
+  "account_contact",
+  "account_identifier",
+  "account_language",
+  "account_migration",
+  "account_role",
+  "action",
+  "action_create",
+  "action_delete",
+  "action_read",
+  "action_write",
+  "application",
+  "application_account",
+  "application_address",
+  "application_communication",
+  "application_communication_disabled",
+  "application_communication_read",
+  "application_language",
+  "application_secret",
+  "authentication_code",
+  "authentication_method",
+  "authentication_required_action_create",
+  "authentication_required_action_delete",
+  "authentication_required_action_read",
+  "authentication_required_action_write",
+  "authenticator_application",
+  "authorization_code",
+  "branch",
+  "communication",
+  "communication_application",
+  "communication_contact",
+  "contact",
+  "contact_authentication_method",
+  "contact_communication_disabled",
+  "device_authentication_method",
+  "email",
+  "file",
+  "file_account_avatar",
+  "file_avif",
+  "file_gif",
+  "file_jpeg",
+  "file_png",
+  "file_svg",
+  "file_webp",
+  "identifier",
+  "inactivity_warning_one_month",
+  "inactivity_warning_six_months",
+  "inactivity_warning_three_months",
+  "issued_punishment",
+  "issued_punishment_contact",
+  "issued_punishment_end",
+  "issued_punishment_identifier",
+  "language",
+  "protection_migration",
+  "punishment",
+  "punishment_review",
+  "punishment_review_decision",
+  "punishment_review_decision_upheld",
+  "punishment_role",
+  "rate_limit_bucket",
+  "required_authentication_method",
+  "required_communication",
+  "role",
+  "role_action_create",
+  "role_action_create_permission",
+  "role_action_create_prohibition",
+  "role_action_delete",
+  "role_action_delete_permission",
+  "role_action_delete_prohibition",
+  "role_action_read",
+  "role_action_read_permission",
+  "role_action_read_prohibition",
+  "role_action_write",
+  "role_action_write_permission",
+  "role_action_write_prohibition",
+  "rule",
+  "rule_punishment",
+  "rule_punishment_duration",
+  "spending_cap_usage",
+  "used_challenge",
+];
+
+/** The account system's functions as 0015 left them, which 0016 moves too (frozen with the migration). */
+const ACCOUNT_SCHEMA_FUNCTIONS = [
+  "account_defined_identifier",
+  "account_language_default",
+  "account_parts_after_change",
+  "account_parts_after_insert",
+  "account_require_parts",
+  "account_role_application_account",
+  "account_system_identifier",
+  "action_way_added",
+  "action_way_gone",
+  "action_way_require",
+  "after_creation",
+  "application_account_gone",
+  "application_account_used",
+  "application_communication_on_type",
+  "audit_columns",
+  "audit_row",
+  "authentication_method_part_deleted",
+  "authenticator_application_deleted",
+  "communication_disabled_not_required",
+  "communication_every_type",
+  "contact_authentication_method_same_account",
+  "language_default_kept",
+  "language_identifier",
+  "punishment_review_at_most_two",
+  "punishment_same_application",
+  "required_communication_enabled",
+  "role_action_type_check",
+  "type_count_check",
+  "way_same_application",
+];
+
+/** A frozen list as a Postgres text array, for 0016's SQL. */
+const textArray = (items: readonly string[]) => `array[${items.map((item) => quote(item)).join(", ")}]::text[]`;
+
+const accountSchemaMigration = `
+  create schema if not exists account;
+  do $$
+  declare item record;
+  begin
+    -- Each table goes with its indexes, constraints (the deferrable constraint triggers too), triggers, owned
+    -- sequences, rows and grants.
+    for item in select relation.relname from pg_class relation
+      where relation.relnamespace = 'index'::regnamespace and relation.relkind in ('r', 'p')
+        and relation.relname = any(${textArray(ACCOUNT_SCHEMA_TABLES)})
+    loop
+      execute format('alter table index.%I set schema account', item.relname);
+    end loop;
+    for item in select procedure.oid::regprocedure::text as signature from pg_proc procedure
+      where procedure.pronamespace = 'index'::regnamespace
+        and procedure.proname = any(${textArray(ACCOUNT_SCHEMA_FUNCTIONS)})
+    loop
+      execute format('alter function %s set schema account', item.signature);
+    end loop;
+    for item in select procedure.oid::regprocedure::text as signature from pg_proc procedure
+      where procedure.pronamespace = 'account'::regnamespace
+        and array_to_string(procedure.proconfig, ',') like '%search_path=%'
+    loop
+      execute format('alter function %s set search_path = account', item.signature);
+    end loop;
+    -- The audit trigger reads who acts from account.actor (the actor module sets it), and audit_columns looks for
+    -- columns in its own schema.
+    for item in select procedure.oid from pg_proc procedure
+      where procedure.pronamespace = 'account'::regnamespace and procedure.proname in ('audit_row', 'audit_columns')
+    loop
+      execute replace(replace(pg_get_functiondef(item.oid), '''index.actor''', '''account.actor'''),
+        'table_schema = ''index''', 'table_schema = current_schema()');
+    end loop;
+    if exists (select 1 from pg_roles where rolname = 'backup_reader') then
+      grant usage on schema account to backup_reader;
+      grant select on all tables in schema account to backup_reader;
+      alter default privileges in schema account grant select on tables to backup_reader;
+    end if;
+    -- An index left empty goes, and new sessions start in account; one still holding a main site's tables stays,
+    -- with the defaults that name it.
+    if not exists (select 1 from pg_class where relnamespace = 'index'::regnamespace)
+      and not exists (select 1 from pg_proc where pronamespace = 'index'::regnamespace)
+      and not exists (select 1 from pg_type where typnamespace = 'index'::regnamespace)
+    then
+      drop schema index;
+      execute format('alter database %I set search_path = account', current_database());
+      execute format('alter role %I set search_path = account', current_user);
+      if exists (select 1 from pg_roles where rolname = 'backup_reader') then
+        alter role backup_reader set search_path = account;
+      end if;
+    end if;
+  end $$;
+  set search_path = account;
+`;
+
+/**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
  * warnings, and files under their git branch (`0002-punishment-and-identifier`), then languages (each Application's
@@ -2170,6 +2361,15 @@ export const accountMigrations: Migration[] = [
     // English from its creation until it chooses another. 0013's tables are carried over, row for row.
     name: "0015-language-record",
     sql: languageRecordMigration,
+  },
+  {
+    // One database per domain, one schema per application (owner's decision, 2026-12-20): the account system leaves
+    // index (now the main site's) for its own schema, account. Its tables, with everything that hangs on them, and
+    // its functions move; the functions that pin a search path pin account; the audit trigger reads account.actor;
+    // the backup reader reads account. An index left empty goes, and new sessions start in account. A database made
+    // fresh runs every migration and ends the same.
+    name: "0016-account-schema",
+    sql: accountSchemaMigration,
   },
 ];
 

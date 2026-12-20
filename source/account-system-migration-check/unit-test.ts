@@ -40,3 +40,16 @@ test("the migrations not applied yet are pending; the ones only the database kno
     unknown: ["account/9999-from-elsewhere"],
   });
 });
+
+test("reads the records where they are, whatever the session's search path: index before 0016, account after", async () => {
+  await migrate(memory.database, protectionMigrations, { table: "protection_migration" });
+  await migrate(memory.database, accountMigrations.slice(0, 15), { table: ACCOUNT_MIGRATION_TABLE });
+  await sql`set search_path to "account", "public"`.execute(memory.database);
+  expect(await checkAccountSystemMigrations(memory.database)).toEqual({
+    pending: ["account/0016-account-schema"],
+    unknown: [],
+  });
+  await migrateAccountSystem(memory.database);
+  await sql`set search_path to pg_catalog`.execute(memory.database);
+  expect(await checkAccountSystemMigrations(memory.database)).toEqual({ pending: [], unknown: [] });
+});

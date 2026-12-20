@@ -64,12 +64,14 @@ await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when t
 ```
 
 - `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
-  (`account/0015-language-record`): the protection migrations, then the account ones, each library in one
-  transaction behind an advisory lock. A deploy step: run it from the build (with the database's direct, unpooled
-  address), so a failed migration fails the deploy and the server never migrates.
+  (`account/0016-account-schema`): the protection migrations, then the account ones, each library in one
+  transaction behind an advisory lock, on one connection that looks first where the migration records are now
+  (`findAccountSystemSchema`), and is left looking in `account` (where it looked before, when a migration fails). A
+  deploy step: run it from the build (with the database's direct, unpooled address), so a failed migration fails the
+  deploy and the server never migrates.
 - `/account-system-migration-check`: `checkAccountSystemMigrations(database)` → `{ pending, unknown }`, reading only
-  (no lock, no table made): what this code would apply, and what the database applied that this code doesn't know
-  (a newer branch's). For deployments that must not migrate a shared database (feature previews).
+  (no lock, no table made), from wherever the records are whatever the session's search path: what this code would
+  apply, and what the database applied that this code doesn't know (a newer branch's). For deployments that must not migrate a shared database (feature previews).
 
 - `/account-prepare`: `prepareAccountSystem(server, { owner: { name, identifier, email } | null, rules: {
 identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applicationId }` or null (no owner yet). It
@@ -82,7 +84,7 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
 - `/account-system-reset`: `resetAccountSystem(server)` → `{ reset: true, files, objects }` or `{ reset: false, reason:
 "branch-protected" | "file-storage" }`. For testers on a development database, to start again from the seed: every
   file's object first (confirmed gone) and any object left under the server's branch prefix, then, in one
-  transaction, every row of the schema `index` but `KEPT_TABLES` (the migrations' records and defaults, and the
+  transaction, every row of the schema `account` but `KEPT_TABLES` (the migrations' records and defaults, and the
   spending caps' counts). Never on `index`; the site checks its database is the development one, then runs
   `prepareAccountSystem` (and its test accounts' states) again.
 
@@ -148,12 +150,19 @@ the only nullable columns are the audit columns `created_by`, `last_updated_at` 
 are BCP 47 rows of `language` (`/language` `DEFAULT_LANGUAGE` `"en"`, `languageIdentifier` (the stored form, `pt-PT` →
 `pt-pt`), `canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
 requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a region can't be avoided)). Every table, function
-and migration table lives in the Postgres schema `index` (migration `0005-index-schema` moves them there and drops
-`public`).
+and migration table (the protection library's too) lives in the account system's own Postgres schema, `account`
+(`/account-system-schema` `ACCOUNT_SCHEMA`): a domain's applications share one database, each in its own schema
+(`index` the main site's), so give the site's connections `createDatabase({ ...readDatabaseConfiguration(), schema:
+ACCOUNT_SCHEMA })` (database-web-library 0.5). Migration `0005-index-schema` moved everything out of `public` into
+`index`; `0016-account-schema` moves the account system's tables (with their indexes, constraints, triggers and rows)
+and functions on to `account` (anything else in `index` stays), pins the functions' search path to `account`, grants
+`backup_reader` (when there is one) `account`, and, once `index` is left empty, drops it and starts new sessions in
+`account`. `findAccountSystemSchema(database)` says where the migration records are now (`account`, `index` before
+0016, `public` in a new database).
 
 Every table (the migration and protection libraries' own too, since `0008-audit-everywhere`) has `created_at` (default now), `created_by`,
 `last_updated_at` and `last_updated_by`, kept by its `audit` trigger: the "by" columns are the Application Account in the
-transaction-local setting `index.actor`, null for a system job and set null when that Application Account goes; an
+transaction-local setting `account.actor` (`index.actor` before 0016), null for a system job and set null when that Application Account goes; an
 update that changes nothing else is no change (the names are past tense since `0010-audit-column-rename`). `last_updated_at` and `last_updated_by` stay empty until
 the row's first update, whatever an insert says; every update sets them, and never changes `created_at` or `created_by`. A time that must follow a row's creation does: an
 `issued_punishment_end` ends after its issued Punishment's `created_at`, an `access_expiry` after its Access's. `/actor`: `asActor(database, { accountId, applicationId }, (database,
