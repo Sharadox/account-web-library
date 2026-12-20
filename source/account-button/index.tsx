@@ -8,7 +8,7 @@ import type { AccountButtonProperties } from "@sharadox/account-web-library/acco
 /**
  * The Authentication page's address with `return` set to `here`, a page's whole address: only its path and query when
  * the Authentication page is on the same site (it then never depends on the host the page was reached by), whole
- * when it is on another one. The address comes back as it was given, absolute or relative.
+ * when it is on another one. The address comes back as it was given, absolute or relative. On the Authentication page itself, `href` as it is.
  *
  * @example
  * withReturn("https://account.example.com/en/authentication", "https://example.com/en/services"); // "…?return=https%3A%2F%2Fexample.com%2Fen%2Fservices"
@@ -18,6 +18,8 @@ export function withReturn(href: string, here: string): string {
   const page = new URL(here);
   const url = new URL(href, page);
   const relative = url.origin === page.origin;
+  // Already on the page it leads to: nothing to come back to.
+  if (relative && url.pathname === page.pathname) return href;
   url.searchParams.set("return", relative ? `${page.pathname}${page.search}` : here);
   return URL.canParse(href) ? url.href : `${url.pathname}${url.search}${url.hash}`;
 }

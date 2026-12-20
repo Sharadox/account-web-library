@@ -59,3 +59,13 @@ test("asked to, it leads back here after signing in: this page's whole address (
     `/en/authentication?add=&return=${encodeURIComponent("/en/portfolio")}`,
   );
 });
+
+test("on the Authentication page itself, nothing to come back to: the plain address", async () => {
+  navigation.path = "/en/authentication";
+  navigation.search = "";
+  history.replaceState(null, "", "/en/authentication");
+  await act(async () =>
+    render(<AccountButton locale="en" href="/en/authentication" signedIn={Promise.resolve(false)} returnHere />),
+  );
+  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/en/authentication");
+});
