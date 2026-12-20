@@ -5,19 +5,21 @@ import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words"
 import { usePageAddress } from "@sharadox/account-web-library/page-address";
 import type { AccountButtonProperties } from "@sharadox/account-web-library/account-button/type";
 
-/** Any origin, to read and write an address that may be relative. */
-const BASE = "https://relative.invalid";
-
 /**
- * The Authentication page's address with `return` set to `here` (kept absolute, or relative, as it was given).
+ * The Authentication page's address with `return` set to `here`, a page's whole address: only its path and query when
+ * the Authentication page is on the same site (it then never depends on the host the page was reached by), whole
+ * when it is on another one. The address comes back as it was given, absolute or relative.
  *
  * @example
- * withReturn("/en/authentication", "https://example.com/en/services"); // "/en/authentication?return=https%3A%2F%2F…"
+ * withReturn("https://account.example.com/en/authentication", "https://example.com/en/services"); // "…?return=https%3A%2F%2Fexample.com%2Fen%2Fservices"
+ * withReturn("/en/authentication", "https://account.example.com/en/rules"); // "/en/authentication?return=%2Fen%2Frules"
  */
 export function withReturn(href: string, here: string): string {
-  const url = new URL(href, BASE);
-  url.searchParams.set("return", here);
-  return url.origin === BASE ? `${url.pathname}${url.search}${url.hash}` : url.href;
+  const page = new URL(here);
+  const url = new URL(href, page);
+  const relative = url.origin === page.origin;
+  url.searchParams.set("return", relative ? `${page.pathname}${page.search}` : here);
+  return URL.canParse(href) ? url.href : `${url.pathname}${url.search}${url.hash}`;
 }
 
 /** The button once it is known whether anyone is signed in. */

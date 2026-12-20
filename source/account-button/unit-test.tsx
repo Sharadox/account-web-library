@@ -54,7 +54,8 @@ test("asked to, it leads back here after signing in: this page's whole address (
   await act(async () =>
     render(<AccountButton locale="en" href="/en/authentication?add" signedIn={Promise.resolve(false)} returnHere />),
   );
+  // On this same site, the way back is a path: it never depends on which host the page was reached by.
   expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe(
-    `/en/authentication?add=&return=${encodeURIComponent(`${location.origin}/en/portfolio`)}`,
+    `/en/authentication?add=&return=${encodeURIComponent("/en/portfolio")}`,
   );
 });
