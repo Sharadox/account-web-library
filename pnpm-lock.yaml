@@ -21,8 +21,8 @@ importers:
         specifier: 0.7.0-development.36
         version: 0.7.0-development.36(react@19.3.1)
       '@sharadox/interface-web-library':
-        specifier: 0.4.0-development.31
-        version: 0.4.0-development.31(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: 0.4.0-development.40
+        version: 0.4.0-development.40(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/internationalization-web-library':
         specifier: 0.4.1-development.39
         version: 0.4.1-development.39(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
@@ -857,8 +857,8 @@ packages:
       react:
         optional: true
 
-  '@sharadox/interface-web-library@0.4.0-development.31':
-    resolution: {integrity: sha512-4KAGUtHW32NvHV6t38pu8xcZ8rdRd/acV0orRGmu9ANKBwOX2qVWxiBArHniC4bgAuHCuv1gKk31XkVPG8I/aw==}
+  '@sharadox/interface-web-library@0.4.0-development.40':
+    resolution: {integrity: sha512-ikvhShhJphK2MNT34lkJP/zFer3IULAHOodwShTtXLhnQKIkGwKGrmyFNDRbZME9RL3Qw9gFnLCBqB5GQPpfJA==}
     engines: {node: '>=26'}
     peerDependencies:
       next: '>=16'
@@ -2960,7 +2960,7 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@sharadox/interface-web-library@0.4.0-development.31(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/interface-web-library@0.4.0-development.40(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
       '@sharadox/icon-web-library': 0.7.0-development.36(react@19.3.1)
       '@sharadox/pointer-web-library': 0.4.0-development.33(react@19.3.1)

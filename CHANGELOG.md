@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.25.1
+
+One copy of interface-web-library with the sites (0.4.0-development.40), so its notifications reach their provider; the Account button on the Authentication page itself carries no way back.
+
 ## 0.25.0
 
 Sign-in lists every Authentication Method at once (no selector); the Account button can bring the person back to the page they were on (returnHere); Add Account's address (accountAddPath, ?add); the Account button, bell and Avatar menu on the domain's other sites (RemoteAccountButton, RemoteAccountBar), read from the account site's session routes, which answerSession guards with CORS for the same environment's sites only.
