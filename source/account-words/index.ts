@@ -97,8 +97,6 @@ export const ACCOUNT_WORDS = {
       en: "This Action needs an Authentication first.",
       pt: "Esta Ação precisa primeiro de uma Autenticação.",
     },
-    method: { en: "Authentication Method", pt: "Método de Autenticação" },
-    chooseMethod: { en: "Choose an Authentication Method", pt: "Escolha um Método de Autenticação" },
     proven: { en: "Proven", pt: "Provado" },
     enterCode: { en: "Enter Code", pt: "Inserir Código" },
     sendCode: { en: "Send Code", pt: "Enviar Código" },

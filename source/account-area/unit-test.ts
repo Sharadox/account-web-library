@@ -2,8 +2,10 @@ import { expect, test } from "vitest";
 import {
   accountAreaOfPath,
   accountAreas,
+  accountAddPath,
   accountAuthenticationPath,
   accountSectionPath,
+  ADD_ACCOUNT,
   isAccountSection,
 } from "@sharadox/account-web-library/account-area";
 
@@ -63,5 +65,13 @@ test("the Authentication page, with the address it goes back to", () => {
   expect(accountAuthenticationPath("en")).toBe("/en/authentication");
   expect(accountAuthenticationPath("pt", "/pt/data#deletion")).toBe(
     "/pt/authentication?return=%2Fpt%2Fdata%23deletion",
+  );
+});
+
+test("Add Account: the Authentication page, saying another account is being added (signed in, it still signs in)", () => {
+  expect(ADD_ACCOUNT).toBe("add");
+  expect(accountAddPath("en")).toBe("/en/authentication?add");
+  expect(accountAddPath("pt", "/pt/authorization?client=a")).toBe(
+    "/pt/authentication?add&return=%2Fpt%2Fauthorization%3Fclient%3Da",
   );
 });

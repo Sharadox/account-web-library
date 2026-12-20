@@ -507,7 +507,7 @@ words for its own identifiers and its server actions (passed as props; each answ
 - `AuthenticationScreen({ locale, returnAddress, rulesHref?, challenge, start, startAction?, requestCode, prove,
 complete, identifierAvailability, createAccount })`: the one place for every Authentication. Signed out: "Identifier" or
   "Email" to pick, then the field. Then the Authentication Methods of the view (`rule` "all": every one, each its own
-  card; "any": a selector, then the chosen one): an Email card sends its code only on Send Code, then the code goes
+  card; "any": the same, every one at once, any one of them enough: nothing to open first): an Email card sends its code only on Send Code, then the code goes
   in a dialog of 6 boxes with its expiry (10 minutes) and the wait before a new code (60 seconds) counted down; an
   Authenticator Application takes a code without sending. Step "create-account": Name and Identifier (availability
   checked live), stored only once both are valid. Step "complete": `complete`, then back to `returnAddress`. Sign In
@@ -531,7 +531,8 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
   under it),
   `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
-  `accountAuthenticationPath(locale, returnAddress?)`, `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })` (in a
+  `accountAuthenticationPath(locale, returnAddress?)`, `accountAddPath(locale, returnAddress?)` (Add Account:
+  `?add`, `ADD_ACCOUNT`, which signs in another account while one already is), `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })` (in a
   layout: the areas across the top, a sticky side menu that glides to each section and marks the one being read) and
   `AccountSection({ id, title, description?, hideTitle?, read? })` (`read`: the way that reads its content; a notice
   takes its place when the account may not).
@@ -596,13 +597,22 @@ locale)`, `AccountTheme({ theme })`.
 - An account under a Ban (or any Prohibition) uses the same pages and navigation as any other: a section it may not
   read shows a notice, a control it may not use is disabled with a tip. The Punishments area (`/<locale>/punishments`)
   is where every account sees its Punishments and asks for Punishment Reviews.
-- `AccountButton({ locale, href, signedIn: Promise<boolean> })`: "Account", before the site's main action button,
-  only when signed out. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
+- `AccountButton({ locale, href, signedIn: Promise<boolean>, returnHere? })`: "Account", before the site's main action button,
+  only when signed out; with `returnHere`, its link carries this page's whole address (path and query) as `return`
+  (`usePageAddress()`, `/page-address`; `withReturn(href, here)`), so signing in comes back here. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
   Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts (only with more than one account signed in)
   and the account's Roles (never the Index one); forms post `account` (empty: every account).
   `CommunicationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteCommunication(id),
 inboxHref })`.
+- **On the domain's other sites** (the company's main site, one sign-in for the whole domain):
+  `RemoteAccountButton({ locale, address })` and `RemoteAccountBar({ locale, address, words })` (`/remote-account`)
+  are the same Account button, bell and Avatar menu, read from the account site at `address` (its origin on the same
+  branch) with the browser's cookies, and every change sent to it: `REMOTE_ACCOUNT_PATH` lists its session routes
+  (`/api/session/read`, `/account/switch`, `/sign-out`, `/communication/list`, `/read`, `/delete`; changes are POSTs
+  of JSON as plain text, so no preflight). The account site answers them with `answerSession(request, origins,
+answer)` (`/session-answer`): CORS with credentials only for the exact `origins` (the domain's sites on the same
+  environment), changes only from them, 403 otherwise, never cached.
 - `RuleList({ locale, applicationIdentifier, rules: Promise<Page<{ id, identifier, punishments }>>, readRulePage, words })`: the public
   Rules of an Application with their Punishments (`describePunishments(punishments, locale)`,
   `/punishment-description`: "No Punishment" / "Sem Punição", or each joined by " · ").

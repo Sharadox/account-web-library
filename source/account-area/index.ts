@@ -99,6 +99,22 @@ export function accountAuthenticationPath(locale: string, returnAddress?: string
   return returnAddress ? `${path}?return=${encodeURIComponent(returnAddress)}` : path;
 }
 
+/** The Authentication page's query parameter that says another account is being added (Add Account). */
+export const ADD_ACCOUNT = "add";
+
+/**
+ * Add Account: the Authentication page with `?add`, which signs in another account even while one already is (a
+ * signed-in person opening the Authentication page without it is sent on to where it would lead), with the address it
+ * goes back to afterwards.
+ *
+ * @example
+ * accountAddPath("en"); // "/en/authentication?add"
+ */
+export function accountAddPath(locale: string, returnAddress?: string): string {
+  const back = returnAddress ? `&return=${encodeURIComponent(returnAddress)}` : "";
+  return `/${locale}/authentication?${ADD_ACCOUNT}${back}`;
+}
+
 /**
  * Which area of Account Settings an address is in; undefined outside them (the Authentication page, a
  * Communication's disable page).
