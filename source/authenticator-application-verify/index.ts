@@ -1,5 +1,5 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { decryptSecret } from "@sharadox/account-web-library/secret-encrypt";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 import { verifyTotp } from "@sharadox/account-web-library/totp";

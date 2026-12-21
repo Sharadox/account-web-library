@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { ContactRemove } from "@sharadox/account-web-library/contact-remove/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 
 /**
  * Removes a Contact from an account, with its Contact Authentication Method; refused when it would leave the account

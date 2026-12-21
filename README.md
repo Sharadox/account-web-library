@@ -510,7 +510,7 @@ Punishment's Roles, a Rule's Punishments) choose from what is loaded of it.
 
 `/one-time-code` (`createOneTimeCode`, `hashOneTimeCode`, `matchesOneTimeCode`), `/totp` (`createTotpSecret`,
 `totpCode`, `verifyTotp`, `totpUri`), `/base-32`, `/secret-derive` (`deriveSecret`, HKDF-SHA-256),
-`/secret-encrypt` (`encryptSecret`, `decryptSecret`), `/database-transaction` (`inTransaction`), `/file-key`,
+`/secret-encrypt` (`encryptSecret`, `decryptSecret`), `/file-key`,
 `/file-storage/type` (`put`, `get`, `delete`, `list(prefix)` → `{ key, lastModified }[]`), `/memory-file-storage`
 (`createMemoryFileStorage({ now? })`), `/amazon-s3-file-storage` (`createAmazonS3FileStorage({ bucket, region?,
 roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/email-channel` (`createEmailChannel({

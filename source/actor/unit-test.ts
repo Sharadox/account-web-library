@@ -5,7 +5,7 @@ import { migrate } from "@sharadox/database-web-library/migration";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import { asActor, readActor } from "@sharadox/account-web-library/actor";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication, joinTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";

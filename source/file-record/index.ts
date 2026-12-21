@@ -3,7 +3,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import { fileKey } from "@sharadox/account-web-library/file-key";
 import type { FileFilter, FileRecording, StoredFile } from "@sharadox/account-web-library/file-record/type";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { FILE_TYPES, FILE_USES } from "@sharadox/account-web-library/file-type";
 import { identifierRowId } from "@sharadox/account-web-library/identifier-row";
 

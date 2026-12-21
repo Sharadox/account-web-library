@@ -12,8 +12,8 @@ importers:
         specifier: ^3.1177.0
         version: 3.1177.0
       '@sharadox/database-web-library':
-        specifier: 0.6.0-development.50
-        version: 0.6.0-development.50(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
+        specifier: 0.7.0-development.53
+        version: 0.7.0-development.53(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
       '@sharadox/email-web-library':
         specifier: 0.9.0-development.78
         version: 0.9.0-development.78
@@ -821,8 +821,8 @@ packages:
       eslint:
         optional: true
 
-  '@sharadox/database-web-library@0.6.0-development.50':
-    resolution: {integrity: sha512-jdZBIDb7skK++QyUri/sVfNpPR0cZ4Z4z0yvhAJxePS7PGaqNx++hMx8hiYoAM818ax3Gd+i9FqrzSdMS3punw==}
+  '@sharadox/database-web-library@0.7.0-development.53':
+    resolution: {integrity: sha512-ods0i5pfSw0etdVYIvq8m4ZqRTvnibK5xqWu16b8NZNdUtFepkmEAd+cmEJCVcW0Nxm87dFmJ7DJiDVgl5CxYQ==}
     engines: {node: '>=26'}
     peerDependencies:
       '@electric-sql/pglite': ^0.5.16
@@ -2941,7 +2941,7 @@ snapshots:
       '@electric-sql/pglite': 0.5.16
       eslint: 9.39.5
 
-  '@sharadox/database-web-library@0.6.0-development.50(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
+  '@sharadox/database-web-library@0.7.0-development.53(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
     dependencies:
       '@aws-sdk/client-s3': 3.1177.0
       '@aws-sdk/credential-providers': 3.1177.0

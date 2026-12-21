@@ -2,7 +2,7 @@ import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { setActionWays } from "@sharadox/account-web-library/action";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import type { Way } from "@sharadox/account-web-library/way/type";
 
 /**

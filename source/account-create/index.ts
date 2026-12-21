@@ -4,7 +4,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type { AccountCreate, AccountCreateResult } from "@sharadox/account-web-library/account-create/type";
 import { checkAccountName } from "@sharadox/account-web-library/account-name";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { claimIdentifier } from "@sharadox/account-web-library/identifier-claim";
 
 /** Thrown inside the transaction to undo it, carrying the reason to answer with. */

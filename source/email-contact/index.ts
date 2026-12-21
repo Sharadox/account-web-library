@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { normalizeEmail } from "@sharadox/account-web-library/email-address";
 import type { EmailContact, FoundEmailContact } from "@sharadox/account-web-library/email-contact/type";
 

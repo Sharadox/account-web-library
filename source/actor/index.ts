@@ -1,6 +1,6 @@
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 
 /** The transaction setting the account system's audit trigger reads: the acting Application Account's id. */
 const ACTOR_SETTING = "account.actor";

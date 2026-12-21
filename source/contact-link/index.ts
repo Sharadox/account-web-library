@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { ContactLink } from "@sharadox/account-web-library/contact-link/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 
 /**
  * Links a Contact to an account as a Contact Authentication Method (Required if asked), all at once. Only once the

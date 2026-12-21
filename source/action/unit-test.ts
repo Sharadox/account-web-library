@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { defineAction, deleteAction, listActions, setActionWays } from "@sharadox/account-web-library/action";
 import { createApplication } from "@sharadox/account-web-library/application";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";

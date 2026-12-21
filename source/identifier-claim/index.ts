@@ -3,7 +3,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type { IdentifierAsker } from "@sharadox/account-web-library/identifier-availability/type";
 import { identifierStatus } from "@sharadox/account-web-library/identifier-availability";
 import type { IdentifierClaim } from "@sharadox/account-web-library/identifier-claim/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 
 /**
  * Takes an Identifier for the asker, written as asked: a new one, one without an account (see `identifierStatus`),
