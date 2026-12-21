@@ -5,7 +5,7 @@ import { setApplicationLanguages } from "@sharadox/account-web-library/applicati
 import { addLanguage } from "@sharadox/account-web-library/language-add";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
-import { INDEX_ROLE, findOrCreateRole, setRoleWay } from "@sharadox/account-web-library/role";
+import { INDEX_ROLE, findOrCreateIndexRole, findOrCreateRole, setRoleWay } from "@sharadox/account-web-library/role";
 import { WAYS } from "@sharadox/account-web-library/way";
 
 /**
@@ -122,7 +122,7 @@ export async function setUpAccountApplication(
       .where("application_id", "=", application.id)
       .where("identifier", "in", [...OBSOLETE_ACCOUNT_ACTIONS])
       .execute();
-    const index = await findOrCreateRole(transaction, { applicationId: application.id, identifier: INDEX_ROLE });
+    const index = await findOrCreateIndexRole(transaction, { applicationId: application.id, identifier: INDEX_ROLE });
     const ban = await findOrCreateRole(transaction, { applicationId: application.id, identifier: BAN_ROLE });
     const actions = await transaction
       .insertInto("action")

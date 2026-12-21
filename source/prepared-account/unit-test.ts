@@ -14,7 +14,12 @@ test("the account of an Email, made once with the Index Role of the Application 
   const { database } = memory;
   const owner = await createTestAccount(database, "owner");
   const applicationId = await createTestApplication(database, owner.accountId, "site");
-  await database.insertInto("role").values({ application_id: applicationId, identifier: "index" }).execute();
+  const { id: roleId } = await database
+    .insertInto("role")
+    .values({ application_id: applicationId, identifier: "index" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await database.insertInto("role_index").values({ role_id: roleId, application_id: applicationId }).execute();
   const account = { name: "Bea", identifier: "bea", email: "Bea@Example.com" };
   const made = await findOrCreatePreparedAccount(database, { account, what: "Bea", applicationIdentifier: "site" });
   expect(await findOrCreatePreparedAccount(database, { account, what: "Bea" })).toBe(made);

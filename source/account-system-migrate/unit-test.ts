@@ -33,6 +33,7 @@ test("migrates a database still in index (before 0016) from a connection that lo
   expect(await migrateAccountSystem(memory.database)).toEqual([
     "account/0016-account-schema",
     "account/0017-sub-application",
+    "account/0018-role-identifier-global",
   ]);
   const { rows } = await sql<{ path: string }>`select current_setting('search_path') as path`.execute(memory.database);
   expect(rows).toEqual([{ path: "account" }]);

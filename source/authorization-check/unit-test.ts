@@ -36,7 +36,7 @@ beforeEach(async () => {
   for (const way of ["read", "delete"] as const)
     await setRoleAction(database, {
       ...actor,
-      roleIdentifier: "index",
+      roleIdentifier: "shop-index",
       actionIdentifier: "order",
       way,
       effect: "permission",
@@ -125,7 +125,7 @@ test("a Prohibition beats any Permission, whether given by hand or by an issued 
   const { database } = context.server;
   const actor = { actorAccountId: owner, applicationId: shopId };
   const ana = await createTestAccount(database, "ana");
-  await addAccountRole(database, { ...actor, roleIdentifier: "index", accountId: ana.accountId });
+  await addAccountRole(database, { ...actor, roleIdentifier: "shop-index", accountId: ana.accountId });
   await createRole(database, { ...actor, identifier: "readers" });
   await setRoleAction(database, {
     ...actor,
@@ -143,7 +143,7 @@ test("a Prohibition beats any Permission, whether given by hand or by an issued 
   });
   // A Punishment's Role, while it is in force.
   const bea = await createTestAccount(database, "bea");
-  await addAccountRole(database, { ...actor, roleIdentifier: "index", accountId: bea.accountId });
+  await addAccountRole(database, { ...actor, roleIdentifier: "shop-index", accountId: bea.accountId });
   const rule = await createTestRule(database, { applicationId: shopId, identifier: "spam", punishment: "readers" });
   await issueTestPunishment(database, { rule, contactIds: [bea.contactId], endsAt: new Date(10_000) });
   const beaAccess = await accessOf(bea.accountId);
@@ -169,13 +169,13 @@ test("a person's sign-in Access of the parent Application works for a sub-Applic
   await defineAction(database, { ...actor, identifier: "job", ways: { read: { requiresAuthentication: false } } });
   await setRoleAction(database, {
     ...actor,
-    roleIdentifier: "index",
+    roleIdentifier: "platform-index",
     actionIdentifier: "job",
     way: "read",
     effect: "permission",
   });
   const ana = await createTestAccount(database, "ana");
-  await addAccountRole(database, { ...actor, roleIdentifier: "index", accountId: ana.accountId });
+  await addAccountRole(database, { ...actor, roleIdentifier: "platform-index", accountId: ana.accountId });
   const job = { applicationIdentifier: "platform", actionIdentifier: "job", way: "read" } as const;
   const accessIn = async (application: string, type: "human" | "artificial-intelligence" | "application") => {
     const applicationId = (
@@ -201,7 +201,7 @@ test("a person's sign-in Access of the parent Application works for a sub-Applic
   await addAccountRole(database, {
     actorAccountId: owner,
     applicationId: shopId,
-    roleIdentifier: "index",
+    roleIdentifier: "shop-index",
     accountId: ana.accountId,
   });
   expect(await may(database, { access: await accessIn("platform", "human"), ...question, way: "read" })).toEqual({

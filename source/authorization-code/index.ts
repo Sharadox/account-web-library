@@ -15,7 +15,6 @@ import type {
   AuthorizationCodeIssue,
   AuthorizationCodeRequest,
 } from "@sharadox/account-web-library/authorization-code/type";
-import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { verifiesChallenge } from "@sharadox/account-web-library/code-challenge";
 
 /** How long an authorization code works, in seconds. */
@@ -72,10 +71,9 @@ export async function issueAuthorizationCode(
       })
       .execute();
     const role = await transaction
-      .selectFrom("role")
-      .select("id")
+      .selectFrom("role_index")
+      .select("role_id as id")
       .where("application_id", "=", application.id)
-      .where(identifierIs("identifier", INDEX_ROLE))
       .executeTakeFirstOrThrow();
     await transaction
       .insertInto("account_role")

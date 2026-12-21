@@ -189,6 +189,13 @@ export interface RoleTable extends Audit {
   identifier: string;
 }
 
+/** An Application's Index Role (a type of Role: one per Application), which every account using it is given. */
+export interface RoleIndexTable extends Audit {
+  id: Id;
+  role_id: string;
+  application_id: string;
+}
+
 /** A Role's link to a way of an Action: a Permission or a Prohibition, by the one of its two tables that has it. */
 export type RoleActionWayTable<Way extends string> = Audit & { id: Id; role_id: string } & Record<
     `action_${Way}_id`,
@@ -509,6 +516,7 @@ export interface AccountDatabase {
   application_language: ApplicationLanguageTable;
   account_language: AccountLanguageTable;
   sub_application: SubApplicationTable;
+  role_index: RoleIndexTable;
 }
 
 /** The account tables and protection-web-library's, as one server database has them. */

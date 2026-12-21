@@ -28,12 +28,13 @@ const free = { requiresAuthentication: false } as const;
 const PLATFORM: SubApplicationSetUp = {
   identifier: "platform",
   parentIdentifier: "example",
+  rolePrefix: "platform",
   actions: [
     { identifier: "job", ways: { create: free, read: free, write: free, delete: { requiresAuthentication: true } } },
     { identifier: "own-work", ways: { read: free } },
   ],
   roles: [
-    { identifier: "index", actions: { "own-work": ["read"] } },
+    { identifier: "platform-index", actions: { "own-work": ["read"] } },
     { identifier: "upholsterer", actions: { job: ["read", "write"] } },
   ],
   languages: ["pt"],
@@ -83,14 +84,14 @@ test("sets up a sub-Application owned by its parent's owner: its Actions, Roles,
     .executeTakeFirstOrThrow();
   expect(application).toEqual({ id: applicationId, owner_account_id: owner.accountId, parent: "example" });
   // Every account there was gets the Index Role; the preview account its Roles, and the parent's Index Role.
-  expect(await rolesOf(before.accountId)).toEqual(["platform.index"]);
+  expect(await rolesOf(before.accountId)).toEqual(["platform.platform-index"]);
   const { account_id: upholsterer } = await database
     .selectFrom("account_contact")
     .innerJoin("email", "email.contact_id", "account_contact.contact_id")
     .select("account_contact.account_id")
     .where("email.address", "=", "administration+upholsterer@sharadox.com")
     .executeTakeFirstOrThrow();
-  expect(await rolesOf(upholsterer)).toEqual(["example.index", "platform.index", "platform.upholsterer"]);
+  expect(await rolesOf(upholsterer)).toEqual(["example.index", "platform.platform-index", "platform.upholsterer"]);
   // The Roles permit what they declare, nothing more.
   expect(await signedIn(before.accountId, "own-work", "read")).toEqual({ allowed: true });
   expect(await signedIn(before.accountId, "job", "read")).toEqual({ allowed: false, reason: "authorization" });
@@ -159,7 +160,12 @@ test("running it again changes nothing; a changed declaration changes what it de
       .where("application_id", "=", applicationId)
       .orderBy("identifier")
       .execute(),
-  ).toEqual([{ identifier: "ban" }, { identifier: "index" }, { identifier: "manager" }, { identifier: "upholsterer" }]);
+  ).toEqual([
+    { identifier: "manager" },
+    { identifier: "platform-ban" },
+    { identifier: "platform-index" },
+    { identifier: "upholsterer" },
+  ]);
 });
 
 test("preview accounts only off production; an account made later gets the Index Roles of the parent and its sub-Applications", async () => {
@@ -180,6 +186,7 @@ test("preview accounts only off production; an account made later gets the Index
     await setUpSubApplication(context.server, {
       identifier: "empty",
       parentIdentifier: "example",
+      rolePrefix: "empty",
       actions: [],
       roles: [],
     }),
@@ -192,7 +199,7 @@ test("preview accounts only off production; an account made later gets the Index
     applicationIdentifier: "example",
   });
   if (!later.created) throw new Error(later.reason);
-  expect(await rolesOf(later.accountId)).toEqual(["empty.index", "example.index", "platform.index"]);
+  expect(await rolesOf(later.accountId)).toEqual(["empty.empty-index", "example.index", "platform.platform-index"]);
 });
 
 test("refuses what it can't set up", async () => {
@@ -204,8 +211,8 @@ test("refuses what it can't set up", async () => {
     'the Application "platform" declares "not a language", which isn\'t a BCP 47 language',
   );
   await expect(
-    setUpSubApplication(context.server, { ...PLATFORM, roles: [{ identifier: "ban", actions: {} }] }),
-  ).rejects.toThrow('the Role "ban" is set up by itself');
+    setUpSubApplication(context.server, { ...PLATFORM, roles: [{ identifier: "Platform-Ban", actions: {} }] }),
+  ).rejects.toThrow('the Role "Platform-Ban" is set up by itself');
   await expect(
     setUpSubApplication(context.server, {
       ...PLATFORM,
@@ -242,6 +249,8 @@ test("refuses what it can't set up", async () => {
       ...PLATFORM,
       identifier: "bare-platform",
       parentIdentifier: "bare",
+      rolePrefix: "bare-platform",
+      roles: [{ identifier: "bare-platform-upholsterer", actions: { job: ["read"] } }],
       previewAccounts: [],
     }),
   ).toEqual({ applicationId: expect.any(String) });
@@ -249,4 +258,66 @@ test("refuses what it can't set up", async () => {
   expect(
     await database.selectFrom("email").select("address").where("address", "=", "ana@example.com").execute(),
   ).toEqual([]);
+});
+
+test("a Role's identifier is unique across every Application: one another Application has is refused, nothing written", async () => {
+  const { database } = context.server;
+  // The parent's Index Role is `index`: a sub-Application can't have a Role named so.
+  await expect(
+    setUpSubApplication(context.server, {
+      ...PLATFORM,
+      roles: [...PLATFORM.roles, { identifier: "INDEX", actions: { job: ["read"] } }],
+    }),
+  ).rejects.toThrow('the Role identifier "INDEX" is another Application\'s');
+  expect(await database.selectFrom("application").select("id").where("identifier", "=", "platform").execute()).toEqual(
+    [],
+  );
+  // Nor an Index or Ban Role another Application's Role has (the Ban Role is made first).
+  await setUpSubApplication(context.server, PLATFORM);
+  await expect(
+    setUpSubApplication(context.server, {
+      identifier: "shop",
+      parentIdentifier: "example",
+      rolePrefix: "platform",
+      actions: [],
+      roles: [],
+    }),
+  ).rejects.toThrow('the Role identifier "platform-ban" is another Application\'s');
+});
+
+test("a sub-Application set up before Role identifiers were unique everywhere gets its prefixed Index and Ban Roles, the same Roles renamed", async () => {
+  const { database } = context.server;
+  const LEGACY = { ...PLATFORM, identifier: "lpd-platform" };
+  const { applicationId } = await setUpSubApplication(context.server, LEGACY);
+  const roles = async () =>
+    database
+      .selectFrom("role")
+      .select(["id", "identifier"])
+      .where("application_id", "=", applicationId)
+      .orderBy("identifier")
+      .execute();
+  const before = await roles();
+  // As 0018 left a sub-Application whose Index and Ban Roles were `index` and `ban`: its own identifier their prefix.
+  for (const [from, to] of [
+    ["platform-index", "lpd-platform-index"],
+    ["platform-ban", "lpd-platform-ban"],
+  ] as const)
+    await database.updateTable("role").set({ identifier: to }).where("identifier", "=", from).execute();
+  await setUpSubApplication(context.server, LEGACY);
+  expect(await roles()).toEqual(before);
+  // Or a Ban Role still named `ban` (its parent had none).
+  await database.updateTable("role").set({ identifier: "parent-ban" }).where("identifier", "=", "ban").execute();
+  await database.updateTable("role").set({ identifier: "ban" }).where("identifier", "=", "platform-ban").execute();
+  await setUpSubApplication(context.server, LEGACY);
+  expect(await roles()).toEqual(before);
+  // A Role of its own named as its Index Role would be is refused.
+  await database
+    .updateTable("role")
+    .set({ identifier: "old-index" })
+    .where("identifier", "=", "platform-index")
+    .execute();
+  await database.insertInto("role").values({ application_id: applicationId, identifier: "platform-index" }).execute();
+  await expect(setUpSubApplication(context.server, LEGACY)).rejects.toThrow(
+    'the Role identifier "platform-index" is another Role\'s',
+  );
 });

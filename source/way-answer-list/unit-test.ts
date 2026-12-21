@@ -38,7 +38,13 @@ beforeEach(async () => {
     ["basket", "create"],
     ["basket", "write"],
   ] as const)
-    await setRoleAction(database, { ...actor, roleIdentifier: "index", actionIdentifier, way, effect: "permission" });
+    await setRoleAction(database, {
+      ...actor,
+      roleIdentifier: "shop-index",
+      actionIdentifier,
+      way,
+      effect: "permission",
+    });
   await createRole(database, { ...actor, identifier: "careful" });
   await setRoleAction(database, {
     ...actor,
@@ -96,7 +102,7 @@ test("every way of every Action of the Application, answered as may answers each
   await addAccountRole(database, {
     actorAccountId: owner,
     applicationId: shopId,
-    roleIdentifier: "index",
+    roleIdentifier: "shop-index",
     accountId: bea.accountId,
   });
   const cases: [Access, number][] = [
@@ -138,7 +144,7 @@ test("a Punishment's Role counts while it is issued", async () => {
   await addAccountRole(database, {
     actorAccountId: owner,
     applicationId: shopId,
-    roleIdentifier: "index",
+    roleIdentifier: "shop-index",
     accountId: bea.accountId,
   });
   const rule = await createTestRule(database, { applicationId: shopId, identifier: "spam", punishment: "careful" });

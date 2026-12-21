@@ -1058,6 +1058,37 @@ const subApplicationMigration = `
 `;
 
 /**
+ * 0018: a Role's identifier is unique across every Application, without regard to case, so a Role can be named
+ * anywhere (an `@manager` tag) without saying whose it is (owner's decision, 2026-12-21). An identifier repeated
+ * between Applications stays the first Application's (by creation); each later one's becomes its own identifier, a
+ * hyphen and the old identifier, cut to the 100 characters an identifier may have. As identifiers no longer tell an
+ * Application's Index Role, it is a type of Role (`role_index`: one per Application, of that Application), marked
+ * on every Role whose identifier was `index`.
+ */
+const roleIdentifierGlobalMigration = `
+      alter table role add constraint role_application_key unique (id, application_id);
+      create table role_index (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        role_id uuid not null constraint role_index_key unique,
+        application_id uuid not null constraint role_index_application_key unique,
+        constraint role_index_role_fkey foreign key (role_id, application_id)
+          references role (id, application_id) on delete cascade
+      );
+      select audit_columns('role_index');
+      insert into role_index (role_id, application_id)
+        select id, application_id from role where lower(identifier) = 'index';
+      update role set identifier = left(repeated.application_identifier || '-' || role.identifier, 100)
+        from (
+          select role.id, application.identifier as application_identifier, row_number() over (
+            partition by lower(role.identifier) order by application.created_at, application.id) as rank
+          from role join application on application.id = role.application_id
+        ) repeated
+        where repeated.id = role.id and repeated.rank > 1;
+      drop index role_identifier_key;
+      create unique index role_identifier_key on role (lower(identifier));
+`;
+
+/**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
  * warnings, and files under their git branch (`0002-punishment-and-identifier`), then languages (each Application's
@@ -2399,6 +2430,11 @@ export const accountMigrations: Migration[] = [
     // subApplicationMigration.
     name: "0017-sub-application",
     sql: subApplicationMigration,
+  },
+  {
+    // Role identifiers unique across Applications, and the Index Role a type of Role: see roleIdentifierGlobalMigration.
+    name: "0018-role-identifier-global",
+    sql: roleIdentifierGlobalMigration,
   },
 ];
 

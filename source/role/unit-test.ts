@@ -9,6 +9,9 @@ import {
   deleteRole,
   deleteRoleAction,
   findActionWayId,
+  findIndexRole,
+  findOrCreateIndexRole,
+  findOrCreateRole,
   listAccountRoles,
   listApplicationRoles,
   listRoleMembers,
@@ -51,7 +54,7 @@ test("Roles permit or prohibit ways of Actions; accounts are given them by hand;
   await setRoleAction(database, { ...link, way: "read", effect: "prohibition" });
   await setRoleAction(database, {
     ...actor,
-    roleIdentifier: "index",
+    roleIdentifier: "shop-index",
     actionIdentifier: "order",
     way: "read",
     effect: "permission",
@@ -60,24 +63,26 @@ test("Roles permit or prohibit ways of Actions; accounts are given them by hand;
     added: true,
   });
   await addAccountRole(database, { ...actor, roleIdentifier: "STAFF", accountId: member });
-  await addAccountRole(database, { ...actor, roleIdentifier: "index", accountId: member });
+  await addAccountRole(database, { ...actor, roleIdentifier: "shop-index", accountId: member });
   expect((await listAccountRoles(database, { accountId: member })).items).toEqual([
     { applicationIdentifier: "shop", roleIdentifier: "staff" },
   ]);
   expect((await listAccountRoles(database, { accountId: member, includeIndex: true })).items).toEqual([
-    { applicationIdentifier: "shop", roleIdentifier: "index" },
+    { applicationIdentifier: "shop", roleIdentifier: "shop-index" },
     { applicationIdentifier: "shop", roleIdentifier: "staff" },
   ]);
   expect((await listApplicationRoles(database, { applicationId })).items).toEqual([
     {
       id: expect.any(String),
-      identifier: "index",
+      identifier: "shop-index",
+      index: true,
       actions: [{ actionIdentifier: "order", way: "read", effect: "permission" }],
       memberCount: 2,
     },
     {
       id: expect.any(String),
       identifier: "staff",
+      index: false,
       actions: [
         { actionIdentifier: "refund", way: "read", effect: "prohibition" },
         { actionIdentifier: "refund", way: "delete", effect: "permission" },
@@ -91,7 +96,7 @@ test("Roles permit or prohibit ways of Actions; accounts are given them by hand;
   expect(
     await readPagesOfOne((page) => listAccountRoles(database, { accountId: member, includeIndex: true, ...page })),
   ).toEqual([
-    { applicationIdentifier: "shop", roleIdentifier: "index" },
+    { applicationIdentifier: "shop", roleIdentifier: "shop-index" },
     { applicationIdentifier: "shop", roleIdentifier: "staff" },
   ]);
   expect(await deleteRoleAction(database, { ...link, way: "delete" })).toEqual({ deleted: true });
@@ -140,7 +145,10 @@ test("the Index Role can't be made or deleted by hand; identifiers are checked; 
   const { database } = context.server;
   const actor = { actorAccountId: owner, applicationId };
   expect(await createRole(database, { ...actor, identifier: "Index" })).toEqual({ created: false, reason: "index" });
-  expect(await deleteRole(database, { ...actor, identifier: "index" })).toEqual({ deleted: false, reason: "index" });
+  expect(await deleteRole(database, { ...actor, identifier: "shop-index" })).toEqual({
+    deleted: false,
+    reason: "index",
+  });
   expect(await createRole(database, { ...actor, identifier: "" })).toEqual({
     created: false,
     reason: "defined-identifier-invalid",
@@ -176,16 +184,16 @@ test("the Index Role can't be made or deleted by hand; identifiers are checked; 
 test("only the owner administers Roles", async () => {
   const { database } = context.server;
   const actor = { actorAccountId: member, applicationId };
-  const link = { ...actor, roleIdentifier: "index", actionIdentifier: "order", way: "read" as const };
+  const link = { ...actor, roleIdentifier: "shop-index", actionIdentifier: "order", way: "read" as const };
   expect(await createRole(database, { ...actor, identifier: "staff" })).toEqual({ created: false, reason: "owner" });
   expect(await deleteRole(database, { ...actor, identifier: "staff" })).toEqual({ deleted: false, reason: "owner" });
   expect(await setRoleAction(database, { ...link, effect: "permission" })).toEqual({ set: false, reason: "owner" });
   expect(await deleteRoleAction(database, link)).toEqual({ deleted: false, reason: "owner" });
-  expect(await addAccountRole(database, { ...actor, roleIdentifier: "index", accountId: member })).toEqual({
+  expect(await addAccountRole(database, { ...actor, roleIdentifier: "shop-index", accountId: member })).toEqual({
     added: false,
     reason: "owner",
   });
-  expect(await removeAccountRole(database, { ...actor, roleIdentifier: "index", accountId: owner })).toEqual({
+  expect(await removeAccountRole(database, { ...actor, roleIdentifier: "shop-index", accountId: owner })).toEqual({
     removed: false,
     reason: "owner",
   });
@@ -229,7 +237,7 @@ test("the database keeps a link a Permission or a Prohibition, exactly one, and 
   await setRoleAction(database, {
     actorAccountId: owner,
     applicationId,
-    roleIdentifier: "index",
+    roleIdentifier: "shop-index",
     actionIdentifier: "order",
     way: "read",
     effect: "prohibition",
@@ -239,4 +247,55 @@ test("the database keeps a link a Permission or a Prohibition, exactly one, and 
   );
   await database.deleteFrom("role_action_read").execute();
   expect(await database.selectFrom("role_action_read_prohibition").selectAll().execute()).toEqual([]);
+});
+
+test("a Role's identifier is unique across every Application; an Index Role is told by its type", async () => {
+  const { database } = context.server;
+  const actor = { actorAccountId: owner, applicationId };
+  const blog = await createApplication(database, { ownerAccountId: owner, identifier: "blog" });
+  if (!blog.created) throw new Error(blog.reason);
+  const blogActor = { actorAccountId: owner, applicationId: blog.applicationId };
+  expect(await createRole(database, { ...actor, identifier: "manager" })).toMatchObject({ created: true });
+  expect(await createRole(database, { ...blogActor, identifier: "Manager" })).toEqual({
+    created: false,
+    reason: "defined-identifier-taken",
+  });
+  // Code setting an Application up gets the same answer, thrown.
+  await expect(
+    findOrCreateRole(database, { applicationId: blog.applicationId, identifier: "MANAGER" }),
+  ).rejects.toThrow('the Role identifier "MANAGER" is another Application\'s');
+  // An Index Role is found by its type, and renamed when set up under another identifier.
+  const index = await findIndexRole(database, blog.applicationId);
+  expect(index).toEqual(expect.any(String));
+  expect(await findOrCreateIndexRole(database, { applicationId: blog.applicationId, identifier: "blog-home" })).toBe(
+    index,
+  );
+  expect(await findOrCreateIndexRole(database, { applicationId: blog.applicationId, identifier: "blog-home" })).toBe(
+    index,
+  );
+  expect(
+    (await listApplicationRoles(database, { applicationId: blog.applicationId })).items.map(({ identifier, index }) => [
+      identifier,
+      index,
+    ]),
+  ).toEqual([["blog-home", true]]);
+  await expect(
+    findOrCreateIndexRole(database, { applicationId: blog.applicationId, identifier: "manager" }),
+  ).rejects.toThrow('the Role identifier "manager" is another Role\'s');
+  // One made where the Application has none.
+  await database.deleteFrom("role").where("id", "=", index!).execute();
+  expect(await findIndexRole(database, blog.applicationId)).toBeUndefined();
+  const made = await findOrCreateIndexRole(database, { applicationId: blog.applicationId, identifier: "blog-index" });
+  expect(await findIndexRole(database, blog.applicationId)).toBe(made);
+  // A Role named like an Index Role is no Index Role; the Index Role can't be deleted by hand, whatever its name.
+  expect(await createRole(database, { ...blogActor, identifier: "home" })).toMatchObject({ created: true });
+  expect(await deleteRole(database, { ...blogActor, identifier: "home" })).toEqual({ deleted: true });
+  expect(await deleteRole(database, { ...blogActor, identifier: "blog-index" })).toEqual({
+    deleted: false,
+    reason: "index",
+  });
+  expect(await deleteRole(database, { ...blogActor, identifier: "nothing" })).toEqual({
+    deleted: false,
+    reason: "none",
+  });
 });

@@ -28,6 +28,11 @@ export interface RoleMemberView {
 export interface RoleView {
   id: string;
   identifier: string;
+  /**
+   * It is the Application's Index Role (`listApplicationRoles`' `index`); left out, a Role whose identifier is
+   * `index` counts as it (the server's Application's).
+   */
+  index?: boolean;
   actions: RoleAction[];
   members: Page<RoleMemberView>;
 }
