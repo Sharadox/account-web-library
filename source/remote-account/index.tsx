@@ -97,7 +97,7 @@ function useRemoteState(address: string): Promise<RemoteAccountState> {
 }
 
 /**
- * The Account button for another site of the account site's domain (the company's main site): shown while nobody is
+ * The Sign In button for another site of the account site's domain (the company's main site): shown while nobody is
  * signed in on this browser, leading to the account site's Authentication page, which brings the person back to this
  * exact page afterwards.
  *
