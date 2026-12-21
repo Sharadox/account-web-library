@@ -4,7 +4,8 @@ import type { AccountServer } from "@sharadox/account-web-library/account-server
 import type { AccountSystemReset } from "@sharadox/account-web-library/account-system-reset/type";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { removeFiles } from "@sharadox/account-web-library/file-delete";
-import { fileKeyPrefix } from "@sharadox/account-web-library/file-key";
+import { fileAreaPrefix } from "@sharadox/account-web-library/file-key";
+import { ACCOUNT_FILE_AREA } from "@sharadox/account-web-library/file-type";
 
 /**
  * The tables a reset keeps: the migrations' own records and the defaults they write (the Communication types and the
@@ -48,7 +49,7 @@ async function emptyingOrder(database: AccountServer["database"]): Promise<strin
 
 /**
  * Empties the account system of a development database, for testers to start again from the seed: first every
- * file's object, confirmed gone (`removeFiles`), and any object left under the server's branch prefix; then, in one
+ * file's object, confirmed gone (`removeFiles`), and any object left under the server's branch's account area (`<branch>/account/`); then, in one
  * transaction, every row of every table in the account system's schema (`account`) but the migrations' records and defaults
  * (`KEPT_TABLES`): accounts, Accesses, Applications and everything they made (Actions, Roles, Rules, Punishments,
  * Issued Punishments, Punishment Reviews, Communications), Contacts, Identifiers, codes, proof-of-work and rate-limit
@@ -65,7 +66,7 @@ export async function resetAccountSystem(server: AccountServer): Promise<Account
   const files = await database.selectFrom("file").select("id").execute();
   const removal = await removeFiles(server, { fileIds: files.map(({ id }) => id) });
   if (!removal.removed) return { reset: false, reason: removal.reason };
-  const prefix = fileKeyPrefix(application.branch);
+  const prefix = fileAreaPrefix(application.branch, ACCOUNT_FILE_AREA);
   const left = await fileStorage.list(prefix);
   for (const { key } of left) await fileStorage.remove(key);
   if ((await fileStorage.list(prefix)).length > 0) return { reset: false, reason: "file-storage" };

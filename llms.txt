@@ -66,7 +66,7 @@
 
 ## Building blocks and tests
 
-- one-time-code, totp, base-32, secret-derive (deriveSecret), secret-encrypt, sealed-ticket (sealTicket, openTicket: AES-256-GCM), image-type, svg-check, system-identifier-check, defined-identifier-check, identifier-match, branch-check, sign-in-expiry, uuid-check; FileStorage { put, get, delete, list(prefix) → { key, lastModified }[] }
+- one-time-code, totp, base-32, secret-derive (deriveSecret), secret-encrypt, sealed-ticket (sealTicket, openTicket: AES-256-GCM), image-type, svg-check, system-identifier-check, defined-identifier-check, identifier-match, branch-check, sign-in-expiry, uuid-check; FileStorage { put, get, copy, remove, list(prefix) → { key, lastModified, byteSize }[], createUploadAddress, createReadAddress } (the file modules — amazon-s3-file-storage, branch-check, file-key, file-storage, foreign-signature, image-end, image-type, memory-file-storage, svg-check, test-image, upload-check — re-export @sharadox/file-web-library under the same names)
 - Unit tests only: createTestAccountDatabase(), createTestServer() → { server, codes, notices, close }, createTestAccount(database, identifier), createTestApplication, createTestAction, createTestRule, issueTestPunishment, createTestFile, createTestImage, createTestSolution(server), signInByEmail({ server, codes }, address)
 
 ## Screens (React)

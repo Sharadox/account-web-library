@@ -1,2 +1,2 @@
-/** A format whose signature was found inside a file of another format. */
-export type ForeignFormat = "zip" | "pdf" | "rar" | "7z" | "html" | "php";
+/** Moved to `@sharadox/file-web-library/foreign-signature/type`; this path keeps working for those who import it from here. */
+export type { ForeignFormat } from "@sharadox/file-web-library/foreign-signature/type";

@@ -1,5 +1,6 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { fileKeyPrefix } from "@sharadox/account-web-library/file-key";
+import { fileAreaPrefix } from "@sharadox/account-web-library/file-key";
+import { ACCOUNT_FILE_AREA } from "@sharadox/account-web-library/file-type";
 import { readFiles } from "@sharadox/account-web-library/file-record";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 
@@ -14,7 +15,7 @@ function fileIdOf(key: string): string | undefined {
 }
 
 /**
- * Deletes the objects under the server's own branch (`<branch>/`) that no `file` row has and that are older than a
+ * Deletes the objects under the server's own branch's account area (`<branch>/account/`; another application's objects in the same bucket are never touched) that no `file` row has and that are older than a
  * day: what an upload left behind when saving its row failed. An object whose key isn't exactly the one its row
  * derives (`fileKey`) has no row either. Run daily (`runAccountMaintenance` does); answers how many it deleted.
  *
@@ -25,7 +26,7 @@ export async function sweepOrphanFiles(
   server: AccountServer,
   { now = Date.now() }: { now?: number } = {},
 ): Promise<number> {
-  const old = (await server.fileStorage.list(fileKeyPrefix(server.application.branch))).filter(
+  const old = (await server.fileStorage.list(fileAreaPrefix(server.application.branch, ACCOUNT_FILE_AREA))).filter(
     ({ lastModified }) => lastModified.getTime() <= now - ORPHAN_AGE_MILLISECONDS,
   );
   const ids = old.map(({ key }) => fileIdOf(key)).filter((id) => id !== undefined);
