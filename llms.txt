@@ -80,3 +80,4 @@
 ## License
 
 Licença Sharadox de Código Aberto (Sharadox Open Source License) 0.2.0; LICENSE.md, texts in source/license/.
+- Moved to @sharadox/interface-web-library and re-exported here (same paths keep working): /screen-action (here useScreenAction(locale) with ACCOUNT_WORDS), /optimistic-list, /page, /paged-list, /page-sentinel, /editable-field (here EditablePanel({ locale, way?, … }) with ACCOUNT_WORDS and WayButton), /identifier-words (identifierWord; accountIdentifierWords stays here). New code in other libraries imports them from interface-web-library.

@@ -1,4 +1,2 @@
-export interface PageSentinelProperties {
-  /** Asks for the next page. */
-  onVisible: () => void;
-}
+/** Moved to `@sharadox/interface-web-library/page-sentinel/type`, re-exported here so nothing breaks. */
+export type * from "@sharadox/interface-web-library/page-sentinel/type";
