@@ -408,6 +408,17 @@ export interface AccountLanguageTable extends Audit {
   language_id: string;
 }
 
+/**
+ * An Application that is a sub-Application of another (its parent), one level deep: a person's sign-in Access of the
+ * parent works for its Actions, and the parent's Punishments may give its Roles.
+ */
+export interface SubApplicationTable extends Audit {
+  id: Id;
+  /** The sub-Application (at most one parent). */
+  application_id: string;
+  parent_application_id: string;
+}
+
 /** The tables `accountMigrations` creates, for typing a Kysely instance. */
 export interface AccountDatabase {
   account: AccountTable;
@@ -497,6 +508,7 @@ export interface AccountDatabase {
   language: LanguageTable;
   application_language: ApplicationLanguageTable;
   account_language: AccountLanguageTable;
+  sub_application: SubApplicationTable;
 }
 
 /** The account tables and protection-web-library's, as one server database has them. */

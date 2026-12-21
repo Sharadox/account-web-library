@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.27.0
+
+Sub-Applications (migration 0017-sub-application, table sub_application): a person's sign-in on the parent Application works for a sub-Application's Actions (may), setUpSubApplication declares one (idempotent, with its Roles, Ban Role and preview accounts; prepareAccountSystem's subApplications), and a sign-up gives every sub-Application's Index Role. asActor sets the actor of every schema whose rows reference Application Accounts. One bell for an Application, its parent and their sub-Applications (each Communication with its applicationIdentifier). exportAccount takes contributions from other Applications. readVerifiedEmails.
+
 ## 0.26.2
 
 The generic screen helpers moved to interface-web-library (screen-action, optimistic-list, page, paged-list, page-sentinel, editable-field, identifier-words); this library re-exports them from the same paths, useScreenAction(locale) and EditablePanel({ locale, way }) keeping the account system's words and WayButton, so nothing that imports them changes.

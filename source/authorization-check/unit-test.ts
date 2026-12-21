@@ -155,3 +155,86 @@ test("a Prohibition beats any Permission, whether given by hand or by an issued 
     allowed: true,
   });
 });
+
+test("a person's sign-in Access of the parent Application works for a sub-Application's Actions; any other Access only in its own", async () => {
+  const { database } = context.server;
+  const created = await createApplication(database, { ownerAccountId: owner, identifier: "platform" });
+  if (!created.created) throw new Error(created.reason);
+  const platformId = created.applicationId;
+  await database
+    .insertInto("sub_application")
+    .values({ application_id: platformId, parent_application_id: shopId })
+    .execute();
+  const actor = { actorAccountId: owner, applicationId: platformId };
+  await defineAction(database, { ...actor, identifier: "job", ways: { read: { requiresAuthentication: false } } });
+  await setRoleAction(database, {
+    ...actor,
+    roleIdentifier: "index",
+    actionIdentifier: "job",
+    way: "read",
+    effect: "permission",
+  });
+  const ana = await createTestAccount(database, "ana");
+  await addAccountRole(database, { ...actor, roleIdentifier: "index", accountId: ana.accountId });
+  const job = { applicationIdentifier: "platform", actionIdentifier: "job", way: "read" } as const;
+  const accessIn = async (application: string, type: "human" | "artificial-intelligence" | "application") => {
+    const applicationId = (
+      await database
+        .selectFrom("application")
+        .select("id")
+        .where("identifier", "=", application)
+        .executeTakeFirstOrThrow()
+    ).id;
+    const { token } = await createAccess(database, { type, accountId: ana.accountId, applicationId });
+    return (await readAccess(database, { applicationIdentifier: application, token }))!;
+  };
+  expect(await may(database, { access: await accessIn("shop", "human"), ...job })).toEqual({ allowed: true });
+  expect(await may(database, { access: await accessIn("platform", "human"), ...job })).toEqual({ allowed: true });
+  expect(await may(database, { access: await accessIn("platform", "application"), ...job })).toEqual({ allowed: true });
+  for (const access of [
+    await accessIn("shop", "artificial-intelligence"),
+    await accessIn("shop", "application"),
+    await accessIn("blog", "human"),
+  ])
+    expect(await may(database, { access, ...job })).toEqual({ allowed: false, reason: "authorization" });
+  // Never the other way: a sign-in on the sub-Application works only there.
+  await addAccountRole(database, {
+    actorAccountId: owner,
+    applicationId: shopId,
+    roleIdentifier: "index",
+    accountId: ana.accountId,
+  });
+  expect(await may(database, { access: await accessIn("platform", "human"), ...question, way: "read" })).toEqual({
+    allowed: false,
+    reason: "authorization",
+  });
+  // The account's Roles in the sub-Application decide, a Prohibition first, given by a Punishment of the parent too.
+  const shopActor = { actorAccountId: owner, applicationId: shopId };
+  await createRole(database, { ...actor, identifier: "ban" });
+  await setRoleAction(database, {
+    ...actor,
+    roleIdentifier: "ban",
+    actionIdentifier: "job",
+    way: "read",
+    effect: "prohibition",
+  });
+  const rule = await createTestRule(database, { applicationId: shopId, identifier: "spam", punishment: "ban" });
+  const { id: punishmentId } = await database
+    .selectFrom("punishment")
+    .select("id")
+    .where("application_id", "=", shopActor.applicationId)
+    .where("identifier", "=", "ban")
+    .executeTakeFirstOrThrow();
+  const { id: banRoleId } = await database
+    .selectFrom("role")
+    .select("id")
+    .where("application_id", "=", platformId)
+    .where("identifier", "=", "ban")
+    .executeTakeFirstOrThrow();
+  await database.insertInto("punishment_role").values({ punishment_id: punishmentId, role_id: banRoleId }).execute();
+  await issueTestPunishment(database, { rule, contactIds: [ana.contactId] });
+  expect(await may(database, { access: await accessIn("shop", "human"), ...job })).toEqual({
+    allowed: false,
+    reason: "prohibition",
+  });
+});

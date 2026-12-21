@@ -86,7 +86,7 @@ function InboxView({ locale, communications, words, markRead, deleteCommunicatio
           <div className={styles.body}>
             <span className={styles.text}>
               {communication ? (
-                identifierWord(words, communication.identifier)
+                identifierWord(words, communication.identifier, communication.applicationIdentifier)
               ) : (
                 <SkeletonValue width="24ch" label={say(common.loading, locale)} />
               )}

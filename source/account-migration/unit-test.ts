@@ -103,6 +103,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0014-access-type-authentication",
     "0015-language-record",
     "0016-account-schema",
+    "0017-sub-application",
   ]);
   const tables = await sql<{
     name: string;
@@ -201,6 +202,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "rule_punishment",
     "rule_punishment_duration",
     "spending_cap_usage",
+    "sub_application",
     "used_challenge",
   ]);
   // One table per type value: no table of type identifiers, no type id column. The tables with identifiers hold
@@ -1524,6 +1526,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0014-access-type-authentication",
       "0015-language-record",
       "0016-account-schema",
+      "0017-sub-application",
     ]);
     // Migrating again changes nothing, and a fresh database ends the same.
     expect(await migrateAccount(old.database)).toEqual([]);
@@ -1690,6 +1693,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0014-access-type-authentication",
       "0015-language-record",
       "0016-account-schema",
+      "0017-sub-application",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1940,6 +1944,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0014-access-type-authentication",
       "0015-language-record",
       "0016-account-schema",
+      "0017-sub-application",
     ]);
     for (const table of [
       "account_migration",
@@ -2113,6 +2118,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       "0014-access-type-authentication",
       "0015-language-record",
       "0016-account-schema",
+      "0017-sub-application",
     ]);
     const ways = async (application: string) =>
       (
@@ -2219,6 +2225,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       "0014-access-type-authentication",
       "0015-language-record",
       "0016-account-schema",
+      "0017-sub-application",
     ]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
@@ -2400,6 +2407,7 @@ test("0011 lets a banned account download its data and read and change its Commu
       "0014-access-type-authentication",
       "0015-language-record",
       "0016-account-schema",
+      "0017-sub-application",
     ]);
     const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
       (
@@ -2541,6 +2549,7 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
       "0014-access-type-authentication",
       "0015-language-record",
       "0016-account-schema",
+      "0017-sub-application",
     ]);
     const types = async () =>
       Object.fromEntries(
@@ -2873,7 +2882,11 @@ test("0015 makes languages rows of one table, carrying every choice over; every 
       old.database,
     );
     await sql`insert into application_language_portuguese (application_id) values (${site})`.execute(old.database);
-    expect(await migrateAccount(old.database)).toEqual(["0015-language-record", "0016-account-schema"]);
+    expect(await migrateAccount(old.database)).toEqual([
+      "0015-language-record",
+      "0016-account-schema",
+      "0017-sub-application",
+    ]);
     const chosen = await sql<{ account_id: string; identifier: string; id: string; created_at: Date }>`
       select chosen.account_id, language.identifier, chosen.id, chosen.created_at from account_language chosen
       join language on language.id = chosen.language_id`.execute(old.database);
@@ -2963,7 +2976,10 @@ test("0016 moves the account system from index into its own schema, account; ind
       alter default privileges in schema index grant select on tables to backup_reader`.execute(old.database);
     // What createDatabase({ schema: "account" }) gives every connection of the account site.
     await sql`set search_path to "account", "public"`.execute(old.database);
-    expect(await migrateAccountSystem(old.database)).toEqual(["account/0016-account-schema"]);
+    expect(await migrateAccountSystem(old.database)).toEqual([
+      "account/0016-account-schema",
+      "account/0017-sub-application",
+    ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index', 'account')`)).toEqual([
       { nspname: "account" },
@@ -3044,7 +3060,10 @@ test("0016 leaves what isn't the account system's in index (a main site's tables
     await sql`create table index.page (id uuid primary key default uuidv7()); insert into index.page default values`.execute(
       old.database,
     );
-    expect(await migrateAccountSystem(old.database)).toEqual(["account/0016-account-schema"]);
+    expect(await migrateAccountSystem(old.database)).toEqual([
+      "account/0016-account-schema",
+      "account/0017-sub-application",
+    ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(
       await rows(sql`select table_name as name from information_schema.tables where table_schema = 'index'`),
@@ -3093,6 +3112,7 @@ test("every migration keeps the SQL it was applied with: its checksum never chan
     "0014-access-type-authentication": "139dd0908d7f0d47b2791f19d50c4513fc48495c637f2e4c7636c4f32ad8d7f5",
     "0015-language-record": "7e26619b246cbc6d38b3bb32c38449a0d10ba27096b3f5c7e1157c2d28ac120f",
     "0016-account-schema": "80e79556eb976dab9920b9f17f33b4e268112e1f0d5cd2964d31e2c487ae49ce",
+    "0017-sub-application": "e1a44c616bd1ceac7313c35446830e275bfc40cbd5a481e29c0205e4e8a87117",
   });
 });
 
@@ -3110,4 +3130,118 @@ test("the schema helpers write the account system's own audit and type count fun
   );
   await sql`drop table schema_helper_migration`.execute(memory.database);
   expect(await catalog(memory.database)).toEqual(before);
+});
+
+/** A database as 0016 left it, with an owner's Application, one Role and a Ban Punishment in it. */
+const before0017 = async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  await migrateProtection(old.database);
+  await migrate(old.database, accountMigrations.slice(0, 16), { table: ACCOUNT_MIGRATION_TABLE });
+  return old;
+};
+
+test("a database made fresh ends exactly as one carried over by 0017, its rows kept", async () => {
+  const old = await before0017();
+  try {
+    await sql`set search_path to "account", "public"`.execute(old.database);
+    const ana = await createTestAccount(old.database, "Ana");
+    const site = await createTestApplication(old.database, ana.accountId, "site");
+    expect(await migrateAccountSystem(old.database)).toEqual(["account/0017-sub-application"]);
+    expect(await old.database.selectFrom("application").select("id").execute()).toEqual([{ id: site }]);
+    expect(await catalog(old.database)).toEqual(await catalog(memory.database));
+    expect(await migrateAccountSystem(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0017: an Application is a sub-Application of one other, one level deep, and goes with either", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const [site, platform, shop, other] = await Promise.all(
+    ["site", "platform", "shop", "other"].map((identifier) =>
+      createTestApplication(database, ana.accountId, identifier),
+    ),
+  );
+  await database
+    .insertInto("sub_application")
+    .values({ application_id: platform!, parent_application_id: site! })
+    .execute();
+  // Exactly one parent.
+  expect(
+    await failure(() =>
+      database
+        .insertInto("sub_application")
+        .values({ application_id: platform!, parent_application_id: shop! })
+        .execute(),
+    ),
+  ).toBe("sub_application_key");
+  // Never its own.
+  expect(
+    await failure(() =>
+      database.insertInto("sub_application").values({ application_id: shop!, parent_application_id: shop! }).execute(),
+    ),
+  ).toBe("sub_application_other");
+  // One level: a sub-Application has none of its own, and a parent is no sub-Application.
+  expect(
+    await failure(() =>
+      database
+        .insertInto("sub_application")
+        .values({ application_id: shop!, parent_application_id: platform! })
+        .execute(),
+    ),
+  ).toMatch(/^23514: an application is a sub-application of an application that is none/);
+  expect(
+    await failure(() =>
+      database.insertInto("sub_application").values({ application_id: site!, parent_application_id: other! }).execute(),
+    ),
+  ).toMatch(/^23514: an application is a sub-application of an application that is none/);
+  // Audited, like every table.
+  const row = await database
+    .selectFrom("sub_application")
+    .select(["created_at", "created_by", "last_updated_at", "last_updated_by"])
+    .executeTakeFirstOrThrow();
+  expect(row).toEqual({ created_at: expect.any(Date), created_by: null, last_updated_at: null, last_updated_by: null });
+  await database.deleteFrom("application").where("id", "=", site!).execute();
+  expect(await database.selectFrom("sub_application").select("id").execute()).toEqual([]);
+});
+
+test("0017: a Punishment gives Roles of its Application and of its sub-Applications, never another's; the link goes with the sub-Application", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const [site, platform, shop] = await Promise.all(
+    ["site", "platform", "shop"].map((identifier) => createTestApplication(database, ana.accountId, identifier)),
+  );
+  const role = async (applicationId: string) =>
+    (
+      await database
+        .insertInto("role")
+        .values({ application_id: applicationId, identifier: "ban" })
+        .returning("id")
+        .executeTakeFirstOrThrow()
+    ).id;
+  const [siteBan, platformBan, shopBan] = [await role(site!), await role(platform!), await role(shop!)];
+  const { id: ban } = await database
+    .insertInto("punishment")
+    .values({ application_id: site!, identifier: "ban" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const link = (roleId: string) =>
+    failure(() => database.insertInto("punishment_role").values({ punishment_id: ban, role_id: roleId }).execute());
+  expect(await link(siteBan)).toBe("none");
+  expect(await link(platformBan)).toMatch(/^23514: a punishment links only roles of its own application/);
+  await database
+    .insertInto("sub_application")
+    .values({ application_id: platform!, parent_application_id: site! })
+    .execute();
+  expect(await link(platformBan)).toBe("none");
+  expect(await link(shopBan)).toMatch(/^23514: a punishment links only roles of its own application/);
+  await database
+    .updateTable("sub_application")
+    .set({ application_id: platform! })
+    .where("application_id", "=", platform!)
+    .execute();
+  expect(await database.selectFrom("punishment_role").select("role_id").orderBy("role_id").execute()).toHaveLength(2);
+  await database.deleteFrom("sub_application").execute();
+  expect(await database.selectFrom("punishment_role").select("role_id").execute()).toEqual([{ role_id: siteBan }]);
 });

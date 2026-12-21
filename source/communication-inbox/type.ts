@@ -7,6 +7,8 @@ import type { PageRead } from "@sharadox/account-web-library/paged-list/type";
 /** A Communication as the browser gets it (`listApplicationCommunications`, its dates as ISO strings): unread while `readAt` is null. */
 export interface ApplicationCommunicationView {
   id: string;
+  /** The Application it is in: its words are looked up as `"<application identifier>.<identifier>"` first. */
+  applicationIdentifier: string;
   /** Its words come from `words`, by identifier. */
   identifier: string;
   createdAt: string;

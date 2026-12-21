@@ -37,6 +37,7 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
     language: "en",
     avatar: null,
     issuedPunishments: [],
+    contributions: [],
   });
   expect(JSON.parse(JSON.stringify(exported))).toEqual(exported);
   expect(
@@ -224,9 +225,49 @@ test("everything the model keeps about the account, never a secret or a token", 
         ],
       },
     ],
+    contributions: [],
   });
   const text = JSON.stringify(exported);
   expect(text).not.toContain("v1.secret");
   expect(text).not.toContain("token");
   expect(text).not.toContain("hash");
+});
+
+test("what other Applications keep about the account comes in the same download, each under its Application; one that fails fails it", async () => {
+  const ana = await createTestAccount(test_.server.database, "Ana", { now: 1_000 });
+  const asked: unknown[] = [];
+  const exported = await exportAccount(test_.server.database, {
+    accountId: ana.accountId,
+    now: 2_000,
+    contributions: [
+      {
+        applicationIdentifier: "platform",
+        read: async (question) => {
+          asked.push(question);
+          return { jobs: [{ number: "2026-0001" }] };
+        },
+      },
+      { applicationIdentifier: "shop", read: async () => null },
+    ],
+  });
+  expect(asked).toEqual([{ accountId: ana.accountId, now: 2_000 }]);
+  expect(exported!.contributions).toEqual([
+    { applicationIdentifier: "platform", data: { jobs: [{ number: "2026-0001" }] } },
+    { applicationIdentifier: "shop", data: null },
+  ]);
+  await expect(
+    exportAccount(test_.server.database, {
+      accountId: ana.accountId,
+      contributions: [{ applicationIdentifier: "platform", read: () => Promise.reject(new Error("down")) }],
+    }),
+  ).rejects.toThrow("down");
+  // An account that doesn't exist asks nobody.
+  asked.length = 0;
+  expect(
+    await exportAccount(test_.server.database, {
+      accountId: "01900000-0000-7000-8000-000000000000",
+      contributions: [{ applicationIdentifier: "platform", read: async (question) => asked.push(question) }],
+    }),
+  ).toBeUndefined();
+  expect(asked).toEqual([]);
 });

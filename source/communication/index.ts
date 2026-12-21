@@ -24,6 +24,17 @@ import { readPage } from "@sharadox/account-web-library/page";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
+ * Whether a column names an Application of the same bell as `applicationId`: itself, its parent, and every
+ * sub-Application of either (one sign-in, one bell).
+ */
+const ofSameBell = (column: string, applicationId: string) => sql<boolean>`${sql.ref(column)} in (
+  select ${applicationId}::uuid
+  union select parent_application_id from sub_application where application_id = ${applicationId}
+  union select sibling.application_id from sub_application sibling
+    where sibling.parent_application_id = ${applicationId}
+      or sibling.parent_application_id = (select parent_application_id from sub_application where application_id = ${applicationId}))`;
+
+/**
  * Puts a Communication in an account's bell in an Application it has an Application Account in (the `application`
  * type; a `communication` row added the first time), unless the account turned it off there or it never goes there
  * (Authentication Codes).
@@ -118,7 +129,9 @@ export async function communicate(
 }
 
 /**
- * The Communications in an account's bell in an Application, newest first, each with when it was read (null: unread).
+ * The Communications in an account's bell in an Application, newest first, each with its Application (its words are
+ * that Application's) and when it was read (null: unread). One sign-in, one bell: an Application's bell holds those of
+ * its parent and of every sub-Application of either too (the platform's in the account site's bell, and the other way).
  * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
@@ -131,6 +144,7 @@ export async function listApplicationCommunications(
   const query = database
     .selectFrom("application_communication")
     .innerJoin("communication", "communication.id", "application_communication.communication_id")
+    .innerJoin("application", "application.id", "application_communication.application_id")
     .leftJoin(
       "application_communication_read",
       "application_communication_read.application_communication_id",
@@ -138,12 +152,13 @@ export async function listApplicationCommunications(
     )
     .select([
       "application_communication.id",
+      "application.identifier as application_identifier",
       "communication.identifier",
       "application_communication.created_at",
       "application_communication_read.created_at as read_at",
     ])
     .where("application_communication.account_id", "=", accountId)
-    .where("application_communication.application_id", "=", applicationId);
+    .where(ofSameBell("application_communication.application_id", applicationId));
   const { items, nextCursor } = await readPage(
     query,
     [
@@ -153,8 +168,9 @@ export async function listApplicationCommunications(
     page,
   );
   return {
-    items: items.map(({ id, identifier, created_at, read_at }) => ({
+    items: items.map(({ id, application_identifier, identifier, created_at, read_at }) => ({
       id,
+      applicationIdentifier: application_identifier,
       identifier,
       createdAt: created_at,
       readAt: read_at,
@@ -173,8 +189,8 @@ const owned = async (database: Kysely<AccountDatabase>, accountId: string, appli
     .executeTakeFirst()) !== undefined;
 
 /**
- * How many of an account's Communications in an Application (its bell) are unread: the bell's badge, whatever page
- * the bell shows.
+ * How many of an account's Communications in an Application (its bell, with its parent's and sub-Applications') are
+ * unread: the bell's badge, whatever page the bell shows.
  *
  * @example
  * const unread = await countUnreadApplicationCommunications(database, { accountId, applicationId });
@@ -192,7 +208,7 @@ export async function countUnreadApplicationCommunications(
     )
     .select((expression) => expression.fn.countAll<string>().as("count"))
     .where("application_communication.account_id", "=", accountId)
-    .where("application_communication.application_id", "=", applicationId)
+    .where(ofSameBell("application_communication.application_id", applicationId))
     .where("application_communication_read.id", "is", null)
     .executeTakeFirstOrThrow();
   return Number(count);

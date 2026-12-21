@@ -1,4 +1,5 @@
 import type { RulePunishment } from "@sharadox/account-web-library/rule/type";
+import type { SubApplicationSetUp } from "@sharadox/account-web-library/sub-application-set-up/type";
 
 /** An account the preparation makes when missing: its Name, Identifier and Email (its Contact). */
 export interface PreparedAccount {
@@ -24,4 +25,9 @@ export interface AccountPrepare {
    * `index`: production gets only the owner.
    */
   previewAccounts?: readonly PreparedAccount[];
+  /**
+   * The sub-Applications of the site's Application (a platform at `platform.<domain>`), set up after it with
+   * `setUpSubApplication`: their Actions, Roles and, off production, their preview accounts with their Roles.
+   */
+  subApplications?: readonly SubApplicationSetUp[];
 }

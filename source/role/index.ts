@@ -100,6 +100,25 @@ export async function setRoleWay(
 }
 
 /**
+ * The id of an Application's Role, made when missing (by code setting an Application up, so no owner check and any
+ * identifier, the Index and Ban Roles included).
+ *
+ * @example
+ * const roleId = await findOrCreateRole(transaction, { applicationId, identifier: "ban" });
+ */
+export async function findOrCreateRole(
+  database: Kysely<AccountDatabase>,
+  { applicationId, identifier }: { applicationId: string; identifier: string },
+): Promise<string> {
+  await database
+    .insertInto("role")
+    .values({ application_id: applicationId, identifier })
+    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+    .execute();
+  return (await roleId(database, applicationId, identifier))!;
+}
+
+/**
  * Creates a Role of an Application (only the owner). The Index Role is made with the Application.
  *
  * @example

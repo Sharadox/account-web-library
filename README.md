@@ -74,10 +74,45 @@ await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when t
   apply, and what the database applied that this code doesn't know (a newer branch's). For deployments that must not migrate a shared database (feature previews).
 
 - `/account-prepare`: `prepareAccountSystem(server, { owner: { name, identifier, email } | null, rules: {
-identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applicationId }` or null (no owner yet). It
+identifier, punishments }[], previewAccounts?, subApplications? })` → `{ ownerAccountId, applicationId }` or null (no owner yet). It
   never migrates (the deploy runs `migrateAccountSystem` first; on tables behind the code it fails); it makes the owner's account, the site's Application
-  (`setUpAccountApplication`) and its public Rules (one left out is deleted), and the test accounts for previews only
-  on development branches: on `index` (production) only the owner exists. Running it again changes nothing.
+  (`setUpAccountApplication`) and its public Rules (one left out is deleted), the test accounts for previews only
+  on development branches (on `index`, production, only the owner exists; each made with the Index Roles), and the
+  sub-Applications it hosts the sign-in of (`setUpSubApplication`, each `SubApplicationSetUp`), so a test data reset's
+  seed brings their Roles and test accounts back too. Running it again changes nothing.
+- `/prepared-account`: `findOrCreatePreparedAccount(database, { account: { name, identifier, email }, what,
+applicationIdentifier? })` → the account's id, made when missing (with the Index Roles of `applicationIdentifier` and
+  its sub-Applications); throws naming `what` when it can't be made. For setting Applications up, never for sign-ups.
+
+### Sub-Applications: one sign-in for every application of a domain
+
+A domain's applications (the account site `account.<domain>`, a platform `platform.<domain>`, a shop…) are each an
+Application; every one but the account site's is a **sub-Application** of it (table `sub_application`, migration
+`0017-sub-application`: one parent each, one level deep, going with either Application).
+
+- **Sign-in:** a person's sign-in Access (`human`) of the parent works for a sub-Application's Actions (`may`), so one
+  sign-in on the account site works on every application of the domain. An artificial-intelligence or Application
+  Access works only in its own Application: an agent gets an Access in the sub-Application itself.
+- **Roles:** what a person may do in a sub-Application is decided by their Roles there. Every account has its Index
+  Role (`setUpSubApplication` gives it to every account; a sign-up on the parent gives the parent's and its
+  sub-Applications', `createAccount`). The parent's Ban Punishment gives the sub-Application's Ban Role too (a
+  Punishment may give Roles of its Application and of its sub-Applications), so a banned account can't use it.
+- **One bell:** an Application's bell lists and counts the Communications of its parent and of every sub-Application of
+  either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
+- **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
+- `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, actions, roles, languages?,
+previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+  sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
+actions: { <action>: Way[] } }`, `index` its Index Role) permitting exactly the declared ways it lists; the Ban Role
+  prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
+  languages; and, off `index`, the preview accounts (`{ name, identifier, email, roles }`, made when missing) with
+  their Roles. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
+  throws on a wrong declaration (a Role permitting an undeclared way, the Role `ban`, a preview account given an
+  undeclared Role), a parent not set up, an Application of another owner or another parent. Types
+  `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
+- `/verified-email-read`: `readVerifiedEmails(database, accountId)` → the account's Emails, each proven by a code,
+  lowercase, in order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
+  clients) to the account.
 
 - `TestDataResetCard({ locale, href, signInHref })` (`/test-data-reset-card`): Reset Test Data for testers on a
   development deployment (the site shows it there alone): asks first, then POSTs to the site's reset route with a loader and goes to sign in.
@@ -167,7 +202,10 @@ update that changes nothing else is no change (the names are past tense since `0
 the row's first update, whatever an insert says; every update sets them, and never changes `created_at` or `created_by`. A time that must follow a row's creation does: an
 `issued_punishment_end` ends after its issued Punishment's `created_at`, an `access_expiry` after its Access's. `/actor`: `asActor(database, { accountId, applicationId }, (database,
 applicationAccountId) => work)` runs `work` in a transaction acting as the account's Application Account there (throws
-when it has none); `readActor(database)`. Server code acting for a person runs inside it.
+when it has none); `readActor(database)`. Server code acting for a person runs inside it. It sets the actor of every
+schema whose rows name Application Accounts too (any `<schema>` audited with database-web-library's
+`auditMigration({ schema, actorTable: "account.application_account" })`, whose trigger reads `<schema>.actor`), in the
+same statement: code writing in `account` and a platform's schema in one transaction never sets an actor by hand.
 
 The database itself keeps the rules: every account has exactly one Identifier and at least one Email Authentication
 Method (deferred checks, so a transaction can swap them); removing a Contact or a Device removes its Authentication
@@ -250,7 +288,8 @@ applicationIdentifier, actionIdentifier, way }`).
   `isRecentlyAuthenticated(access)`.
 - `/authorization-check`: `may(database, { access, applicationIdentifier, actionIdentifier, way, now? })` → `{
 allowed: true }` or `{ allowed: false, reason }`, in this order: `action` (no such Action in that way); `authorization`
-  (another Application's Access, or the way isn't among its specific Authorizations); `prohibition` (one of the
+  (another Application's Access, but a person's sign-in of the parent of a sub-Application, or the way isn't among its
+  specific Authorizations); `prohibition` (one of the
   account's Roles there, given by hand or by an issued Punishment in force, prohibits it, whatever another permits);
   `authorization` (none permits it); `authentication` (the way requires an Authentication in the last 10 minutes).
 - `/application`: `createApplication(database, { ownerAccountId, identifier })`, `listOwnedApplications(database, {
@@ -269,7 +308,8 @@ requiresAuthentication }, … } })` (a noun; at least one way; defining again se
 actionIdentifier, way, effect: "permission" | "prohibition" })` (the link and its one type together),
   `deleteRoleAction`, `addAccountRole({ …, roleIdentifier, accountId })`, `removeAccountRole` (each `{ actorAccountId,
 applicationId, … }`), `listAccountRoles(database, { accountId, includeIndex? })`, `listApplicationRoles` → `{ id,
-identifier, actions: { actionIdentifier, way, effect }[], memberCount }[]`, `findActionWayId`, `setRoleWay`.
+identifier, actions: { actionIdentifier, way, effect }[], memberCount }[]`, `findActionWayId`, `setRoleWay`,
+  `findOrCreateRole(database, { applicationId, identifier })` (for code setting an Application up).
 - `/account-role`: `accountRoles(database, { accountId, applicationId, now? })`: the Roles an account has in an
   Application, given by hand and by its issued Punishments in force.
 - `/account-application`: `ACCOUNT_ACTIONS` (the account system's own Actions, nouns with their ways, as `account`
@@ -360,8 +400,10 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   `/branch-file-delete`: `deleteBranchFiles(server, { branch })` → for a deleted branch, its file rows through
   `removeFiles`, then any objects left under its prefix, then the branch's row (refuses `index`, `development` and the server's own branch:
   `branch-invalid`, `branch-protected`, `file-storage`).
-- `/account-export`: `exportAccount(database, { accountId })` → everything the account holds, as JSON (with
-  `lastActiveOn` and `language`, English until another is chosen).
+- `/account-export`: `exportAccount(database, { accountId, now?, contributions? })` → everything the account holds, as JSON (with
+  `lastActiveOn` and `language`, English until another is chosen), and `contributions`: what other Applications keep
+  about it (each `AccountExportContribution`, `{ applicationIdentifier, read: ({ accountId, now }) => data }`, given
+  back as `{ applicationIdentifier, data }` in order; one that fails fails the download).
 - `/account-delete`: `deleteAccount(server, { accountId })`: every Application the account owns goes too
   (`deleteApplication`, other accounts' Avatars in it included), then its Avatar, then the account; external files
   first and confirmed (refused `account`, `file-storage`). Deleting the owner of the site's own Application deletes
@@ -381,7 +423,9 @@ true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-
 - `/communication`: `communicate(server, { accountId, content, exceptContactIds?, now? })` → `{ application, contacts }`
   (each enabled Email first, each with its own turning-off link unless required, then the bell in the server's own
   Application), `createApplicationCommunication(database, { accountId, applicationId, identifier })`,
-  `listApplicationCommunications(database, { accountId, applicationId })`, `markApplicationCommunicationRead`,
+  `listApplicationCommunications(database, { accountId, applicationId })` (each with its `applicationIdentifier`; the
+  bell of the Application, its parent and their sub-Applications together), `countUnreadApplicationCommunications`
+  (the same bell), `markApplicationCommunicationRead`,
   `deleteApplicationCommunication`. `/communication-disabled`: `disableCommunication` and `enableCommunication`
   (`{ accountId, identifier, type: "application", applicationId } | { …, type: "contact", contactId }`),
   `listCommunicationSettings(database, { accountId, applicationId })` → `{ identifier, required, application:
@@ -481,7 +525,8 @@ For unit tests only (never a deployment): `/test-database` `createTestAccountDat
 made when missing), `issueTestPunishment`, `/test-file`
 `createTestFile(server, { applicationId, branch?, accountId? })`, `/test-image` `createTestImage(format)`,
 `/test-solution` `createTestSolution(server)`, `/test-authentication` `signInByEmail({ server, codes }, address)`.
-Preview accounts go through `prepareAccountSystem`'s `previewAccounts`, made on development branches only.
+Preview accounts go through `prepareAccountSystem`'s `previewAccounts`, made on development branches only, and a
+sub-Application's through `setUpSubApplication`'s `previewAccounts`, with their Roles there.
 
 ## Screens (React, for every company's site)
 

@@ -48,11 +48,18 @@ test("the bell's Communications are unread, then read, then really deleted; newe
   expect((await listApplicationCommunications(database, { accountId, applicationId })).items).toEqual([
     {
       id: second.applicationCommunicationId,
+      applicationIdentifier: "example",
       identifier: "punishment-issued",
       createdAt: new Date(2_000),
       readAt: null,
     },
-    { id: first.applicationCommunicationId, identifier: "contact-added", createdAt: new Date(1_000), readAt: null },
+    {
+      id: first.applicationCommunicationId,
+      applicationIdentifier: "example",
+      identifier: "contact-added",
+      createdAt: new Date(1_000),
+      readAt: null,
+    },
   ]);
   expect(
     await readPagesOfOne((page) => listApplicationCommunications(database, { accountId, applicationId, ...page })),
@@ -241,4 +248,46 @@ test("the bell comes first, so it shows a Communication without waiting on the E
   expect(inBell).toEqual([1]);
   // Sending again puts it back: one entry, not one per try.
   expect((await listApplicationCommunications(database, { accountId, applicationId })).items).toEqual([]);
+});
+
+test("one bell for an Application and its sub-Applications: each lists and counts the Communications of all of them, each with its Application, never another's", async () => {
+  const { database } = context.server;
+  const { accountId } = await createTestAccount(database, "ana");
+  const [site, platform, shop] = await Promise.all(
+    ["site", "platform", "shop"].map((identifier) => createTestApplication(database, accountId, identifier)),
+  );
+  await database
+    .insertInto("sub_application")
+    .values({ application_id: platform!, parent_application_id: site! })
+    .execute();
+  for (const applicationId of [site!, platform!, shop!])
+    await joinTestApplication(database, { accountId, applicationId });
+  await createApplicationCommunication(database, {
+    accountId,
+    applicationId: site!,
+    identifier: "contact-added",
+    now: 1_000,
+  });
+  await createApplicationCommunication(database, {
+    accountId,
+    applicationId: platform!,
+    identifier: "job-ready",
+    now: 2_000,
+  });
+  await createApplicationCommunication(database, {
+    accountId,
+    applicationId: shop!,
+    identifier: "order-sent",
+    now: 3_000,
+  });
+  const bell = async (applicationId: string) =>
+    (await listApplicationCommunications(database, { accountId, applicationId })).items.map(
+      ({ applicationIdentifier, identifier }) => `${applicationIdentifier}.${identifier}`,
+    );
+  for (const applicationId of [site!, platform!]) {
+    expect(await bell(applicationId)).toEqual(["platform.job-ready", "site.contact-added"]);
+    expect(await countUnreadApplicationCommunications(database, { accountId, applicationId })).toBe(2);
+  }
+  expect(await bell(shop!)).toEqual(["shop.order-sent"]);
+  expect(await countUnreadApplicationCommunications(database, { accountId, applicationId: shop! })).toBe(1);
 });

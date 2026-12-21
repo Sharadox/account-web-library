@@ -1,5 +1,3 @@
-import type { Kysely } from "kysely";
-import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { AccountAction, AccountActionWay } from "@sharadox/account-web-library/account-application/type";
 import { setActionWays } from "@sharadox/account-web-library/action";
@@ -7,7 +5,7 @@ import { setApplicationLanguages } from "@sharadox/account-web-library/applicati
 import { addLanguage } from "@sharadox/account-web-library/language-add";
 import { inTransaction } from "@sharadox/account-web-library/database-transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
-import { INDEX_ROLE, setRoleWay } from "@sharadox/account-web-library/role";
+import { INDEX_ROLE, findOrCreateRole, setRoleWay } from "@sharadox/account-web-library/role";
 import { WAYS } from "@sharadox/account-web-library/way";
 
 /**
@@ -84,23 +82,6 @@ export const BAN_EXCEPTIONS: readonly AccountActionWay[] = [
 /** Actions of earlier versions of the server's Application that setting it up deletes when it finds them. */
 export const OBSOLETE_ACCOUNT_ACTIONS: readonly string[] = ["account-addition"];
 
-/** A Role of the Application, made if missing. */
-const ensureRole = async (database: Kysely<AccountDatabase>, applicationId: string, identifier: string) => {
-  await database
-    .insertInto("role")
-    .values({ application_id: applicationId, identifier })
-    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
-    .execute();
-  return (
-    await database
-      .selectFrom("role")
-      .select("id")
-      .where("application_id", "=", applicationId)
-      .where(identifierIs("identifier", identifier))
-      .executeTakeFirstOrThrow()
-  ).id;
-};
-
 const banExcepted = new Set(BAN_EXCEPTIONS.map(({ actionIdentifier, way }) => `${actionIdentifier}:${way}`));
 
 /**
@@ -141,8 +122,8 @@ export async function setUpAccountApplication(
       .where("application_id", "=", application.id)
       .where("identifier", "in", [...OBSOLETE_ACCOUNT_ACTIONS])
       .execute();
-    const index = await ensureRole(transaction, application.id, INDEX_ROLE);
-    const ban = await ensureRole(transaction, application.id, BAN_ROLE);
+    const index = await findOrCreateRole(transaction, { applicationId: application.id, identifier: INDEX_ROLE });
+    const ban = await findOrCreateRole(transaction, { applicationId: application.id, identifier: BAN_ROLE });
     const actions = await transaction
       .insertInto("action")
       .values(ACCOUNT_ACTIONS.map(({ identifier }) => ({ application_id: application.id, identifier })))
