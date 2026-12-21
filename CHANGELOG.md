@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.29.0
+
+QrCode moved to @sharadox/qr-code-web-library: /qr-code re-exports its QrCode and QrCodeProperties under the same names, so imports from here keep working, drawn the same way. The qrcode package now comes through qr-code-web-library.
+
 ## 0.28.0
 
 The file modules moved to @sharadox/file-web-library: /amazon-s3-file-storage, /branch-check, /file-key, /file-storage/type, /foreign-signature, /image-end, /image-type, /memory-file-storage, /svg-check, /test-image and /upload-check now re-export it, under the same names, so imports from here keep working. They come with what it added: HEIC and PDF checks (only when asked for: checkUpload still accepts the images a browser shows by default), and FileStorage's copy, createUploadAddress and createReadAddress (a storage of one's own must now have them) with each listed object's byteSize. The S3 client and sharp now come through file-web-library.

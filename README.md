@@ -604,7 +604,7 @@ removeEmail(contactId), setRequired({ authenticationMethodId, required }) })` (t
   `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<Page<{ authenticationMethodId, required,
 createdAt }>>, readAuthenticatorApplicationPage, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
 confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticatorApplication(id), setRequired })`
-  (QR code from `QrCode({ value, label })`, `/qr-code`, the key with a copy button). Each method one card with a
+  (QR code from `QrCode({ value, label })`, `/qr-code`, which re-exports `@sharadox/qr-code-web-library/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
 deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
