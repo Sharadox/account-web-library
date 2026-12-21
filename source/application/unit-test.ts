@@ -1,7 +1,12 @@
 import { insertFile } from "@sharadox/account-web-library/file-record";
 import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createApplication, deleteApplication, listOwnedApplications } from "@sharadox/account-web-library/application";
+import {
+  createApplication,
+  deleteApplication,
+  indexRoleIdentifier,
+  listOwnedApplications,
+} from "@sharadox/account-web-library/application";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestFile } from "@sharadox/account-web-library/test-file";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -21,7 +26,9 @@ test("creates an Application with its Index Role, given to the owner", async () 
     .innerJoin("account_role", "account_role.role_id", "role.id")
     .select(["role.identifier", "role.application_id", "account_role.account_id"])
     .execute();
-  expect(roles).toEqual([{ identifier: "index", application_id: result.applicationId, account_id: ana.accountId }]);
+  expect(roles).toEqual([
+    { identifier: "shop-index", application_id: result.applicationId, account_id: ana.accountId },
+  ]);
   expect((await listOwnedApplications(database, { accountId: ana.accountId })).items).toEqual([
     { id: result.applicationId, identifier: "shop", createdAt: new Date(1_000) },
   ]);
@@ -109,4 +116,28 @@ test("stops when an object is still there after deleting it, keeping the Applica
   expect(await database.selectFrom("application").select("id").execute()).toHaveLength(1);
   expect(await database.selectFrom("file").select("id").execute()).toHaveLength(1);
   expect(await database.selectFrom("account_avatar").select("id").execute()).toHaveLength(1);
+});
+
+test("an Application's Index Role carries its identifier, as a Role's identifier is unique across every Application", async () => {
+  const { database } = context.server;
+  const ana = await createTestAccount(database, "ana");
+  expect(indexRoleIdentifier("shop")).toBe("shop-index");
+  expect(indexRoleIdentifier("a".repeat(100))).toBe(`${"a".repeat(94)}-index`);
+  const shop = await createApplication(database, { ownerAccountId: ana.accountId, identifier: "shop" });
+  if (!shop.created) throw new Error(shop.reason);
+  // Marked as the Application's Index Role.
+  expect(await database.selectFrom("role_index").select("application_id").execute()).toEqual([
+    { application_id: shop.applicationId },
+  ]);
+  // Another Application's Role has the identifier its Index Role would have: taken, nothing written.
+  await database.insertInto("role").values({ application_id: shop.applicationId, identifier: "Blog-Index" }).execute();
+  expect(await createApplication(database, { ownerAccountId: ana.accountId, identifier: "blog" })).toEqual({
+    created: false,
+    reason: "defined-identifier-taken",
+  });
+  expect(
+    (await listOwnedApplications(database, { accountId: ana.accountId })).items.map(({ identifier }) => identifier),
+  ).toEqual(["shop"]);
+  // Anything else still fails as it is.
+  await expect(createApplication(database, { ownerAccountId: "nobody", identifier: "other" })).rejects.toThrow();
 });

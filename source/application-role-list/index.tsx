@@ -1,8 +1,8 @@
 "use client";
+import { isIndexRole } from "@sharadox/account-web-library/role-index-check";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { RoleActionList } from "@sharadox/account-web-library/role-action-list";
 import { RoleMemberList } from "@sharadox/account-web-library/role-member-list";
-import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
@@ -52,15 +52,13 @@ export function ApplicationRoleList({
       validate={(value) =>
         !isDefinedIdentifier(value)
           ? explainRefusal({ reason: "defined-identifier-invalid" }, locale)
-          : [INDEX_ROLE, ...list.items.map(({ item }) => item.identifier)].some(
-                (taken) => taken.toLowerCase() === value.toLowerCase(),
-              )
+          : list.items.some(({ item }) => item.identifier.toLowerCase() === value.toLowerCase())
             ? explainRefusal({ reason: "defined-identifier-taken" }, locale)
             : null
       }
       emptyLabel={say(text.noRoles, locale)}
       items={list.items.map(({ item, pending }) => {
-        const index = item.identifier === INDEX_ROLE;
+        const index = isIndexRole(item);
         const name = identifierWord(words, item.identifier, application.identifier);
         return {
           id: item.identifier,

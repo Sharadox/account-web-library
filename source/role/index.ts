@@ -26,7 +26,11 @@ import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 /** No id: a list that must not be empty for `in`. */
 const NO_ID = "00000000-0000-7000-8000-000000000000";
 
-/** The identifier of every Application's Index Role, which every account using it is given. */
+/**
+ * The identifier of the server's Application's Index Role, which every account using it is given. A Role's identifier
+ * is unique across every Application, so another Application's Index Role has its own (`platform-index`, `shop-index`),
+ * and an Index Role is told by its type (`role_index`), never its identifier.
+ */
 export const INDEX_ROLE = "index";
 
 const owns = async (database: Kysely<AccountDatabase>, { actorAccountId, applicationId }: ApplicationActor) =>
@@ -101,7 +105,8 @@ export async function setRoleWay(
 
 /**
  * The id of an Application's Role, made when missing (by code setting an Application up, so no owner check and any
- * identifier, the Index and Ban Roles included).
+ * identifier, the Ban Role included). A Role's identifier is unique across every Application: throws when another
+ * Application's Role has it.
  *
  * @example
  * const roleId = await findOrCreateRole(transaction, { applicationId, identifier: "ban" });
@@ -113,10 +118,71 @@ export async function findOrCreateRole(
   await database
     .insertInto("role")
     .values({ application_id: applicationId, identifier })
-    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+    .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
     .execute();
-  return (await roleId(database, applicationId, identifier))!;
+  const id = await roleId(database, applicationId, identifier);
+  if (id === undefined) throw new Error(`the Role identifier "${identifier}" is another Application's`);
+  return id;
 }
+
+/**
+ * The id of an Application's Index Role (`role_index`), if it has one.
+ *
+ * @example
+ * const roleId = await findIndexRole(database, applicationId);
+ */
+export async function findIndexRole(
+  database: Kysely<AccountDatabase>,
+  applicationId: string,
+): Promise<string | undefined> {
+  return (
+    await database
+      .selectFrom("role_index")
+      .select("role_id")
+      .where("application_id", "=", applicationId)
+      .executeTakeFirst()
+  )?.role_id;
+}
+
+/**
+ * The id of an Application's Index Role, which every account using it is given, made when missing (by code setting
+ * an Application up): with this identifier (one it had under another is renamed to it), marked as the Application's
+ * Index Role (`role_index`). Throws when another Application's Role has the identifier.
+ *
+ * @example
+ * const roleId = await findOrCreateIndexRole(transaction, { applicationId, identifier: "platform-index" });
+ */
+export async function findOrCreateIndexRole(
+  database: Kysely<AccountDatabase>,
+  { applicationId, identifier }: { applicationId: string; identifier: string },
+): Promise<string> {
+  return inTransaction(database, async (transaction) => {
+    const marked = await findIndexRole(transaction, applicationId);
+    if (marked !== undefined) {
+      const taken = await transaction
+        .selectFrom("role")
+        .select("id")
+        .where(identifierIs("identifier", identifier))
+        .where("id", "<>", marked)
+        .executeTakeFirst();
+      if (taken) throw new Error(`the Role identifier "${identifier}" is another Role's`);
+      await transaction
+        .updateTable("role")
+        .set({ identifier })
+        .where("id", "=", marked)
+        .where("identifier", "<>", identifier)
+        .execute();
+      return marked;
+    }
+    const id = await findOrCreateRole(transaction, { applicationId, identifier });
+    await transaction.insertInto("role_index").values({ role_id: id, application_id: applicationId }).execute();
+    return id;
+  });
+}
+
+/** Whether a Role is its Application's Index Role. */
+const isIndexRole = async (database: Kysely<AccountDatabase>, id: string) =>
+  (await database.selectFrom("role_index").select("id").where("role_id", "=", id).executeTakeFirst()) !== undefined;
 
 /**
  * Creates a Role of an Application (only the owner). The Index Role is made with the Application.
@@ -131,10 +197,11 @@ export async function createRole(
   if (!(await owns(database, actor))) return { created: false, reason: "owner" };
   if (identifier.toLowerCase() === INDEX_ROLE) return { created: false, reason: "index" };
   if (!isDefinedIdentifier(identifier)) return { created: false, reason: "defined-identifier-invalid" };
+  // Unique across every Application: another Application's Role with it makes it taken too.
   const role = await database
     .insertInto("role")
     .values({ application_id: actor.applicationId, identifier })
-    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+    .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
     .returning("id")
     .executeTakeFirst();
   return role ? { created: true, roleId: role.id } : { created: false, reason: "defined-identifier-taken" };
@@ -152,13 +219,11 @@ export async function deleteRole(
   { identifier, ...actor }: ApplicationActor & { identifier: string },
 ): Promise<RoleDelete> {
   if (!(await owns(database, actor))) return { deleted: false, reason: "owner" };
-  if (identifier.toLowerCase() === INDEX_ROLE) return { deleted: false, reason: "index" };
-  const result = await database
-    .deleteFrom("role")
-    .where("application_id", "=", actor.applicationId)
-    .where(identifierIs("identifier", identifier))
-    .executeTakeFirst();
-  return result.numDeletedRows > 0n ? { deleted: true } : { deleted: false, reason: "none" };
+  const id = await roleId(database, actor.applicationId, identifier);
+  if (id === undefined) return { deleted: false, reason: "none" };
+  if (await isIndexRole(database, id)) return { deleted: false, reason: "index" };
+  await database.deleteFrom("role").where("id", "=", id).execute();
+  return { deleted: true };
 }
 
 /**
@@ -269,7 +334,10 @@ export async function listAccountRoles(
     .innerJoin("application", "application.id", "role.application_id")
     .select(["application.identifier as application_identifier", "role.identifier as role_identifier"])
     .where("account_role.account_id", "=", accountId);
-  if (!includeIndex) query = query.where(({ not }) => not(identifierIs("role.identifier", INDEX_ROLE)));
+  if (!includeIndex)
+    query = query.where(({ not, exists, selectFrom }) =>
+      not(exists(selectFrom("role_index").select("role_index.id").whereRef("role_index.role_id", "=", "role.id"))),
+    );
   const { items, nextCursor } = await readPage(
     query,
     [
@@ -305,6 +373,12 @@ export async function listApplicationRoles(
     .select((expression) => [
       "role.id",
       "role.identifier",
+      expression
+        .exists(
+          expression.selectFrom("role_index").select("role_index.id").whereRef("role_index.role_id", "=", "role.id"),
+        )
+        .$castTo<boolean>()
+        .as("index"),
       expression
         .selectFrom("account_role")
         .select((count) => count.fn.countAll<string>().as("count"))
@@ -349,9 +423,10 @@ export async function listApplicationRoles(
       }),
     )
   ).flat();
-  const items = roles.map(({ id, identifier, member_count }) => ({
+  const items = roles.map(({ id, identifier, index, member_count }) => ({
     id,
     identifier,
+    index,
     actions: links
       .filter(({ role_id }) => role_id === id)
       .map((link): RoleAction => ({

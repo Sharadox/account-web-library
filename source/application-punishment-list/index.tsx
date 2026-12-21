@@ -1,4 +1,5 @@
 "use client";
+import { isIndexRole } from "@sharadox/account-web-library/role-index-check";
 import { useState } from "react";
 import { Checkbox } from "@sharadox/interface-web-library/checkbox";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
@@ -8,7 +9,6 @@ import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { punishmentWord } from "@sharadox/account-web-library/punishment-description";
-import { INDEX_ROLE } from "@sharadox/account-web-library/role";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 import type { ApplicationPunishmentListProperties } from "@sharadox/account-web-library/application-punishment-list/type";
@@ -30,7 +30,7 @@ function PunishmentRoles({
   const [changes, setChanges] = useState<ReadonlyMap<string, { given: boolean; pending: boolean }>>(new Map());
   const run = useScreenAction(locale);
   const text = ACCOUNT_WORDS.applications;
-  const shown = roles.filter(({ identifier }) => identifier.toLowerCase() !== INDEX_ROLE);
+  const shown = roles.filter((role) => !isIndexRole(role));
   const toggle = async (roleIdentifier: string, giving: boolean) => {
     setChanges((map) => new Map(map).set(roleIdentifier, { given: giving, pending: true }));
     const input = { applicationId: application.id, punishmentIdentifier, roleIdentifier };

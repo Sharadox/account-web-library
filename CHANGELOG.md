@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.30.0
+
+A Role's identifier is unique across every Application, without regard to case (`0018-role-identifier-global`, owner's decision 2026-12-21), so a Role can be tagged anywhere (`@manager`) without saying whose it is. The Index Role is a type of Role (`role_index`, one per Application), no longer told by the identifier `index`: `findIndexRole`, `findOrCreateIndexRole`, and `listApplicationRoles`' items carry `index`. The server's Application keeps `index` and `ban`; `setUpSubApplication` takes a `rolePrefix` (required) and names the sub-Application's `<rolePrefix>-index` and `<rolePrefix>-ban` (the declaration names its Index Role so; ones set up before are renamed); an Application an account creates has `<identifier>-index` (`indexRoleIdentifier`). The migration keeps an identifier repeated between Applications for the first one and prefixes the others' with their Application's identifier. `createRole` answers `defined-identifier-taken` for an identifier any Application's Role has, and `findOrCreateRole` throws for one. The test Rules' Roles take `<application>-<punishment>` when another Application has the Punishment's identifier.
+
 ## 0.29.1
 
 qr-code-web-library 0.1.1's and file-web-library 0.1.2's development builds, both on interface-web-library 0.5.0 like this library, so a site holds one interface copy and one notification context.

@@ -101,6 +101,7 @@ test("the sub-Applications it hosts the sign-in of, with their preview accounts'
     {
       identifier: "platform",
       parentIdentifier: "example",
+      rolePrefix: "platform",
       actions: [{ identifier: "job", ways: { read: { requiresAuthentication: false } } }],
       roles: [{ identifier: "upholsterer", actions: { job: ["read" as const] } }],
       previewAccounts: [
@@ -123,7 +124,7 @@ test("the sub-Applications it hosts the sign-in of, with their preview accounts'
     ).map(({ applicationIdentifier, roleIdentifier }) => `${applicationIdentifier}.${roleIdentifier}`);
   };
   await prepareAccountSystem(context.server, { owner, rules: [], previewAccounts, subApplications });
-  const seeded = ["example.index", "platform.index", "platform.upholsterer"];
+  const seeded = ["example.index", "platform.platform-index", "platform.upholsterer"];
   expect(await roles()).toEqual(seeded);
   expect(await resetAccountSystem(context.server)).toMatchObject({ reset: true });
   await prepareAccountSystem(context.server, { owner, rules: [], previewAccounts, subApplications });

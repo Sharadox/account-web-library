@@ -14,9 +14,24 @@ import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-ident
 import { readPage } from "@sharadox/account-web-library/page";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
+/** Thrown inside the transaction to undo it when the Index Role's identifier is taken. */
+const TAKEN = new Error("defined-identifier-taken");
+
 /**
- * Creates an Application owned by an account, with its Index Role (identifier `index`, which every account
- * using the Application joins), the owner in it.
+ * The identifier of an Application's Index Role when an account creates it: the Application's own and `-index`
+ * (`shop-index`), cut to the 100 characters an identifier may have, as a Role's identifier is unique across every
+ * Application.
+ *
+ * @example
+ * indexRoleIdentifier("shop"); // "shop-index"
+ */
+export const indexRoleIdentifier = (applicationIdentifier: string): string =>
+  `${applicationIdentifier.slice(0, 94)}-index`;
+
+/**
+ * Creates an Application owned by an account, with its Index Role (`indexRoleIdentifier`, which every account
+ * using the Application joins), the owner in it. Taken (`defined-identifier-taken`) when an Application, or a Role of
+ * any, has the identifier its Index Role would have.
  *
  * @example
  * const result = await createApplication(database, { ownerAccountId: accountId, identifier: "shop" });
@@ -37,11 +52,18 @@ export function createApplication(
     if (!application) return { created: false, reason: "defined-identifier-taken" };
     const role = await transaction
       .insertInto("role")
-      .values({ application_id: application.id, identifier: "index" })
+      .values({ application_id: application.id, identifier: indexRoleIdentifier(identifier) })
+      .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
       .returning("id")
-      .executeTakeFirstOrThrow();
+      .executeTakeFirst();
+    if (!role) throw TAKEN;
+    await transaction.insertInto("role_index").values({ role_id: role.id, application_id: application.id }).execute();
     await transaction.insertInto("account_role").values({ account_id: ownerAccountId, role_id: role.id }).execute();
     return { created: true, applicationId: application.id };
+  }).catch((error: unknown) => {
+    // Its Index Role's identifier is another Application's Role's: nothing was written.
+    if (error === TAKEN) return { created: false, reason: "defined-identifier-taken" } as const;
+    throw error;
   });
 }
 

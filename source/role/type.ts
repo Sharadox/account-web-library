@@ -9,7 +9,10 @@ export interface ApplicationActor {
 /** What a Role's link to a way of an Action is: it allows it, or it forbids it (a Prohibition beats any Permission). */
 export type Effect = "permission" | "prohibition";
 
-/** What creating a Role came to (`index`: the Index Role is made with the Application). */
+/**
+ * What creating a Role came to (`index`: the Index Role is made with the Application; `defined-identifier-taken`: a
+ * Role of any Application has the identifier, which is unique across all of them).
+ */
 export type RoleCreate =
   | { created: true; roleId: string }
   | { created: false; reason: "owner" | "defined-identifier-invalid" | "defined-identifier-taken" | "index" };
@@ -46,6 +49,8 @@ export interface RoleAction {
 export interface ApplicationRole {
   id: string;
   identifier: string;
+  /** It is the Application's Index Role (which every account using it is given). */
+  index: boolean;
   actions: RoleAction[];
   memberCount: number;
 }

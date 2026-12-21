@@ -100,15 +100,15 @@ Application; every one but the account site's is a **sub-Application** of it (ta
 - **One bell:** an Application's bell lists and counts the Communications of its parent and of every sub-Application of
   either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
 - **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
-- `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, actions, roles, languages?,
-previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+- `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
+languages?, previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
   sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
-actions: { <action>: Way[] } }`, `index` its Index Role) permitting exactly the declared ways it lists; the Ban Role
-  prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
+actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
+  permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
   languages; and, off `index`, the preview accounts (`{ name, identifier, email, roles }`, made when missing) with
   their Roles. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
-  throws on a wrong declaration (a Role permitting an undeclared way, the Role `ban`, a preview account given an
-  undeclared Role), a parent not set up, an Application of another owner or another parent. Types
+  throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban`, a preview account
+  given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
 - `/verified-email-read`: `readVerifiedEmails(database, accountId)` → the account's Emails, each proven by a code,
   lowercase, in order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
@@ -304,11 +304,20 @@ accountId })`, `deleteApplication(server, { actorAccountId, applicationId })` (i
 requiresAuthentication }, … } })` (a noun; at least one way; defining again sets the ways exactly; refusals `owner`,
   `defined-identifier-invalid`, `way-invalid`), `setActionWays(database, actionId, ways)`, `deleteAction`, `listActions`
   → `{ id, identifier, ways: { way, requiresAuthentication }[] }[]`.
-- `/role`: `INDEX_ROLE` (`index`), `createRole`, `deleteRole` (never the Index Role), `setRoleAction({ …, roleIdentifier,
+- **Role identifiers are unique across every Application** (`0018-role-identifier-global`, owner's decision
+  2026-12-21, so a Role can be tagged anywhere, `@manager`, without saying whose it is): the server's Application has
+  `index` and `ban`, a sub-Application `<rolePrefix>-index` and `<rolePrefix>-ban`, an Application an account creates
+  `<identifier>-index` (`indexRoleIdentifier`). An Index Role is a type of Role (`role_index`: one per Application),
+  never told by its identifier. 0018 kept an identifier repeated between Applications for the first one and prefixed
+  the others' with their Application's identifier (`setUpSubApplication` renames a sub-Application's to its
+  `rolePrefix`).
+- `/role`: `INDEX_ROLE` (`index`, the server's Application's), `createRole` (`defined-identifier-taken` when any
+  Application's Role has the identifier), `deleteRole` (never the Index Role), `findIndexRole(database, applicationId)`,
+  `findOrCreateIndexRole(database, { applicationId, identifier })`, `setRoleAction({ …, roleIdentifier,
 actionIdentifier, way, effect: "permission" | "prohibition" })` (the link and its one type together),
   `deleteRoleAction`, `addAccountRole({ …, roleIdentifier, accountId })`, `removeAccountRole` (each `{ actorAccountId,
 applicationId, … }`), `listAccountRoles(database, { accountId, includeIndex? })`, `listApplicationRoles` → `{ id,
-identifier, actions: { actionIdentifier, way, effect }[], memberCount }[]`, `findActionWayId`, `setRoleWay`,
+identifier, index, actions: { actionIdentifier, way, effect }[], memberCount }[]` (`index`: it is the Index Role), `findActionWayId`, `setRoleWay`,
   `findOrCreateRole(database, { applicationId, identifier })` (for code setting an Application up).
 - `/account-role`: `accountRoles(database, { accountId, applicationId, now? })`: the Roles an account has in an
   Application, given by hand and by its issued Punishments in force.

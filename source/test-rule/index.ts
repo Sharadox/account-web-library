@@ -3,10 +3,10 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { TestRule } from "@sharadox/account-web-library/test-rule/type";
 
-/** The id of an Application's row of a table by identifier, made when missing. */
+/** The id of an Application's Punishment by identifier, made when missing. */
 const definedId = async (
   database: Kysely<AccountDatabase>,
-  table: "punishment" | "role",
+  table: "punishment",
   applicationId: string,
   identifier: string,
 ) => {
@@ -26,8 +26,41 @@ const definedId = async (
 };
 
 /**
+ * The id of the Role a test Punishment gives, made when missing: of the Punishment's identifier, or, when another
+ * Application's Role has it (a Role's identifier is unique across every Application), of the Application's
+ * identifier, a hyphen and the Punishment's (`shop-ban`).
+ */
+const punishmentRole = async (database: Kysely<AccountDatabase>, applicationId: string, punishment: string) => {
+  const own = await database
+    .selectFrom("role")
+    .select(["id", "application_id"])
+    .where(identifierIs("identifier", punishment))
+    .executeTakeFirst();
+  if (own?.application_id === applicationId) return own.id;
+  const { identifier: application } = await database
+    .selectFrom("application")
+    .select("identifier")
+    .where("id", "=", applicationId)
+    .executeTakeFirstOrThrow();
+  const identifier = own ? `${application}-${punishment}` : punishment;
+  await database
+    .insertInto("role")
+    .values({ application_id: applicationId, identifier })
+    .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
+    .execute();
+  return (
+    await database
+      .selectFrom("role")
+      .select("id")
+      .where("application_id", "=", applicationId)
+      .where(identifierIs("identifier", identifier))
+      .executeTakeFirstOrThrow()
+  ).id;
+};
+
+/**
  * For tests: a Rule of an Application carrying one Punishment (`ban` by default), which gives a Role of the same
- * identifier (both made when missing), lasting `seconds` (null, the default: permanent).
+ * identifier (`<application>-<punishment>` when another Application's Role has it; both made when missing), lasting `seconds` (null, the default: permanent).
  *
  * @example
  * const rule = await createTestRule(database, { applicationId, identifier: "spam", seconds: 60 });
@@ -42,7 +75,7 @@ export async function createTestRule(
   }: { applicationId: string; identifier: string; punishment?: string; seconds?: number | null },
 ): Promise<TestRule> {
   const punishmentId = await definedId(database, "punishment", applicationId, punishment);
-  const roleId = await definedId(database, "role", applicationId, punishment);
+  const roleId = await punishmentRole(database, applicationId, punishment);
   await database
     .insertInto("punishment_role")
     .values({ punishment_id: punishmentId, role_id: roleId })

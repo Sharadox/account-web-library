@@ -49,18 +49,17 @@ export async function createAccount(
       if (applicationIdentifier) {
         // The Index Role of the Application signed up on, and of each of its sub-Applications (the same sign-in).
         const roles = await transaction
-          .selectFrom("role")
-          .innerJoin("application", "application.id", "role.application_id")
-          .leftJoin("sub_application", "sub_application.application_id", "role.application_id")
+          .selectFrom("role_index")
+          .innerJoin("application", "application.id", "role_index.application_id")
+          .leftJoin("sub_application", "sub_application.application_id", "role_index.application_id")
           .leftJoin("application as parent", "parent.id", "sub_application.parent_application_id")
-          .select("role.id")
+          .select("role_index.role_id as id")
           .where(({ or }) =>
             or([
               identifierIs("application.identifier", applicationIdentifier),
               identifierIs("parent.identifier", applicationIdentifier),
             ]),
           )
-          .where(identifierIs("role.identifier", "index"))
           .execute();
         if (roles.length > 0)
           await transaction

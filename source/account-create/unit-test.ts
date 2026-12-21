@@ -38,9 +38,12 @@ test("gets the Index Role of the Application named, when it exists", async () =>
     .executeTakeFirstOrThrow();
   const role = await memory.database
     .insertInto("role")
-    .values({ application_id: application.id, identifier: "index" })
+    .values({ application_id: application.id, identifier: "shop-index" })
     .returning("id")
     .executeTakeFirstOrThrow();
+  // The Application's Index Role is told by its type, never by its identifier.
+  await memory.database.insertInto("role").values({ application_id: application.id, identifier: "index" }).execute();
+  await memory.database.insertInto("role_index").values({ role_id: role.id, application_id: application.id }).execute();
   const { contactId } = await findOrCreateEmailContact(memory.database, "bea@example.com");
   const result = await createAccount(memory.database, {
     name: "Bea",
