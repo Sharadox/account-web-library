@@ -1,4 +1,6 @@
 import type { Kysely } from "kysely";
+import { createTypeTable } from "@sharadox/database-web-library/type-table-create";
+import { createTypeCheck } from "@sharadox/database-web-library/type-check-create";
 import { migrate } from "@sharadox/database-web-library/migration";
 import type { Migration } from "@sharadox/database-web-library/migration/type";
 
@@ -153,39 +155,6 @@ const wayTables = (way: string) => `
         join action_${way} on action_${way}.action_id = action_conversion.survivor_id;
 `;
 
-/** 0013's table of one type value: its own id and the row it gives the type to, gone with it. */
-const typeTable = (table: string, column: string, references: string) => `
-      create table ${table} (
-        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
-        ${column} uuid not null unique references ${references} (id) on delete cascade
-      );
-      select audit_columns('${table}');`;
-
-/**
- * 0013's check of how many type rows a thing has, at commit (so a type can be switched inside one transaction):
- * `exactly-one`, `at-least-one` or `at-most-one`, run when the thing is made (except for at-most-one) and whenever one
- * of its type rows comes, changes or goes.
- */
-const typeCheck = (rule: string, thing: string, column: string, tables: readonly string[], name = `${thing}_type`) => {
-  const argumentsList = [rule, thing, column, ...tables].map((value) => `'${value}'`).join(", ");
-  const onThing =
-    rule === "at-most-one"
-      ? ""
-      : `
-      create constraint trigger ${name} after insert on ${thing}
-        deferrable initially deferred for each row execute function type_count_check(${argumentsList});`;
-  return (
-    onThing +
-    tables
-      .map(
-        (table) => `
-      create constraint trigger ${table}_type after insert or update or delete on ${table}
-        deferrable initially deferred for each row execute function type_count_check(${argumentsList});`,
-      )
-      .join("")
-  );
-};
-
 /** The values of each type 0013 makes a table for (frozen with the migration). */
 const TYPE_TABLE_ACCESS = ["human", "artificial-intelligence", "application"] as const;
 const TYPE_TABLE_FILE = ["png", "jpeg", "gif", "webp", "avif", "svg"] as const;
@@ -245,7 +214,7 @@ const typeTableMigration = `
       -- Accesses: one table per type, exactly one row each (switchable inside a transaction). The index on an
       -- Access's Application gives its name to the application type's table.
       alter index access_application rename to access_application_id;
-      ${TYPE_TABLE_ACCESS.map((type) => typeTable(`access_${snake(type)}`, "access_id", "access")).join("")}
+      ${TYPE_TABLE_ACCESS.map((type) => createTypeTable(`access_${snake(type)}`, "access")).join("")}
       ${TYPE_TABLE_ACCESS.map(
         (type) => `
       insert into access_${snake(type)} (access_id, created_at, created_by)
@@ -258,7 +227,7 @@ const typeTableMigration = `
       drop table access_kind;
 
       -- Communications: on the application (the bell), on Contacts, or both; at least one.
-      ${["application", "contact"].map((type) => typeTable(`communication_${type}`, "communication_id", "communication")).join("")}
+      ${["application", "contact"].map((type) => createTypeTable(`communication_${type}`, "communication")).join("")}
       ${["application", "contact"]
         .map(
           (type) => `
@@ -295,14 +264,14 @@ const typeTableMigration = `
           raise exception 'a punishment review decision has an outcome other than upheld' using errcode = '23514';
         end if;
       end $$;
-      ${typeTable("punishment_review_decision_upheld", "punishment_review_decision_id", "punishment_review_decision")}
+      ${createTypeTable("punishment_review_decision_upheld", "punishment_review_decision")}
       insert into punishment_review_decision_upheld (punishment_review_decision_id, created_at, created_by)
         select id, created_at, created_by from punishment_review_decision;
       alter table punishment_review_decision drop column punishment_review_outcome_id;
       drop table punishment_review_outcome;
 
       -- Inactivity warnings: one table per stage, a row per account warned at it (the months live in the code).
-      ${TYPE_TABLE_STAGE.map(([, table]) => typeTable(`inactivity_warning_${table}`, "account_id", "account")).join("")}
+      ${TYPE_TABLE_STAGE.map(([, table]) => createTypeTable(`inactivity_warning_${table}`, "account")).join("")}
       ${TYPE_TABLE_STAGE.map(
         ([identifier, table]) => `
       insert into inactivity_warning_${table} (account_id, created_at, created_by)
@@ -326,8 +295,8 @@ const typeTableMigration = `
           raise exception 'a file has a use without its own table' using errcode = '23514';
         end if;
       end $$;
-      ${TYPE_TABLE_FILE.map((type) => typeTable(`file_${type}`, "file_id", "file")).join("")}
-      ${typeTable("file_account_avatar", "file_id", "file")}
+      ${TYPE_TABLE_FILE.map((type) => createTypeTable(`file_${type}`, "file")).join("")}
+      ${createTypeTable("file_account_avatar", "file")}
       ${TYPE_TABLE_FILE.map(
         (type) => `
       insert into file_${type} (file_id, created_at, created_by)
@@ -341,8 +310,8 @@ const typeTableMigration = `
       drop table file_thing;
 
       -- Languages (English and Portuguese only): the one an account chose, at most one, and those an Application speaks.
-      ${TYPE_TABLE_LANGUAGE.map(([, word]) => typeTable(`account_language_${word}`, "account_id", "account")).join("")}
-      ${TYPE_TABLE_LANGUAGE.map(([, word]) => typeTable(`application_language_${word}`, "application_id", "application")).join("")}
+      ${TYPE_TABLE_LANGUAGE.map(([, word]) => createTypeTable(`account_language_${word}`, "account")).join("")}
+      ${TYPE_TABLE_LANGUAGE.map(([, word]) => createTypeTable(`application_language_${word}`, "application")).join("")}
       ${TYPE_TABLE_LANGUAGE.map(
         ([identifier, word]) => `
       insert into account_language_${word} (account_id, created_at, created_by)
@@ -358,28 +327,23 @@ const typeTableMigration = `
       drop function account_language_identifier(text);
 
       -- The checks, now that the rows are in.
-      ${typeCheck(
-        "exactly-one",
+      ${createTypeCheck(
         "access",
-        "access_id",
         TYPE_TABLE_ACCESS.map((type) => `access_${snake(type)}`),
-      )}
-      ${typeCheck("at-least-one", "communication", "communication_id", ["communication_application", "communication_contact"])}
-      ${typeCheck("exactly-one", "punishment_review_decision", "punishment_review_decision_id", [
-        "punishment_review_decision_upheld",
-      ])}
-      ${typeCheck(
         "exactly-one",
-        "file",
-        "file_id",
-        TYPE_TABLE_FILE.map((type) => `file_${type}`),
       )}
-      ${typeCheck("exactly-one", "file", "file_id", ["file_account_avatar"], "file_use")}
-      ${typeCheck(
-        "at-most-one",
+      ${createTypeCheck("communication", ["communication_application", "communication_contact"], "at-least-one")}
+      ${createTypeCheck("punishment_review_decision", ["punishment_review_decision_upheld"], "exactly-one")}
+      ${createTypeCheck(
+        "file",
+        TYPE_TABLE_FILE.map((type) => `file_${type}`),
+        "exactly-one",
+      )}
+      ${createTypeCheck("file", ["file_account_avatar"], "exactly-one", { name: "file_use" })}
+      ${createTypeCheck(
         "account",
-        "account_id",
         TYPE_TABLE_LANGUAGE.map(([, word]) => `account_language_${word}`),
+        "at-most-one",
       )}
 
       -- Contacts (Emails) and Authentication Methods (a Contact's or a device's) already had a table per type: now
@@ -395,11 +359,12 @@ const typeTableMigration = `
           raise exception 'an authentication method has no single type' using errcode = '23514';
         end if;
       end $$;
-      ${typeCheck("exactly-one", "contact", "contact_id", ["email"])}
-      ${typeCheck("exactly-one", "authentication_method", "authentication_method_id", [
-        "contact_authentication_method",
-        "device_authentication_method",
-      ])}
+      ${createTypeCheck("contact", ["email"], "exactly-one")}
+      ${createTypeCheck(
+        "authentication_method",
+        ["contact_authentication_method", "device_authentication_method"],
+        "exactly-one",
+      )}
 `;
 
 /** 0013's language tables, by identifier. */
@@ -483,7 +448,7 @@ const languageRecordMigration = `
       end $$;
       create trigger account_language_default after insert on account
         for each row execute function account_language_default();
-      ${typeCheck("exactly-one", "account", "account_id", ["account_language"], "account_language")}
+      ${createTypeCheck("account", ["account_language"], "exactly-one", { name: "account_language" })}
 `;
 
 const roleAndWay = `

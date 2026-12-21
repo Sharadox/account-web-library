@@ -106,7 +106,7 @@ identifier, punishments }[], previewAccounts? })` → `{ ownerAccountId, applica
 
 ## Storage
 
-`migrateAccount(database)` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`):
+`migrateAccount(database)` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`; their type tables and checks are built with database-web-library's schema helpers, `createTypeTable` and `createTypeCheck`, which, like `auditMigration` and `typeCountMigration`, write the account system's own SQL word for word for the schema `account`):
 `0001-account-model` to `0007-role-and-way` (each with a carry test). Every id is a UUIDv7; foreign keys
 cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
 `account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),
