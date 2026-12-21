@@ -91,7 +91,7 @@ test("signed in on the account site: the bell and the Avatar, read from it with 
     init: { credentials: "include", cache: "no-store" },
   });
   expect(requests).toHaveLength(1);
-  expect(screen.queryByRole("link", { name: "Account" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Sign In" })).toBeNull();
   expect(screen.getByRole("button", { name: "Communications, 2 unread" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Account Menu: Ana Silva" }));
   expect(screen.getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe(`${address}/en`);
@@ -100,7 +100,7 @@ test("signed in on the account site: the bell and the Avatar, read from it with 
   );
 });
 
-test("signing out sends it to the account site (a simple request, no preflight), then reads again: the Account button", async () => {
+test("signing out sends it to the account site (a simple request, no preflight), then reads again: the Sign In button", async () => {
   const address = await header();
   fireEvent.click(screen.getByRole("button", { name: "Account Menu: Ana Silva" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign Out" })));
@@ -108,7 +108,7 @@ test("signing out sends it to the account site (a simple request, no preflight),
   expect(post.init).toEqual({ method: "POST", credentials: "include", body: JSON.stringify({ account: "a" }) });
   expect(requests.at(-1)!.url).toBe(`${address}${REMOTE_ACCOUNT_PATH.read}`);
   expect(screen.queryByRole("button", { name: /^Account Menu/ })).toBeNull();
-  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Sign In" }).getAttribute("href")).toBe(
     `${address}/en/authentication?return=${encodeURIComponent(`${location.origin}/en/services?x=1`)}`,
   );
 });
@@ -140,11 +140,11 @@ test("the bell reads, marks read and deletes on the account site, and links to i
 test("an answer that isn't one (refused, offline) reads as signed out, and a refused change as a failure", async () => {
   failing = "status";
   await header();
-  expect(screen.getByRole("link", { name: "Account" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Sign In" })).toBeTruthy();
   cleanup();
   failing = "network";
   await header();
-  expect(screen.getByRole("link", { name: "Account" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Sign In" })).toBeTruthy();
 });
 
 test("a change the account site can't take reads as a general failure, and the bell keeps working", async () => {

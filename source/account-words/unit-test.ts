@@ -81,6 +81,7 @@ test("the specification's words, exactly, in Title Case", () => {
   ]);
   expect(ACCOUNT_WORDS.area.authentication.en).toBe("Authentication");
   expect(ACCOUNT_WORDS.menu.signOutAll.pt).toBe("Terminar Sessão em Todas as Contas");
+  expect(ACCOUNT_WORDS.account.signIn).toEqual({ en: "Sign In", pt: "Iniciar Sessão" });
 });
 
 test("explains the refusals of Applications, Rules and Punishment Reviews", () => {

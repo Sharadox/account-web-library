@@ -29,7 +29,7 @@ function KnownButton({ locale, href, signedIn, here }: AccountButtonProperties &
   if (use(signedIn)) return null;
   return (
     <Button href={here ? withReturn(href, here) : href} look="secondary" icon="user" arrow={false}>
-      {say(ACCOUNT_WORDS.menu.account, locale)}
+      {say(ACCOUNT_WORDS.account.signIn, locale)}
     </Button>
   );
 }
@@ -40,7 +40,7 @@ function ReturningButton(properties: AccountButtonProperties) {
 }
 
 /**
- * The "Account" button for the site's bar, placed before its main action button: shown only while no Access is held
+ * The "Sign In" button ("Iniciar Sessão") for the site's bar, placed before its main action button: shown only while no Access is held
  * on this browser, leading to the Authentication page (signed in, the Avatar's `AccountMenu` takes its place, to the
  * right of the main action button). Nothing shows until it is known. With `returnHere`, the Authentication page
  * comes back to this exact page (path and query) afterwards, on whichever of the domain's sites it is.
