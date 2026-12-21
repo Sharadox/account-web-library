@@ -160,7 +160,6 @@ export const ACCOUNT_WORDS = {
     signOut: { en: "Sign Out", pt: "Terminar Sessão" },
     signOutAll: { en: "Sign Out of All Accounts", pt: "Terminar Sessão em Todas as Contas" },
     roles: { en: "Roles", pt: "Funções" },
-    account: { en: "Account", pt: "Conta" },
     loading: { en: "Loading your Account…", pt: "A carregar a sua Conta…" },
   },
   bell: {
@@ -478,7 +477,7 @@ export const ACCOUNT_WORDS = {
     account: { en: "Account", pt: "Conta" },
     accountSettings: { en: "Account Settings", pt: "Definições da Conta" },
     createAccount: { en: "Create Account", pt: "Criar Conta" },
-    signIn: { en: "Sign In", pt: "Entrar" },
+    signIn: { en: "Sign In", pt: "Iniciar Sessão" },
     signOut: { en: "Sign Out", pt: "Terminar Sessão" },
     addAccount: { en: "Add Account", pt: "Adicionar Conta" },
     signOutOfAllAccounts: { en: "Sign Out of All Accounts", pt: "Terminar Sessão em Todas as Contas" },

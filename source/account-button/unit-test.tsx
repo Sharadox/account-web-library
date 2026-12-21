@@ -5,11 +5,16 @@ import { AccountButton } from "@sharadox/account-web-library/account-button";
 
 afterEach(cleanup);
 
-test("signed out: the Account button, leading to the Authentication page", async () => {
+test("signed out: the Sign In button, leading to the Authentication page", async () => {
   await act(async () =>
     render(<AccountButton locale="en" href="/en/authentication" signedIn={Promise.resolve(false)} />),
   );
-  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/en/authentication");
+  expect(screen.getByRole("link", { name: "Sign In" }).getAttribute("href")).toBe("/en/authentication");
+  cleanup();
+  await act(async () =>
+    render(<AccountButton locale="pt" href="/pt/authentication" signedIn={Promise.resolve(false)} />),
+  );
+  expect(screen.getByRole("link", { name: "Iniciar Sessão" }).getAttribute("href")).toBe("/pt/authentication");
 });
 
 test("signed in, or not known yet: nothing", async () => {
@@ -21,7 +26,7 @@ test("signed in, or not known yet: nothing", async () => {
   await act(async () =>
     render(<AccountButton locale="pt" href="/pt/authentication" signedIn={Promise.resolve(true)} />),
   );
-  expect(screen.queryByRole("link", { name: "Conta" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Iniciar Sessão" })).toBeNull();
 });
 
 const navigation = vi.hoisted(() => ({ path: "/en/services", search: "x=1" }));
@@ -43,7 +48,7 @@ test("asked to, it leads back here after signing in: this page's whole address (
     ),
   );
   const here = `${location.origin}/en/services?x=1`;
-  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Sign In" }).getAttribute("href")).toBe(
     `https://development.account.luispiresdecor.com/en/authentication?return=${encodeURIComponent(here)}`,
   );
   // A relative Authentication page keeps its own query, and the address follows the page as it changes.
@@ -55,7 +60,7 @@ test("asked to, it leads back here after signing in: this page's whole address (
     render(<AccountButton locale="en" href="/en/authentication?add" signedIn={Promise.resolve(false)} returnHere />),
   );
   // On this same site, the way back is a path: it never depends on which host the page was reached by.
-  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Sign In" }).getAttribute("href")).toBe(
     `/en/authentication?add=&return=${encodeURIComponent("/en/portfolio")}`,
   );
 });
@@ -67,5 +72,5 @@ test("on the Authentication page itself, nothing to come back to: the plain addr
   await act(async () =>
     render(<AccountButton locale="en" href="/en/authentication" signedIn={Promise.resolve(false)} returnHere />),
   );
-  expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/en/authentication");
+  expect(screen.getByRole("link", { name: "Sign In" }).getAttribute("href")).toBe("/en/authentication");
 });

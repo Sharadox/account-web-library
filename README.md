@@ -597,7 +597,7 @@ locale)`, `AccountTheme({ theme })`.
 - An account under a Ban (or any Prohibition) uses the same pages and navigation as any other: a section it may not
   read shows a notice, a control it may not use is disabled with a tip. The Punishments area (`/<locale>/punishments`)
   is where every account sees its Punishments and asks for Punishment Reviews.
-- `AccountButton({ locale, href, signedIn: Promise<boolean>, returnHere? })`: "Account", before the site's main action button,
+- `AccountButton({ locale, href, signedIn: Promise<boolean>, returnHere? })`: "Sign In" ("Iniciar Sessão"), before the site's main action button,
   only when signed out; with `returnHere`, its link carries this page's whole address (path and query) as `return`
   (`usePageAddress()`, `/page-address`; `withReturn(href, here)`), so signing in comes back here. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
@@ -607,7 +607,7 @@ addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right 
 inboxHref })`.
 - **On the domain's other sites** (the company's main site, one sign-in for the whole domain):
   `RemoteAccountButton({ locale, address })` and `RemoteAccountBar({ locale, address, words })` (`/remote-account`)
-  are the same Account button, bell and Avatar menu, read from the account site at `address` (its origin on the same
+  are the same Sign In button, bell and Avatar menu, read from the account site at `address` (its origin on the same
   branch) with the browser's cookies, and every change sent to it: `REMOTE_ACCOUNT_PATH` lists its session routes
   (`/api/session/read`, `/account/switch`, `/sign-out`, `/communication/list`, `/read`, `/delete`; changes are POSTs
   of JSON as plain text, so no preflight). The account site answers them with `answerSession(request, origins,

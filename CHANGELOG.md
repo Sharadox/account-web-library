@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.26.0
+
+The bar's signed-out button reads "Sign In" ("Iniciar Sessão"), its accessible name too, on the account site (AccountButton) and the domain's other sites (RemoteAccountButton); its link and way back are unchanged (owner's decision, 2026-12-21). ACCOUNT_WORDS.account.signIn is "Iniciar Sessão" in Portuguese, like Terminar Sessão; ACCOUNT_WORDS.menu.account, no longer used, is gone.
+
 ## 0.25.1
 
 One copy of interface-web-library with the sites (0.4.0-development.40), so its notifications reach their provider; the Account button on the Authentication page itself carries no way back.
