@@ -532,7 +532,11 @@ sub-Application's through `setUpSubApplication`'s `previewAccounts`, with their 
 
 The account's interface, rendered by the site's thin routes: a company brings only its look (`AccountTheme`), its
 words for its own identifiers and its server actions (passed as props; each answers `ScreenAnswer` from
-`/screen-action/type`, `null` once done or `{ reason, retryAfterSeconds? }`). The rules every screen follows:
+`/screen-action/type`, `null` once done or `{ reason, retryAfterSeconds? }`). The generic screen helpers live in
+`@sharadox/interface-web-library` (`screen-action`, `optimistic-list`, `page`, `paged-list`, `page-sentinel`,
+`editable-field`, `identifier-words`), so every application uses them; this library's modules of the same names
+re-export them, `useScreenAction(locale)` and `EditablePanel({ locale, way?, … })` with the account system's words and
+its `WayButton`, so nothing that imports them from here changes. The rules every screen follows:
 
 - **Speed:** nothing awaits all the data. Data props are unawaited Promises (`Promise<T>`), each read inside its own
   `Suspense`; the fallback is the real card without the data (labels and buttons at once, a value skeleton the size
