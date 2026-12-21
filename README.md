@@ -181,7 +181,7 @@ identifiers and a type id column), checked at commit by `type_count_check` (`exa
 `at-most-one`). Communications and branches are rows of identifiers (`/identifier-row`
 `identifierRowId(database, table, identifier)` adds one the first time it is used; `findIdentifierRowId` only looks);
 the only nullable columns are the audit columns `created_by`, `last_updated_at` and `last_updated_by`. Files:
-`/file-type` `FILE_TYPES`, `FILE_USES`. Inactivity: `/inactivity-warning-stage` `INACTIVITY_WARNING_STAGES`. Languages
+`/file-type` `FILE_TYPES`, `FILE_USES`, `ACCOUNT_FILE_AREA`. Inactivity: `/inactivity-warning-stage` `INACTIVITY_WARNING_STAGES`. Languages
 are BCP 47 rows of `language` (`/language` `DEFAULT_LANGUAGE` `"en"`, `languageIdentifier` (the stored form, `pt-PT` →
 `pt-pt`), `canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
 requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a region can't be avoided)). Every table, function
@@ -391,12 +391,16 @@ maximumPixels? })` → `{ accepted: true, contentType, extension, width, height 
   `foreignObject`, entities or a DOCTYPE, `javascript:` or `data:` addresses are refused. No paid scanner. Pieces:
   `/image-type` `sniffImageType`, `/image-end` `findImageEnd`, `/foreign-signature` `findForeignSignature`,
   `/svg-check` `checkSvg`.
+- **The file modules live in `@sharadox/file-web-library`** (since 0.27.0): `/amazon-s3-file-storage`, `/branch-check`,
+  `/file-key`, `/file-storage/type`, `/foreign-signature`, `/image-end`, `/image-type`, `/memory-file-storage`,
+  `/svg-check`, `/test-image` and `/upload-check` re-export it under the same names, so these imports keep working;
+  new code imports from file-web-library, whose README has the full API (HEIC and PDF checks, presigned uploads).
 - `/file-record`: `insertFile(database, { applicationId, branch, area, thing, contentType, extension, byteSize })` →
   `{ fileId, key }` (its type and use become rows of their tables), `readFiles(database, { fileIds } | { branch } | { applicationId })` →
   `StoredFile[]` with their keys, `deleteBranchRow(database, branch)`.
 - `/file-delete`: `removeFiles(server, { fileIds })` → objects deleted and confirmed gone first, then the rows that
   point to them and the `file` rows (refused `file-storage` when an object stays). `/file-sweep`:
-  `sweepOrphanFiles(server, { now? })` deletes objects under the server's branch with no `file` row, older than a day.
+  `sweepOrphanFiles(server, { now? })` deletes objects under the server's branch's account area (`<branch>/account/`, `ACCOUNT_FILE_AREA`) with no `file` row, older than a day.
   `/branch-file-delete`: `deleteBranchFiles(server, { branch })` → for a deleted branch, its file rows through
   `removeFiles`, then any objects left under its prefix, then the branch's row (refuses `index`, `development` and the server's own branch:
   `branch-invalid`, `branch-protected`, `file-storage`).
@@ -511,7 +515,8 @@ Punishment's Roles, a Rule's Punishments) choose from what is loaded of it.
 `/one-time-code` (`createOneTimeCode`, `hashOneTimeCode`, `matchesOneTimeCode`), `/totp` (`createTotpSecret`,
 `totpCode`, `verifyTotp`, `totpUri`), `/base-32`, `/secret-derive` (`deriveSecret`, HKDF-SHA-256),
 `/secret-encrypt` (`encryptSecret`, `decryptSecret`), `/file-key`,
-`/file-storage/type` (`put`, `get`, `delete`, `list(prefix)` → `{ key, lastModified }[]`), `/memory-file-storage`
+`/file-storage/type` (`put`, `get`, `copy`, `remove`, `list(prefix)` → `{ key, lastModified, byteSize }[]`,
+`createUploadAddress`, `createReadAddress`), `/memory-file-storage`
 (`createMemoryFileStorage({ now? })`), `/amazon-s3-file-storage` (`createAmazonS3FileStorage({ bucket, region?,
 roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/email-channel` (`createEmailChannel({
 sender, from, design, siteAddress, logos? })` → `ContactChannel { send, communicate }`; Communications: `contact-added`,

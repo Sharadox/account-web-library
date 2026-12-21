@@ -2,6 +2,12 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.28.0
+
+The file modules moved to @sharadox/file-web-library: /amazon-s3-file-storage, /branch-check, /file-key, /file-storage/type, /foreign-signature, /image-end, /image-type, /memory-file-storage, /svg-check, /test-image and /upload-check now re-export it, under the same names, so imports from here keep working. They come with what it added: HEIC and PDF checks (only when asked for: checkUpload still accepts the images a browser shows by default), and FileStorage's copy, createUploadAddress and createReadAddress (a storage of one's own must now have them) with each listed object's byteSize. The S3 client and sharp now come through file-web-library.
+
+The orphan sweep, a branch's file deletion and the test data reset now list and delete only under `<branch>/account/` (`ACCOUNT_FILE_AREA`, `fileAreaPrefix`), never the whole `<branch>/`: another application of the domain sharing the bucket (the platform's `<branch>/platform/…`) keeps its objects.
+
 ## 0.27.0
 
 Sub-Applications (migration 0017-sub-application, table sub_application): a person's sign-in on the parent Application works for a sub-Application's Actions (may), setUpSubApplication declares one (idempotent, with its Roles, Ban Role and preview accounts; prepareAccountSystem's subApplications), and a sign-up gives every sub-Application's Index Role. asActor sets the actor of every schema whose rows reference Application Accounts. One bell for an Application, its parent and their sub-Applications (each Communication with its applicationIdentifier). exportAccount takes contributions from other Applications. readVerifiedEmails. Transactions come from database-web-library's `inTransaction` (`transaction`, 0.7.0): the own `database-transaction` module is gone (nothing outside imported it).

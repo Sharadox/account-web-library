@@ -60,13 +60,18 @@ test("everything goes (accounts, Applications, Punishments, files and their obje
     accountId: bea.id,
     now: Date.now(),
   });
-  // An object with no row left under the branch's prefix goes too; another branch's stays.
+  // An object with no row left under the branch's account area goes too; another branch's stays, and so does another
+  // application's in the same bucket (another area).
   await context.server.fileStorage.put("development/account/avatar/lost.png", png, "image/png");
   await context.server.fileStorage.put("other.development/account/avatar/kept.png", png, "image/png");
+  await context.server.fileStorage.put("development/platform/item-photo/kept.jpg", png, "image/jpeg");
 
   expect(await resetAccountSystem(context.server)).toEqual({ reset: true, files: 1, objects: 1 });
   expect(await counts()).toEqual(before);
-  expect([...context.server.fileStorage.objects.keys()]).toEqual(["other.development/account/avatar/kept.png"]);
+  expect([...context.server.fileStorage.objects.keys()].sort()).toEqual([
+    "development/platform/item-photo/kept.jpg",
+    "other.development/account/avatar/kept.png",
+  ]);
   // The same accounts again, made new.
   expect(await prepareAccountSystem(context.server, { owner, rules, previewAccounts })).toEqual({
     ownerAccountId: expect.not.stringMatching(prepared.ownerAccountId),
@@ -88,7 +93,7 @@ test("never on index; and a file whose object won't go keeps every row", async (
   expect(await resetAccountSystem(stuck)).toEqual({ reset: false, reason: "file-storage" });
   expect((await counts()).account).toBe(1);
   // An object under the prefix that won't go.
-  await context.server.fileStorage.put("development/lost.png", png, "image/png");
+  await context.server.fileStorage.put("development/account/lost.png", png, "image/png");
   const stubborn = {
     ...context.server,
     fileStorage: {

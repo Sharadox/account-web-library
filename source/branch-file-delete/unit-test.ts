@@ -21,8 +21,11 @@ test("deletes a branch's files (objects first, then rows), then any object left 
   const kept = await createTestFile(server, { applicationId });
   const near = await createTestFile(server, { applicationId, branch: "x.development-two" });
   await server.fileStorage.put(orphan, new Uint8Array([1]), "image/png");
+  // Another application's object in the same bucket (another area) is left to it.
+  const platform = "x.development/platform/item-photo/01900000-0000-7000-8000-000000000009.jpg";
+  await server.fileStorage.put(platform, new Uint8Array([1]), "image/jpeg");
   expect(await deleteBranchFiles(server, { branch: "x.development" })).toEqual({ deleted: true, files: 2, objects: 1 });
-  expect([...server.fileStorage.objects.keys()].sort()).toEqual([kept.key, near.key].sort());
+  expect([...server.fileStorage.objects.keys()].sort()).toEqual([kept.key, near.key, platform].sort());
   expect(await server.database.selectFrom("file").select("id").orderBy("id").execute()).toEqual(
     [{ id: kept.fileId }, { id: near.fileId }].sort((a, b) => a.id.localeCompare(b.id)),
   );

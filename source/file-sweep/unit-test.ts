@@ -12,7 +12,7 @@ afterEach(() => context.close());
 
 const DAY = 86_400_000;
 
-test("deletes the server branch's objects older than a day that no file row has", async () => {
+test("deletes the objects of the server branch's account area older than a day that no file row has", async () => {
   const { server } = context;
   const { fileStorage } = server;
   expect(await sweepOrphanFiles(server)).toBe(0);
@@ -27,17 +27,20 @@ test("deletes the server branch's objects older than a day that no file row has"
   const orphan = "development/account/avatar/01900000-0000-7000-8000-000000000000.png";
   const recent = "development/account/avatar/01900000-0000-7000-8000-000000000001.png";
   const renamed = kept.key.replace(/\.png$/, ".gif");
-  const strange = "development/notes";
+  const strange = "development/account/notes";
+  // Another application's object in the same bucket (another area) is never swept from here.
+  const platform = "development/platform/item-photo/01900000-0000-7000-8000-000000000003.jpg";
   const foreign = "x.development/account/avatar/01900000-0000-7000-8000-000000000002.png";
   await put(orphan, 0);
   await put(recent, DAY);
   await put(renamed, 0);
   await put(strange, 0);
   await put(foreign, 0);
+  await put(platform, 0);
   fileStorage.modified.set(kept.key, new Date(0));
   expect(await sweepOrphanFiles(server, { now: DAY + 1_000 })).toBe(3);
-  expect([...fileStorage.objects.keys()].sort()).toEqual([kept.key, otherBranch.key, foreign, recent].sort());
+  expect([...fileStorage.objects.keys()].sort()).toEqual([kept.key, otherBranch.key, foreign, platform, recent].sort());
   expect(await sweepOrphanFiles(server)).toBe(1);
   expect(await sweepOrphanFiles(server)).toBe(0);
-  expect([...fileStorage.objects.keys()].sort()).toEqual([kept.key, otherBranch.key, foreign].sort());
+  expect([...fileStorage.objects.keys()].sort()).toEqual([kept.key, otherBranch.key, foreign, platform].sort());
 });
