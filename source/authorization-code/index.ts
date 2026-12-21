@@ -1,5 +1,5 @@
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import type { Kysely } from "kysely";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";

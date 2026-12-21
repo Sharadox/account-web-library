@@ -6,7 +6,7 @@ import type {
 } from "@sharadox/account-web-library/application-language/type";
 import type { LanguageRow } from "@sharadox/account-web-library/language-list/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { DEFAULT_LANGUAGE } from "@sharadox/account-web-library/language";
 import { findLanguage } from "@sharadox/account-web-library/language-list";
 

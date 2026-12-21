@@ -3,7 +3,7 @@ import type { SubApplicationSetUp } from "@sharadox/account-web-library/sub-appl
 import { BAN_PUNISHMENT, BAN_ROLE } from "@sharadox/account-web-library/account-application";
 import { setActionWays } from "@sharadox/account-web-library/action";
 import { setApplicationLanguages } from "@sharadox/account-web-library/application-language";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { addLanguage } from "@sharadox/account-web-library/language-add";
 import { findOrCreatePreparedAccount } from "@sharadox/account-web-library/prepared-account";

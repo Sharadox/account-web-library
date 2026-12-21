@@ -4,7 +4,7 @@ import type {
   AuthenticatorApplicationSetUp,
 } from "@sharadox/account-web-library/authenticator-application-set-up/type";
 import { decodeBase32, encodeBase32 } from "@sharadox/account-web-library/base-32";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { openTicket, sealTicket } from "@sharadox/account-web-library/sealed-ticket";
 import { encryptSecret } from "@sharadox/account-web-library/secret-encrypt";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";

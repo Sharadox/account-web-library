@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import type { IdentifierSet } from "@sharadox/account-web-library/identifier-set/type";
 import { claimIdentifier } from "@sharadox/account-web-library/identifier-claim";
 

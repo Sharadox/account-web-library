@@ -8,7 +8,7 @@ import type {
   OwnedApplication,
 } from "@sharadox/account-web-library/application/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { removeFiles } from "@sharadox/account-web-library/file-delete";
 import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-identifier-check";
 import { readPage } from "@sharadox/account-web-library/page";

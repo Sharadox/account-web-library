@@ -2,7 +2,7 @@ import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccessCreate, CreatedAccess } from "@sharadox/account-web-library/access-create/type";
 import { createAccessToken } from "@sharadox/account-web-library/access-token";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { accessTypeTable, isAccessType } from "@sharadox/account-web-library/access-type";
 import { wayTables } from "@sharadox/account-web-library/way";
 

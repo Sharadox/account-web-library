@@ -3,7 +3,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import { ACCESS_TYPES, accessTypeOf, accessTypeTable, isAccessType } from "@sharadox/account-web-library/access-type";
 import type { AccessType } from "@sharadox/account-web-library/access-type/type";
 import type { AccessTypeSet } from "@sharadox/account-web-library/access-type-set/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 
 /**
  * Switches an Access of the account to a type (any Access, a sign-in's too, to any of the three), in one transaction:

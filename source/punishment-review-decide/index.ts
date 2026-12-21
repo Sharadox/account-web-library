@@ -1,6 +1,6 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { communicate } from "@sharadox/account-web-library/communication";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import type { PunishmentReviewDecideResult } from "@sharadox/account-web-library/punishment-review-decide/type";
 import { isUuid } from "@sharadox/account-web-library/uuid-check";
 

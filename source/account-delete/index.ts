@@ -1,5 +1,5 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import type { AccountDelete } from "@sharadox/account-web-library/account-delete/type";
 import { deleteApplication } from "@sharadox/account-web-library/application";
 import { removeAvatar } from "@sharadox/account-web-library/avatar-set";

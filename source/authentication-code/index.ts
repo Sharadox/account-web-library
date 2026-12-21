@@ -8,7 +8,7 @@ import {
   AUTHENTICATION_CODE_ATTEMPTS,
   AUTHENTICATION_CODE_LIFETIME_SECONDS,
 } from "@sharadox/account-web-library/authentication-code-timing";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { createOneTimeCode, hashOneTimeCode, matchesOneTimeCode } from "@sharadox/account-web-library/one-time-code";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 

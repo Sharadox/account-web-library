@@ -3,7 +3,7 @@ import type { AccountAction, AccountActionWay } from "@sharadox/account-web-libr
 import { setActionWays } from "@sharadox/account-web-library/action";
 import { setApplicationLanguages } from "@sharadox/account-web-library/application-language";
 import { addLanguage } from "@sharadox/account-web-library/language-add";
-import { inTransaction } from "@sharadox/account-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { INDEX_ROLE, findOrCreateRole, setRoleWay } from "@sharadox/account-web-library/role";
 import { WAYS } from "@sharadox/account-web-library/way";
