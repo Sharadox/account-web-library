@@ -19,6 +19,9 @@ import {
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { migrateAccountSystem } from "@sharadox/account-web-library/account-system-migrate";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
+import { createHash } from "node:crypto";
+import { auditMigration } from "@sharadox/database-web-library/audit-migration";
+import { typeCountMigration } from "@sharadox/database-web-library/type-count-migration";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
 beforeEach(async () => (memory = await createTestAccountDatabase()));
@@ -3066,4 +3069,45 @@ test("a database made fresh ends exactly as one carried over by 0016", async () 
   } finally {
     await old.close();
   }
+});
+
+test("every migration keeps the SQL it was applied with: its checksum never changes", () => {
+  expect(
+    Object.fromEntries(
+      accountMigrations.map(({ name, sql: text }) => [name, createHash("sha256").update(text).digest("hex")]),
+    ),
+  ).toEqual({
+    "0001-account-model": "d0eeaeeadefecf13e84b929d837cf71591cdd178d5b278e63f191c00f21baf0f",
+    "0002-punishment-and-identifier": "28f2e8bc1f848372b78e800f83aa03907928be366c5315fc1806038c032bdb81",
+    "0003-language-and-kind": "d5708db7800f7fe9db56c879288f354e16a0a90be0ec0c005de6c2b12c0f2bbe",
+    "0004-communication-type-and-contact": "e0f29ede41fcc46fa7679503bd9741d9eac1490343602844ba69cc2567f91b68",
+    "0005-index-schema": "3101e4fd482dd39660d3dac69aa507144e1ebab7397e273ddd4f9b7f53ebc806",
+    "0006-punishment-lifted": "cceb7e6aa52e60684d69e9513d0ad742ed7f6ad2040e083bf465f2aa78572a21",
+    "0007-role-and-way": "221fbf46d270b51747ac95df4cfe9f63c052c484d1401eab17855c78c2d1a8be",
+    "0008-audit-everywhere": "05bb68dc9b4b3e5c17f443c3cd1805d736be9de0d78036ad16f9298eebbc65d5",
+    "0009-granular-punishment-actions": "563775e47bdc582d085190bd78023775dab4d34f37523b5e59701c2522bfde83",
+    "0010-audit-column-rename": "5a21fb7cbe37bfb2160be258dcc8e90b571f3178957a6a8df92d590e08751af4",
+    "0011-ban-exception-add": "5d92f9c47f14b1dac2e16956138b67b08b4eb841c7007c2f28b65831e55bce89",
+    "0012-access-kind": "158626279c722cf379c8a3a6a721a1943c4d09283f91a46861a1bde91d065c77",
+    "0013-type-table": "8d84fe6cc52b393214349a02e00877065cc6929ba8f74d90e3de39c22215ab97",
+    "0014-access-type-authentication": "139dd0908d7f0d47b2791f19d50c4513fc48495c637f2e4c7636c4f32ad8d7f5",
+    "0015-language-record": "7e26619b246cbc6d38b3bb32c38449a0d10ba27096b3f5c7e1157c2d28ac120f",
+    "0016-account-schema": "80e79556eb976dab9920b9f17f33b4e268112e1f0d5cd2964d31e2c487ae49ce",
+  });
+});
+
+test("the schema helpers write the account system's own audit and type count functions: a fresh database's catalog stays the same", async () => {
+  const before = await catalog(memory.database);
+  await migrate(
+    memory.database,
+    [
+      {
+        name: "0001-schema-helpers",
+        sql: `${auditMigration({ schema: "account", actorTable: "application_account" })}${typeCountMigration("account")}`,
+      },
+    ],
+    { table: "schema_helper_migration" },
+  );
+  await sql`drop table schema_helper_migration`.execute(memory.database);
+  expect(await catalog(memory.database)).toEqual(before);
 });

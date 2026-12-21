@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.26.1
+
+Its migrations build their type tables and checks with database-web-library 0.6's schema helpers (`createTypeTable`, `createTypeCheck`), which write the same SQL: every migration's checksum is pinned by a test, and the helpers' audit and type count functions applied to a fresh database leave its catalog unchanged. No change in behavior.
+
 ## 0.26.0
 
 The bar's signed-out button reads "Sign In" ("Iniciar Sessão"), its accessible name too, on the account site (AccountButton) and the domain's other sites (RemoteAccountButton); its link and way back are unchanged (owner's decision, 2026-12-21). ACCOUNT_WORDS.account.signIn is "Iniciar Sessão" in Portuguese, like Terminar Sessão; ACCOUNT_WORDS.menu.account, no longer used, is gone.

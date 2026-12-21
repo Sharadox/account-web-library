@@ -12,8 +12,8 @@ importers:
         specifier: ^3.1177.0
         version: 3.1177.0
       '@sharadox/database-web-library':
-        specifier: 0.1.0-development.14
-        version: 0.1.0-development.14(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
+        specifier: 0.6.0-development.50
+        version: 0.6.0-development.50(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
       '@sharadox/email-web-library':
         specifier: 0.9.0-development.78
         version: 0.9.0-development.78
@@ -809,8 +809,8 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@sharadox/database-web-library@0.1.0-development.14':
-    resolution: {integrity: sha512-23WCyEKQxPwhkYFbMmABtiM89FsLnxravmMF1U+dWr96rpwuyXjKclFexWm8Xa66QntaCgb2swUfJzxKh/CwDw==}
+  '@sharadox/database-web-library@0.1.0-development.9':
+    resolution: {integrity: sha512-wZk9mxfnL+Kfo1V/XenS7x5XckPdq7w8sk2KR52Jk65TPhs0erx5F8eGwvGg8SnMTcMZfkNSBmzeFaAyFkGaZg==}
     engines: {node: '>=26'}
     peerDependencies:
       '@electric-sql/pglite': ^0.5.16
@@ -821,8 +821,8 @@ packages:
       eslint:
         optional: true
 
-  '@sharadox/database-web-library@0.1.0-development.9':
-    resolution: {integrity: sha512-wZk9mxfnL+Kfo1V/XenS7x5XckPdq7w8sk2KR52Jk65TPhs0erx5F8eGwvGg8SnMTcMZfkNSBmzeFaAyFkGaZg==}
+  '@sharadox/database-web-library@0.6.0-development.50':
+    resolution: {integrity: sha512-jdZBIDb7skK++QyUri/sVfNpPR0cZ4Z4z0yvhAJxePS7PGaqNx++hMx8hiYoAM818ax3Gd+i9FqrzSdMS3punw==}
     engines: {node: '>=26'}
     peerDependencies:
       '@electric-sql/pglite': ^0.5.16
@@ -2074,6 +2074,10 @@ packages:
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
 
+  uuid@14.0.3:
+    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
+    hasBin: true
+
   vite@8.3.8:
     resolution: {integrity: sha512-LzOn3h9rG/0vhLdXrV4yJ4QFA9eEoqCl+Yx+kGJd7aB9w6nfNgVHKSYwLPZUHrz4ZGa+t+kXjV9itvcHDLQouA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -2915,10 +2919,8 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@sharadox/database-web-library@0.1.0-development.14(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
+  '@sharadox/database-web-library@0.1.0-development.9(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
     dependencies:
-      '@aws-sdk/client-s3': 3.1177.0
-      '@aws-sdk/credential-providers': 3.1177.0
       '@neondatabase/serverless': 1.2.1
       '@sharadox/web-library': 0.11.1
       kysely: 0.28.20
@@ -2927,11 +2929,14 @@ snapshots:
       '@electric-sql/pglite': 0.5.16
       eslint: 9.39.5
 
-  '@sharadox/database-web-library@0.1.0-development.9(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
+  '@sharadox/database-web-library@0.6.0-development.50(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
     dependencies:
+      '@aws-sdk/client-s3': 3.1177.0
+      '@aws-sdk/credential-providers': 3.1177.0
       '@neondatabase/serverless': 1.2.1
       '@sharadox/web-library': 0.11.1
       kysely: 0.28.20
+      uuid: 14.0.3
       zod: 4.6.7
     optionalDependencies:
       '@electric-sql/pglite': 0.5.16
@@ -4125,6 +4130,8 @@ snapshots:
   uri-js@4.4.1:
     dependencies:
       punycode: 2.3.1
+
+  uuid@14.0.3: {}
 
   vite@8.3.8(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1):
     dependencies:
