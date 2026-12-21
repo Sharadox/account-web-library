@@ -60,4 +60,16 @@ export interface AccountExport {
     endsAt: string | null;
     reviews: ExportedPunishmentReview[];
   }[];
+  /** What other Applications keep about the account (`AccountExportContribution`), in the order given. */
+  contributions: { applicationIdentifier: string; data: unknown }[];
+}
+
+/**
+ * What another Application (a sub-Application, such as a platform) keeps about an account, for the account's data
+ * download: plain JSON, never a secret, a token or a hash.
+ */
+export interface AccountExportContribution {
+  /** The Application whose data it is: the download shows it under this identifier. */
+  applicationIdentifier: string;
+  read: (question: { accountId: string; now: number }) => Promise<unknown>;
 }

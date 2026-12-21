@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.27.0
+
+Sub-Applications (migration 0017-sub-application, table sub_application): a person's sign-in on the parent Application works for a sub-Application's Actions (may), setUpSubApplication declares one (idempotent, with its Roles, Ban Role and preview accounts; prepareAccountSystem's subApplications), and a sign-up gives every sub-Application's Index Role. asActor sets the actor of every schema whose rows reference Application Accounts. One bell for an Application, its parent and their sub-Applications (each Communication with its applicationIdentifier). exportAccount takes contributions from other Applications. readVerifiedEmails.
+
 ## 0.26.1
 
 Its migrations build their type tables and checks with database-web-library 0.6's schema helpers (`createTypeTable`, `createTypeCheck`), which write the same SQL: every migration's checksum is pinned by a test, and the helpers' audit and type count functions applied to a fresh database leave its catalog unchanged. No change in behavior.

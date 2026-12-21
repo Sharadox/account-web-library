@@ -119,7 +119,7 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteCommunication, 
               {page.communications.map((communication) => (
                 <li key={communication.id} className={classNames(styles.item, !communication.readAt && styles.unread)}>
                   <span className={styles.text}>
-                    <span>{identifierWord(words, communication.identifier)}</span>
+                    <span>{identifierWord(words, communication.identifier, communication.applicationIdentifier)}</span>
                     <time dateTime={communication.createdAt}>{formatAccountTime(communication.createdAt, locale)}</time>
                   </span>
                   {!communication.readAt && (

@@ -30,7 +30,10 @@ test("migrates a database still in index (before 0016) from a connection that lo
   await migrate(memory.database, accountMigrations.slice(0, 15), { table: ACCOUNT_MIGRATION_TABLE });
   // What createDatabase({ schema: "account" }) gives every connection.
   await sql`set search_path to "account", "public"`.execute(memory.database);
-  expect(await migrateAccountSystem(memory.database)).toEqual(["account/0016-account-schema"]);
+  expect(await migrateAccountSystem(memory.database)).toEqual([
+    "account/0016-account-schema",
+    "account/0017-sub-application",
+  ]);
   const { rows } = await sql<{ path: string }>`select current_setting('search_path') as path`.execute(memory.database);
   expect(rows).toEqual([{ path: "account" }]);
   expect(await memory.database.selectFrom("account").select("id").execute()).toEqual([]);

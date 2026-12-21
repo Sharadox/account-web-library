@@ -11,6 +11,8 @@ export type ApplicationCommunicationCreate =
 /** A Communication in an account's bell: unread while `readAt` is null. Its words come from internationalization, by identifier. */
 export interface ApplicationCommunication {
   id: string;
+  /** The Application it is in (the bell shows its parent's and sub-Applications' too): its words are that Application's. */
+  applicationIdentifier: string;
   identifier: string;
   createdAt: Date;
   readAt: Date | null;

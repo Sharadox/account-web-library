@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
-import type { AccountExport } from "@sharadox/account-web-library/account-export/type";
+import type { AccountExport, AccountExportContribution } from "@sharadox/account-web-library/account-export/type";
 import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
 import { listAccesses } from "@sharadox/account-web-library/access-list";
 import { readEveryPage } from "@sharadox/account-web-library/page";
@@ -16,16 +16,22 @@ const isoOrNull = (date: Date | null) => (date === null ? null : date.toISOStrin
  * its Name, creation and last active day, Identifier, Emails, Authentication Methods, Accesses with their specific Authorizations, Roles given
  * by hand (the Index Role included), Applications owned,
  * the Communications in its bell, those it turned off, Avatar and the issued Punishments in force (with the Roles they give) and their
- * Reviews. Never a secret, a
- * token or a hash. Undefined for an account that doesn't exist.
+ * Reviews; and what other Applications keep about it (`contributions`, a sub-Application's data, each read with the
+ * account's id and `now`, under its Application's identifier: everything one download, GDPR article 15). Never a
+ * secret, a token or a hash. Undefined for an account that doesn't exist (no contribution is asked); a contribution
+ * that fails fails the download.
  *
  * @example
- * const data = await exportAccount(database, { accountId });
+ * const data = await exportAccount(database, { accountId, contributions: [{ applicationIdentifier: "platform", read: exportPlatformData }] });
  * return Response.json(data, { headers: { "Content-Disposition": 'attachment; filename="account.json"' } });
  */
 export async function exportAccount(
   database: Kysely<AccountDatabase>,
-  { accountId, now = Date.now() }: { accountId: string; now?: number },
+  {
+    accountId,
+    now = Date.now(),
+    contributions = [],
+  }: { accountId: string; now?: number; contributions?: readonly AccountExportContribution[] },
 ): Promise<AccountExport | undefined> {
   const account = await database
     .selectFrom("account")
@@ -178,6 +184,9 @@ export async function exportAccount(
           .orderBy("punishment_review.created_at")
           .orderBy("punishment_review.id")
           .execute();
+  const contributed = [];
+  for (const { applicationIdentifier, read } of contributions)
+    contributed.push({ applicationIdentifier, data: await read({ accountId, now }) });
   return {
     exportedAt: iso(new Date(now)),
     account: { name: account.name, createdAt: iso(account.created_at), lastActiveOn },
@@ -239,5 +248,6 @@ export async function exportAccount(
           decision: review.upheld === null ? null : { outcome: "upheld" as const, decidedAt: iso(review.decided_at!) },
         })),
     })),
+    contributions: contributed,
   };
 }

@@ -11,9 +11,27 @@ afterEach(cleanup);
 const page = (): BellPage => ({
   unread: 2,
   communications: [
-    { id: "1", identifier: "order-shipped", createdAt: "2026-11-25T10:00:00.000Z", readAt: null },
-    { id: "2", identifier: "contact-added", createdAt: "2026-11-24T10:00:00.000Z", readAt: null },
-    { id: "3", identifier: "contact-added", createdAt: "2026-11-23T10:00:00.000Z", readAt: "2026-11-23T11:00:00.000Z" },
+    {
+      id: "1",
+      applicationIdentifier: "example",
+      identifier: "order-shipped",
+      createdAt: "2026-11-25T10:00:00.000Z",
+      readAt: null,
+    },
+    {
+      id: "2",
+      applicationIdentifier: "example",
+      identifier: "contact-added",
+      createdAt: "2026-11-24T10:00:00.000Z",
+      readAt: null,
+    },
+    {
+      id: "3",
+      applicationIdentifier: "example",
+      identifier: "contact-added",
+      createdAt: "2026-11-23T10:00:00.000Z",
+      readAt: "2026-11-23T11:00:00.000Z",
+    },
   ],
 });
 
@@ -136,4 +154,12 @@ test("a closed bell ignores a load that comes late; counts over 99 are shortened
   cleanup();
   await setUp({ locale: "pt", unread: Promise.resolve(120) });
   expect(screen.getByText("99+")).toBeTruthy();
+});
+
+test("each worded by its own Application first: one bell holds the Communications of the domain's Applications", async () => {
+  await setUp({
+    words: { "contact-added": "An Email Was Added", "example.order-shipped": "Your Order Was Shipped" },
+  });
+  await act(async () => fireEvent.click(bell()));
+  expect(screen.getByText("Your Order Was Shipped")).toBeTruthy();
 });

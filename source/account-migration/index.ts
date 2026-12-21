@@ -1000,6 +1000,64 @@ const accountSchemaMigration = `
 `;
 
 /**
+ * 0017: sub-Applications. An Application may be a sub-Application of one other (its parent), one level deep: a
+ * person's sign-in Access of the parent works for the sub-Application's Actions (`may`), and a Punishment of the
+ * parent may give Roles of its sub-Applications (its Ban gives their Ban Roles), links that go when the
+ * sub-Application stops being one.
+ */
+const subApplicationMigration = `
+      create table sub_application (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        application_id uuid not null constraint sub_application_key unique references application (id) on delete cascade,
+        parent_application_id uuid not null references application (id) on delete cascade,
+        constraint sub_application_other check (application_id <> parent_application_id)
+      );
+      create index sub_application_parent on sub_application (parent_application_id);
+      select audit_columns('sub_application');
+      create function sub_application_one_level() returns trigger
+      language plpgsql set search_path = account as $$
+      begin
+        if exists (select 1 from sub_application where application_id = new.parent_application_id)
+          or exists (select 1 from sub_application where parent_application_id = new.application_id) then
+          raise exception 'an application is a sub-application of an application that is none, and has none of its own'
+            using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger sub_application_one_level before insert or update on sub_application
+        for each row execute function sub_application_one_level();
+      drop trigger punishment_role_same_application on punishment_role;
+      create function punishment_role_application() returns trigger
+      language plpgsql set search_path = account as $$
+      begin
+        if not exists (select 1 from punishment join role on role.id = new.role_id
+          where punishment.id = new.punishment_id and (role.application_id = punishment.application_id
+            or exists (select 1 from sub_application where sub_application.application_id = role.application_id
+              and sub_application.parent_application_id = punishment.application_id))) then
+          raise exception 'a punishment links only roles of its own application or of its sub-applications'
+            using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger punishment_role_application before insert or update on punishment_role
+        for each row execute function punishment_role_application();
+      create function sub_application_gone() returns trigger
+      language plpgsql set search_path = account as $$
+      begin
+        if tg_op = 'UPDATE' and old.application_id = new.application_id
+          and old.parent_application_id = new.parent_application_id then
+          return null;
+        end if;
+        delete from punishment_role
+          where role_id in (select id from role where application_id = old.application_id)
+          and punishment_id in (select id from punishment where application_id = old.parent_application_id);
+        return null;
+      end $$;
+      create trigger sub_application_gone after delete or update on sub_application
+        for each row execute function sub_application_gone();
+`;
+
+/**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
  * warnings, and files under their git branch (`0002-punishment-and-identifier`), then languages (each Application's
@@ -2335,6 +2393,12 @@ export const accountMigrations: Migration[] = [
     // fresh runs every migration and ends the same.
     name: "0016-account-schema",
     sql: accountSchemaMigration,
+  },
+  {
+    // Sub-Applications (the platform of a domain whose account site's sign-in works there too): see
+    // subApplicationMigration.
+    name: "0017-sub-application",
+    sql: subApplicationMigration,
   },
 ];
 

@@ -7,6 +7,9 @@ import { createApplication } from "@sharadox/account-web-library/application";
 import { listRules } from "@sharadox/account-web-library/rule";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
+import { resetAccountSystem } from "@sharadox/account-web-library/account-system-reset";
+import { listAccountRoles } from "@sharadox/account-web-library/role";
+import { readEveryPage } from "@sharadox/account-web-library/page";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
 let context: TestServer;
@@ -91,4 +94,39 @@ test("refuses an Application owned by another account", async () => {
   await expect(prepareAccountSystem(context.server, { owner, rules: [] })).rejects.toThrow(
     'the Application "example" has another owner',
   );
+});
+
+test("the sub-Applications it hosts the sign-in of, with their preview accounts' Roles: back after a test data reset", async () => {
+  const subApplications = [
+    {
+      identifier: "platform",
+      parentIdentifier: "example",
+      actions: [{ identifier: "job", ways: { read: { requiresAuthentication: false } } }],
+      roles: [{ identifier: "upholsterer", actions: { job: ["read" as const] } }],
+      previewAccounts: [
+        { name: "Upholsterer", identifier: "upholsterer", email: "upholsterer@example.com", roles: ["upholsterer"] },
+      ],
+    },
+  ];
+  const roles = async () => {
+    const { database } = context.server;
+    const account = await database
+      .selectFrom("account_contact")
+      .innerJoin("email", "email.contact_id", "account_contact.contact_id")
+      .select("account_contact.account_id")
+      .where("email.address", "=", "upholsterer@example.com")
+      .executeTakeFirstOrThrow();
+    return (
+      await readEveryPage((page) =>
+        listAccountRoles(database, { accountId: account.account_id, includeIndex: true, ...page }),
+      )
+    ).map(({ applicationIdentifier, roleIdentifier }) => `${applicationIdentifier}.${roleIdentifier}`);
+  };
+  await prepareAccountSystem(context.server, { owner, rules: [], previewAccounts, subApplications });
+  const seeded = ["example.index", "platform.index", "platform.upholsterer"];
+  expect(await roles()).toEqual(seeded);
+  expect(await resetAccountSystem(context.server)).toMatchObject({ reset: true });
+  await prepareAccountSystem(context.server, { owner, rules: [], previewAccounts, subApplications });
+  expect(await roles()).toEqual(seeded);
+  expect(await identifiers()).toEqual(["ana", "bea", "upholsterer"]);
 });

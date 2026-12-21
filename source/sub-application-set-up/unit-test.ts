@@ -1,0 +1,252 @@
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
+import { createAccess } from "@sharadox/account-web-library/access-create";
+import { readAccess } from "@sharadox/account-web-library/access-read";
+import { createAccount } from "@sharadox/account-web-library/account-create";
+import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { may } from "@sharadox/account-web-library/authorization-check";
+import { listAccountRoles } from "@sharadox/account-web-library/role";
+import { readEveryPage } from "@sharadox/account-web-library/page";
+import { setUpSubApplication } from "@sharadox/account-web-library/sub-application-set-up";
+import type { SubApplicationSetUp } from "@sharadox/account-web-library/sub-application-set-up/type";
+import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
+import { createTestServer } from "@sharadox/account-web-library/test-server";
+import type { TestServer } from "@sharadox/account-web-library/test-server/type";
+
+let context: TestServer;
+let owner: { accountId: string; contactId: string };
+beforeEach(async () => {
+  context = await createTestServer();
+  owner = await createTestAccount(context.server.database, "owner");
+  await setUpAccountApplication(context.server, { ownerAccountId: owner.accountId });
+});
+afterEach(() => context.close());
+
+const free = { requiresAuthentication: false } as const;
+
+const PLATFORM: SubApplicationSetUp = {
+  identifier: "platform",
+  parentIdentifier: "example",
+  actions: [
+    { identifier: "job", ways: { create: free, read: free, write: free, delete: { requiresAuthentication: true } } },
+    { identifier: "own-work", ways: { read: free } },
+  ],
+  roles: [
+    { identifier: "index", actions: { "own-work": ["read"] } },
+    { identifier: "upholsterer", actions: { job: ["read", "write"] } },
+  ],
+  languages: ["pt"],
+  previewAccounts: [
+    {
+      name: "Upholsterer",
+      identifier: "upholsterer",
+      email: "administration+upholsterer@sharadox.com",
+      roles: ["upholsterer"],
+    },
+  ],
+};
+
+/** May the account, signed in on the parent (a `human` Access of `example`), do this way of a platform Action? */
+const signedIn = async (accountId: string, actionIdentifier: string, way: "create" | "read" | "write" | "delete") => {
+  const { database } = context.server;
+  const { id: applicationId } = await database
+    .selectFrom("application")
+    .select("id")
+    .where("identifier", "=", "example")
+    .executeTakeFirstOrThrow();
+  const { token } = await createAccess(database, {
+    type: "human",
+    accountId,
+    applicationId,
+    authenticatedAt: new Date(),
+  });
+  const access = (await readAccess(database, { applicationIdentifier: "example", token }))!;
+  return may(database, { access, applicationIdentifier: "platform", actionIdentifier, way });
+};
+
+const rolesOf = async (accountId: string) =>
+  (await readEveryPage((page) => listAccountRoles(context.server.database, { accountId, includeIndex: true, ...page })))
+    .map(({ applicationIdentifier, roleIdentifier }) => `${applicationIdentifier}.${roleIdentifier}`)
+    .sort();
+
+test("sets up a sub-Application owned by its parent's owner: its Actions, Roles, Index and Ban Roles, languages and preview accounts", async () => {
+  const { database } = context.server;
+  const before = await createTestAccount(database, "before");
+  const { applicationId } = await setUpSubApplication(context.server, PLATFORM);
+  const application = await database
+    .selectFrom("application")
+    .innerJoin("sub_application", "sub_application.application_id", "application.id")
+    .innerJoin("application as parent", "parent.id", "sub_application.parent_application_id")
+    .select(["application.id", "application.owner_account_id", "parent.identifier as parent"])
+    .where("application.identifier", "=", "platform")
+    .executeTakeFirstOrThrow();
+  expect(application).toEqual({ id: applicationId, owner_account_id: owner.accountId, parent: "example" });
+  // Every account there was gets the Index Role; the preview account its Roles, and the parent's Index Role.
+  expect(await rolesOf(before.accountId)).toEqual(["platform.index"]);
+  const { account_id: upholsterer } = await database
+    .selectFrom("account_contact")
+    .innerJoin("email", "email.contact_id", "account_contact.contact_id")
+    .select("account_contact.account_id")
+    .where("email.address", "=", "administration+upholsterer@sharadox.com")
+    .executeTakeFirstOrThrow();
+  expect(await rolesOf(upholsterer)).toEqual(["example.index", "platform.index", "platform.upholsterer"]);
+  // The Roles permit what they declare, nothing more.
+  expect(await signedIn(before.accountId, "own-work", "read")).toEqual({ allowed: true });
+  expect(await signedIn(before.accountId, "job", "read")).toEqual({ allowed: false, reason: "authorization" });
+  expect(await signedIn(upholsterer, "job", "write")).toEqual({ allowed: true });
+  expect(await signedIn(upholsterer, "job", "delete")).toEqual({ allowed: false, reason: "authorization" });
+  // Its languages.
+  expect(
+    (
+      await database
+        .selectFrom("application_language")
+        .innerJoin("language", "language.id", "application_language.language_id")
+        .select("language.identifier")
+        .where("application_id", "=", applicationId)
+        .orderBy("language.identifier")
+        .execute()
+    ).map(({ identifier }) => identifier),
+  ).toEqual(["en", "pt"]);
+  // The parent's Ban gives the sub-Application's Ban Role: a banned account can't use it.
+  const rule = await createTestRule(database, {
+    applicationId: (
+      await database
+        .selectFrom("application")
+        .select("id")
+        .where("identifier", "=", "example")
+        .executeTakeFirstOrThrow()
+    ).id,
+    identifier: "spam",
+  });
+  await issueTestPunishment(database, { rule, contactIds: [before.contactId] });
+  expect(await signedIn(before.accountId, "own-work", "read")).toEqual({ allowed: false, reason: "prohibition" });
+});
+
+test("running it again changes nothing; a changed declaration changes what it declares and leaves the rest", async () => {
+  const { database } = context.server;
+  const { applicationId } = await setUpSubApplication(context.server, PLATFORM);
+  const count = async () =>
+    Promise.all(
+      (["action", "role", "account_role", "role_action_read", "role_action_write", "punishment_role"] as const).map(
+        async (table) => (await database.selectFrom(table).select("id").execute()).length,
+      ),
+    );
+  const counted = await count();
+  expect(await setUpSubApplication(context.server, PLATFORM)).toEqual({ applicationId });
+  expect(await count()).toEqual(counted);
+  // A Role defined in Account Settings stays; a declared Role's links become what it declares.
+  await database.insertInto("role").values({ application_id: applicationId, identifier: "manager" }).execute();
+  await setUpSubApplication(context.server, {
+    ...PLATFORM,
+    actions: [...PLATFORM.actions, { identifier: "stock", ways: { read: free } }],
+    roles: [PLATFORM.roles[0]!, { identifier: "upholsterer", actions: { job: ["read"], stock: ["read"] } }],
+  });
+  const upholsterer = (
+    await database
+      .selectFrom("account_contact")
+      .innerJoin("email", "email.contact_id", "account_contact.contact_id")
+      .select("account_contact.account_id")
+      .where("email.address", "=", "administration+upholsterer@sharadox.com")
+      .executeTakeFirstOrThrow()
+  ).account_id;
+  expect(await signedIn(upholsterer, "job", "write")).toEqual({ allowed: false, reason: "authorization" });
+  expect(await signedIn(upholsterer, "stock", "read")).toEqual({ allowed: true });
+  expect(
+    await database
+      .selectFrom("role")
+      .select("identifier")
+      .where("application_id", "=", applicationId)
+      .orderBy("identifier")
+      .execute(),
+  ).toEqual([{ identifier: "ban" }, { identifier: "index" }, { identifier: "manager" }, { identifier: "upholsterer" }]);
+});
+
+test("preview accounts only off production; an account made later gets the Index Roles of the parent and its sub-Applications", async () => {
+  const { database } = context.server;
+  await setUpSubApplication(
+    { ...context.server, application: { ...context.server.application, branch: "index" } },
+    PLATFORM,
+  );
+  expect(
+    await database
+      .selectFrom("email")
+      .select("address")
+      .where("address", "=", "administration+upholsterer@sharadox.com")
+      .execute(),
+  ).toEqual([]);
+  // Nothing declared yet but itself.
+  expect(
+    await setUpSubApplication(context.server, {
+      identifier: "empty",
+      parentIdentifier: "example",
+      actions: [],
+      roles: [],
+    }),
+  ).toEqual({ applicationId: expect.any(String) });
+  const { contactId } = await findOrCreateEmailContact(database, "later@example.com");
+  const later = await createAccount(database, {
+    name: "Later",
+    identifier: "later",
+    contactId,
+    applicationIdentifier: "example",
+  });
+  if (!later.created) throw new Error(later.reason);
+  expect(await rolesOf(later.accountId)).toEqual(["empty.index", "example.index", "platform.index"]);
+});
+
+test("refuses what it can't set up", async () => {
+  const { database } = context.server;
+  await expect(setUpSubApplication(context.server, { ...PLATFORM, parentIdentifier: "nowhere" })).rejects.toThrow(
+    'the parent Application "nowhere" is not set up',
+  );
+  await expect(setUpSubApplication(context.server, { ...PLATFORM, languages: ["not a language"] })).rejects.toThrow(
+    'the Application "platform" declares "not a language", which isn\'t a BCP 47 language',
+  );
+  await expect(
+    setUpSubApplication(context.server, { ...PLATFORM, roles: [{ identifier: "ban", actions: {} }] }),
+  ).rejects.toThrow('the Role "ban" is set up by itself');
+  await expect(
+    setUpSubApplication(context.server, {
+      ...PLATFORM,
+      roles: [{ identifier: "staff", actions: { stock: ["read"] } }],
+    }),
+  ).rejects.toThrow('the Role "staff" permits "stock:read", which isn\'t a declared way of a declared Action');
+  await expect(
+    setUpSubApplication(context.server, {
+      ...PLATFORM,
+      roles: [{ identifier: "staff", actions: { job: ["fly" as "read"] } }],
+    }),
+  ).rejects.toThrow('the Role "staff" permits "job:fly"');
+  await expect(
+    setUpSubApplication(context.server, {
+      ...PLATFORM,
+      previewAccounts: [{ name: "Ana", identifier: "ana", email: "ana@example.com", roles: ["unknown"] }],
+    }),
+  ).rejects.toThrow('the preview account "ana" is given "unknown", which isn\'t a declared Role');
+  // Another owner, another parent.
+  const other = await createTestAccount(database, "other");
+  await database.insertInto("application").values({ identifier: "shop", owner_account_id: other.accountId }).execute();
+  await expect(setUpSubApplication(context.server, { ...PLATFORM, identifier: "shop" })).rejects.toThrow(
+    'the Application "shop" has another owner',
+  );
+  await setUpSubApplication(context.server, PLATFORM);
+  await database.insertInto("application").values({ identifier: "site", owner_account_id: owner.accountId }).execute();
+  await expect(setUpSubApplication(context.server, { ...PLATFORM, parentIdentifier: "site" })).rejects.toThrow(
+    'the Application "platform" is a sub-Application of another',
+  );
+  // A parent without a Ban Punishment: nothing to give the Ban Role.
+  await database.insertInto("application").values({ identifier: "bare", owner_account_id: owner.accountId }).execute();
+  expect(
+    await setUpSubApplication(context.server, {
+      ...PLATFORM,
+      identifier: "bare-platform",
+      parentIdentifier: "bare",
+      previewAccounts: [],
+    }),
+  ).toEqual({ applicationId: expect.any(String) });
+  // Nothing half set up: a refusal leaves no trace of the declaration that failed.
+  expect(
+    await database.selectFrom("email").select("address").where("address", "=", "ana@example.com").execute(),
+  ).toEqual([]);
+});

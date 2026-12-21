@@ -14,8 +14,20 @@ afterEach(() => {
 });
 
 const communications = [
-  { id: "1", identifier: "contact-added", createdAt: "2026-12-05T10:00:00.000Z", readAt: null },
-  { id: "2", identifier: "order-shipped", createdAt: "2026-12-04T10:00:00.000Z", readAt: "2026-12-04T11:00:00.000Z" },
+  {
+    id: "1",
+    applicationIdentifier: "example",
+    identifier: "contact-added",
+    createdAt: "2026-12-05T10:00:00.000Z",
+    readAt: null,
+  },
+  {
+    id: "2",
+    applicationIdentifier: "example",
+    identifier: "order-shipped",
+    createdAt: "2026-12-04T10:00:00.000Z",
+    readAt: "2026-12-04T11:00:00.000Z",
+  },
 ];
 
 const inbox = (properties: Partial<CommunicationInboxProperties> = {}) => (
@@ -114,4 +126,19 @@ test("what a Role prohibits (marking as read, deleting) is disabled up front, wi
   await act(async () => render(withProhibitions(inbox(), ["communication", "write"], ["communication", "delete"])));
   for (const button of screen.getAllByRole("button", { name: /Mark as Read|Delete/ }))
     expect(isProhibited(button)).toBe(true);
+});
+
+test("each worded by its own Application first: one bell holds the Communications of the domain's Applications", async () => {
+  await act(async () =>
+    render(
+      inbox({
+        communications: Promise.resolve({
+          items: [{ ...communications[1]!, applicationIdentifier: "shop" }],
+          nextCursor: null,
+        }),
+        words: { "order-shipped": "Shipped", "shop.order-shipped": "Your Order Was Shipped" },
+      }),
+    ),
+  );
+  expect(within(screen.getByRole("article")).getByText("Your Order Was Shipped")).toBeTruthy();
 });
