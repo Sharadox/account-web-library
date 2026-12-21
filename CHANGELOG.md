@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.26.2
+
+The generic screen helpers moved to interface-web-library (screen-action, optimistic-list, page, paged-list, page-sentinel, editable-field, identifier-words); this library re-exports them from the same paths, useScreenAction(locale) and EditablePanel({ locale, way }) keeping the account system's words and WayButton, so nothing that imports them changes.
+
 ## 0.26.1
 
 Its migrations build their type tables and checks with database-web-library 0.6's schema helpers (`createTypeTable`, `createTypeCheck`), which write the same SQL: every migration's checksum is pinned by a test, and the helpers' audit and type count functions applied to a fresh database leave its catalog unchanged. No change in behavior.

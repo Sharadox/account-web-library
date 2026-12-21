@@ -1,5 +1,2 @@
-/** An item as shown: with a loader while its addition or removal is on its way. */
-export interface OptimisticItem<Item> {
-  item: Item;
-  pending: boolean;
-}
+/** Moved to `@sharadox/interface-web-library/optimistic-list/type`, re-exported here so nothing breaks. */
+export type * from "@sharadox/interface-web-library/optimistic-list/type";

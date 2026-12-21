@@ -1,6 +1,2 @@
-/**
- * The words of identifiers (Rules, Actions, Roles, Punishments, Communications) in
- * the reader's language, from the Application's own internationalization: `"<application identifier>.<identifier>"`
- * or `"<identifier>"` → its words.
- */
-export type IdentifierWords = Readonly<Record<string, string>>;
+/** Moved to `@sharadox/interface-web-library/identifier-words/type`, re-exported here so nothing breaks. */
+export type { IdentifierWords } from "@sharadox/interface-web-library/identifier-words/type";
