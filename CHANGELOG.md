@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.29.1
+
+qr-code-web-library 0.1.1's and file-web-library 0.1.2's development builds, both on interface-web-library 0.5.0 like this library, so a site holds one interface copy and one notification context.
+
 ## 0.29.0
 
 QrCode moved to @sharadox/qr-code-web-library: /qr-code re-exports its QrCode and QrCodeProperties under the same names, so imports from here keep working, drawn the same way. The qrcode package now comes through qr-code-web-library.
