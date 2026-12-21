@@ -165,3 +165,11 @@ test("rendered on the server: nothing yet, and nothing asked (the browser asks, 
   expect(html).not.toMatch(/<a |<button/);
   expect(requests).toEqual([]);
 });
+
+test("signed out, in Portuguese: Iniciar Sessão, leading to the account site's Authentication page and back here", async () => {
+  state = { accounts: null, unread: 0 };
+  await act(async () => render(<RemoteAccountButton locale="pt" address="https://account.example.com99" />));
+  expect(screen.getByRole("link", { name: "Iniciar Sessão" }).getAttribute("href")).toBe(
+    `https://account.example.com99/pt/authentication?return=${encodeURIComponent(`${location.origin}/en/services?x=1`)}`,
+  );
+});
