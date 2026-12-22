@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.0
+
+Agents sign in on development as test accounts through a known Authenticator Application secret: readTestAuthenticatorSecrets and testAuthenticatorCode (test-authenticator-secret), prepareTestAuthenticators (test-authenticator-prepare, never on index), and addAuthenticatorApplication (authenticator-application-add), which confirmAuthenticatorApplication now uses.
+
 ## 0.30.3
 
 interface-web-library 0.5.3: one copy.

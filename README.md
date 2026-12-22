@@ -386,6 +386,15 @@ contactId, required? })`.
 secret }` (the secret lives only in the sealed ticket until confirmed), `confirmAuthenticatorApplication(server, {
 accountId, ticket, code, required? })`. `/authenticator-application-verify` `verifyAuthenticatorApplication`;
   `/authenticator-application-delete` `removeAuthenticatorApplication` (Email methods go with their Email, through `removeContact`).
+  `/authenticator-application-add`: `addAuthenticatorApplication(transaction, { rootSecret, accountId, secret,
+lastUsedStep?, required? })`, the rows both of the above write.
+- Agents signing in on development as test accounts, without a mailbox: `/test-authenticator-secret`
+  `readTestAuthenticatorSecrets(text)` reads `<identifier>:<base 32 secret>` entries separated by commas (an
+  environment variable; malformed throws without repeating a secret), and `testAuthenticatorCode(text, identifier,
+now?)` makes an account's current code inside the process, for a browser test to type (never print it; a code works
+  once). `/test-authenticator-prepare` `prepareTestAuthenticators(server, secrets)` → `{ status: "prepared", added,
+kept, missing }` gives each seeded account an Authenticator Application (not Required) with its secret, idempotent,
+  after the seed; refused `branch-protected` on `index`.
 - `/avatar-set`: `setAvatar(server, { accountId, bytes, contentType, fileName?, maximumBytes?, maximumWidth?,
 maximumHeight?, maximumPixels? })` (stored exactly as uploaded, after `checkUpload`; the site passes the file's
   `name` and `type`), `removeAvatar(server, { accountId })` → `{ removed: true } | { removed: false, reason?:
