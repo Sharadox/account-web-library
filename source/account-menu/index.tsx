@@ -174,6 +174,17 @@ function KnownMenu({ accounts, ...properties }: AccountMenuProperties) {
 }
 
 /**
+ * What `AccountMenu` shows while it is not known who is signed in: a circle the Avatar's size, for a piece that waits
+ * without a promise (a server render that must end).
+ *
+ * @example
+ * <AccountMenuWaiting locale="en" />
+ */
+export function AccountMenuWaiting({ locale }: Pick<AccountMenuProperties, "locale">) {
+  return <SkeletonValue circle={AVATAR_SIZE} label={say(ACCOUNT_WORDS.menu.loading, locale)} />;
+}
+
+/**
  * The signed-in account's Avatar for the site's bar, to the right of its main action button, opening its menu: who
  * it is with its Roles as chips (never the Index one), Account Settings, the browser's other accounts
  * to switch to, Add Account, Sign Out and (with more than one account signed in) Sign Out of All Accounts. Switching and signing out are forms posting to
@@ -187,9 +198,7 @@ function KnownMenu({ accounts, ...properties }: AccountMenuProperties) {
  */
 export function AccountMenu(properties: AccountMenuProperties) {
   return (
-    <Suspense
-      fallback={<SkeletonValue circle={AVATAR_SIZE} label={say(ACCOUNT_WORDS.menu.loading, properties.locale)} />}
-    >
+    <Suspense fallback={<AccountMenuWaiting locale={properties.locale} />}>
       <KnownMenu {...properties} />
     </Suspense>
   );

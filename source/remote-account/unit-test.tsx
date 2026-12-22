@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
+import { renderToReadableStream, renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   REMOTE_ACCOUNT_PATH,
@@ -155,15 +156,51 @@ test("a change the account site can't take reads as a general failure, and the b
   expect(screen.getByText("Nothing new.")).toBeTruthy();
 });
 
-test("rendered on the server: nothing yet, and nothing asked (the browser asks, with its own cookies)", () => {
-  const html = renderToString(
-    <>
-      <RemoteAccountButton locale="en" address="https://account.example.com/server" />
-      <RemoteAccountBar locale="en" address="https://account.example.com/server" words={{}} />
-    </>,
+const serverHeader = (address: string) => (
+  <>
+    <RemoteAccountButton locale="en" address={address} />
+    <RemoteAccountBar locale="en" address={address} words={{}} />
+  </>
+);
+
+/** The whole streamed answer, or a timeout when it never ends (a page held open forever). */
+async function stream(element: React.ReactElement): Promise<string> {
+  const body = await renderToReadableStream(element);
+  const ended = (async () => {
+    await body.allReady;
+    return new Response(body).text();
+  })();
+  const timeout = new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error("The server render never ended.")), 1_000),
   );
-  expect(html).not.toMatch(/<a |<button/);
+  return Promise.race([ended, timeout]);
+}
+
+test("rendered on the server: the stream ends with the waiting Avatar's circle, nothing else, and nothing asked", async () => {
+  const html = await stream(serverHeader("https://account.example.com/server"));
+  expect(html).not.toMatch(/<a |<button|<template|<!--\$\?-->/);
+  expect(html).toContain('role="status" aria-label="Loading your Account…"');
   expect(requests).toEqual([]);
+  expect(renderToString(serverHeader("https://account.example.com/server"))).toBe(html);
+});
+
+test("hydrated from the server's markup without a mismatch, then read in the browser: the bell and the Avatar", async () => {
+  const address = "https://account.example.com1001";
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(serverHeader(address));
+  document.body.append(container);
+  const errors: unknown[] = [];
+  const root = await act(async () =>
+    hydrateRoot(container, serverHeader(address), {
+      onRecoverableError: (error) => errors.push(error),
+    }),
+  );
+  await act(async () => {});
+  expect(errors).toEqual([]);
+  expect(screen.getByRole("button", { name: "Communications, 2 unread" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Account Menu: Ana Silva" })).toBeTruthy();
+  await act(async () => root.unmount());
+  container.remove();
 });
 
 test("signed out, in Portuguese: Iniciar Sessão, leading to the account site's Authentication page and back here", async () => {
