@@ -6,8 +6,7 @@ import type {
 import { decodeBase32, encodeBase32 } from "@sharadox/account-web-library/base-32";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { openTicket, sealTicket } from "@sharadox/account-web-library/sealed-ticket";
-import { encryptSecret } from "@sharadox/account-web-library/secret-encrypt";
-import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
+import { addAuthenticatorApplication } from "@sharadox/account-web-library/authenticator-application-add";
 import { createTotpSecret, totpUri, verifyTotp } from "@sharadox/account-web-library/totp";
 
 const PURPOSE = "authenticator-application";
@@ -63,30 +62,15 @@ export async function confirmAuthenticatorApplication(
   const secret = decodeBase32(reading.data.secret);
   const verification = verifyTotp(secret, code.replace(/\s/g, ""), now);
   if (!verification.valid) return { added: false, reason: "incorrect" };
-  return inTransaction(server.database, async (transaction) => {
-    const method = await transaction
-      .insertInto("authentication_method")
-      .values({ account_id: accountId, created_at: new Date(now) })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    if (required)
-      await transaction
-        .insertInto("required_authentication_method")
-        .values({ authentication_method_id: method.id })
-        .execute();
-    const device = await transaction
-      .insertInto("device_authentication_method")
-      .values({ authentication_method_id: method.id })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    await transaction
-      .insertInto("authenticator_application")
-      .values({
-        device_authentication_method_id: device.id,
-        secret_ciphertext: encryptSecret(secret, deriveSecret(server.secret, "authenticator-application-encryption")),
-        last_used_step: verification.step,
-      })
-      .execute();
-    return { added: true, authenticationMethodId: method.id };
-  });
+  const { authenticationMethodId } = await inTransaction(server.database, (transaction) =>
+    addAuthenticatorApplication(transaction, {
+      rootSecret: server.secret,
+      accountId,
+      secret,
+      lastUsedStep: verification.step,
+      required,
+      now,
+    }),
+  );
+  return { added: true, authenticationMethodId };
 }

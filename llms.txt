@@ -66,6 +66,7 @@
 
 ## Building blocks and tests
 
+- test-authenticator-secret (readTestAuthenticatorSecrets, testAuthenticatorCode: an agent's code for a development test account, made in-process from `<identifier>:<base 32>` entries), test-authenticator-prepare (prepareTestAuthenticators: the seed gives test accounts an Authenticator Application with those secrets, never on index), authenticator-application-add (addAuthenticatorApplication)
 - one-time-code, totp, base-32, secret-derive (deriveSecret), secret-encrypt, sealed-ticket (sealTicket, openTicket: AES-256-GCM), image-type, svg-check, system-identifier-check, defined-identifier-check, identifier-match, branch-check, sign-in-expiry, uuid-check; FileStorage { put, get, copy, remove, list(prefix) → { key, lastModified, byteSize }[], createUploadAddress, createReadAddress } (the file modules — amazon-s3-file-storage, branch-check, file-key, file-storage, foreign-signature, image-end, image-type, memory-file-storage, svg-check, test-image, upload-check — re-export @sharadox/file-web-library under the same names)
 - Unit tests only: createTestAccountDatabase(), createTestServer() → { server, codes, notices, close }, createTestAccount(database, identifier), createTestApplication, createTestAction, createTestRule, issueTestPunishment, createTestFile, createTestImage, createTestSolution(server), signInByEmail({ server, codes }, address)
 
