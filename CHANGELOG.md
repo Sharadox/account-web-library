@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.30.2
+
+RemoteAccountButton and RemoteAccountBar render on the server (and while hydrating) without waiting: the Avatar's waiting circle, no bell, no button, and the render ends, so per-request pages' responses no longer stay open; the browser reads the session after hydration with matching markup. New AccountMenuWaiting, AccountMenu's waiting circle.
+
 ## 0.30.1
 
 Moves to interface-web-library 0.5.2-development.50 (cards and editable panels put their buttons under the content when both don't fit), file-web-library 0.1.3-development.13 and qr-code-web-library 0.1.2-development.11: the one interface build every site shares.

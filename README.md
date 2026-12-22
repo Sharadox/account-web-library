@@ -665,7 +665,8 @@ locale)`, `AccountTheme({ theme })`.
   (`usePageAddress()`, `/page-address`; `withReturn(href, here)`), so signing in comes back here. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
 addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
   Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts (only with more than one account signed in)
-  and the account's Roles (never the Index one); forms post `account` (empty: every account).
+  and the account's Roles (never the Index one); forms post `account` (empty: every account). `AccountMenuWaiting({ locale })`
+  is its waiting circle alone.
   `CommunicationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteCommunication(id),
 inboxHref })`.
 - **On the domain's other sites** (the company's main site, one sign-in for the whole domain):
@@ -676,6 +677,9 @@ inboxHref })`.
   of JSON as plain text, so no preflight). The account site answers them with `answerSession(request, origins,
 answer)` (`/session-answer`): CORS with credentials only for the exact `origins` (the domain's sites on the same
   environment), changes only from them, 403 otherwise, never cached.
+  Rendered on the server (and while hydrating) they ask nothing and wait on nothing: the Avatar's waiting circle, no
+  bell, no button, and the render ends (a per-request page's response never stays open); the browser reads the
+  session right after hydration, with the same first markup (no mismatch).
 - `RuleList({ locale, applicationIdentifier, rules: Promise<Page<{ id, identifier, punishments }>>, readRulePage, words })`: the public
   Rules of an Application with their Punishments (`describePunishments(punishments, locale)`,
   `/punishment-description`: "No Punishment" / "Sem Punição", or each joined by " · ").

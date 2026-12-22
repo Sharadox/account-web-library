@@ -6,7 +6,7 @@ import {
   accountSectionPath,
 } from "@sharadox/account-web-library/account-area";
 import { AccountButton } from "@sharadox/account-web-library/account-button";
-import { AccountMenu } from "@sharadox/account-web-library/account-menu";
+import { AccountMenu, AccountMenuWaiting } from "@sharadox/account-web-library/account-menu";
 import { CommunicationBell } from "@sharadox/account-web-library/communication-bell";
 import { usePageAddress } from "@sharadox/account-web-library/page-address";
 import type { BellPage } from "@sharadox/account-web-library/communication-bell/type";
@@ -36,8 +36,6 @@ export const REMOTE_ACCOUNT_PATH = {
 
 const SIGNED_OUT: RemoteAccountState = { accounts: null, unread: 0 };
 const FAILED: ScreenAnswer = { reason: "failed" };
-/** On the server, nothing is known: the pieces wait (and render their fallbacks) until the browser asks. */
-const UNKNOWN = new Promise<RemoteAccountState>(() => {});
 
 /** One account site's answer for this browser, shared by every piece that shows it. */
 interface Store {
@@ -79,8 +77,11 @@ function readAgain(address: string): Promise<RemoteAccountState> {
   return store.state;
 }
 
-/** The account site's answer for this browser, on its way. */
-function useRemoteState(address: string): Promise<RemoteAccountState> {
+/**
+ * The account site's answer for this browser, on its way; null on the server and while hydrating (nothing is asked
+ * there), so a server render shows the waiting state at once and ends, and the browser's first render matches it.
+ */
+function useRemoteState(address: string): Promise<RemoteAccountState> | null {
   const subscribe = useCallback(
     (listener: () => void) => {
       const { listeners } = storeOf(address);
@@ -92,7 +93,7 @@ function useRemoteState(address: string): Promise<RemoteAccountState> {
   return useSyncExternalStore(
     subscribe,
     () => storeOf(address).state,
-    () => UNKNOWN,
+    () => null,
   );
 }
 
@@ -106,7 +107,9 @@ function useRemoteState(address: string): Promise<RemoteAccountState> {
  */
 export function RemoteAccountButton({ locale, address }: RemoteAccountProperties) {
   const state = useRemoteState(address);
-  const signedIn = useMemo(() => state.then(({ accounts }) => accounts !== null), [state]);
+  const signedIn = useMemo(() => state?.then(({ accounts }) => accounts !== null), [state]);
+  // Nothing shows until it is known whether anyone is signed in.
+  if (!signedIn) return null;
   return (
     <AccountButton
       locale={locale}
@@ -174,6 +177,8 @@ function Bar({ locale, address, words, state }: RemoteAccountBarProperties & { s
  */
 export function RemoteAccountBar(properties: RemoteAccountBarProperties) {
   const state = useRemoteState(properties.address);
+  // Not asked yet (the server, hydration): the Avatar's waiting circle, and no bell.
+  if (!state) return <AccountMenuWaiting locale={properties.locale} />;
   return (
     <Suspense fallback={null}>
       <Bar {...properties} state={state} />
