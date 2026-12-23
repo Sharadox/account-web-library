@@ -297,6 +297,9 @@ allowed: true }` or `{ allowed: false, reason }`, in this order: `action` (no su
   specific Authorizations); `prohibition` (one of the
   account's Roles there, given by hand or by an issued Punishment in force, prohibits it, whatever another permits);
   `authorization` (none permits it); `authentication` (the way requires an Authentication in the last 10 minutes).
+  `mayEach(database, { access, applicationIdentifier, ways: [{ actionIdentifier, way }], now? })` answers several at once,
+  each as `may` would, in order, with one read of the Actions and one of the Roles' links per way asked and one of the
+  account's Roles (type `AuthorizationQuestions`).
 - `/application`: `createApplication(database, { ownerAccountId, identifier })`, `listOwnedApplications(database, {
 accountId })`, `deleteApplication(server, { actorAccountId, applicationId })` (its files first, confirmed; refused
   `file-storage` when an object stays). `/application-ownership`

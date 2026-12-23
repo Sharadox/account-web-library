@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 
 ## 0.31.4
 
-Setting up a sub-Application again reads what is there and writes only what differs: unchanged, a few statements instead of one per Action, Role and way (the platform's start went from about 1,400 statements to a few dozen).
+Setting up a sub-Application again reads what is there and writes only what differs: unchanged, a few statements instead of one per Action, Role and way (the platform's start went from about 1,400 statements to a few dozen). `mayEach` answers many ways of one Access at once, as `may` answers each, in one read of the Actions and of the Roles' links per way and one of the Roles (a menu's every area in a few statements instead of three per way).
 
 ## 0.31.3
 
