@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/account-web-library",
-  "version": "0.31.2",
+  "version": "0.31.3",
   "description": "Passwordless accounts for web applications: Authentication Codes, Authenticator Applications, Accesses, Applications with Authorization Groups, Penalties and Sign In with an Application.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
@@ -53,17 +53,17 @@
     "*.{json,md,yml,yaml}": "prettier --write"
   },
   "dependencies": {
-    "@sharadox/database-web-library": "0.8.0-development.56",
-    "@sharadox/email-web-library": "0.9.0-development.78",
-    "@sharadox/file-web-library": "0.1.7-development.25",
+    "@sharadox/database-web-library": "0.8.1-development.60",
+    "@sharadox/email-web-library": "0.10.1-development.99",
+    "@sharadox/file-web-library": "0.1.8-development.28",
     "@sharadox/icon-web-library": "0.9.1-development.94",
-    "@sharadox/interface-web-library": "0.5.4-development.56",
-    "@sharadox/internationalization-web-library": "0.4.1-development.39",
-    "@sharadox/protection-web-library": "0.2.1-development.31",
-    "@sharadox/qr-code-web-library": "0.1.4-development.17",
-    "@sharadox/scroll-web-library": "0.7.4-development.55",
-    "@sharadox/web-library": "0.12.0-development.49",
-    "kysely": "^0.28.20",
+    "@sharadox/interface-web-library": "0.5.5-development.59",
+    "@sharadox/internationalization-web-library": "0.5.1-development.71",
+    "@sharadox/protection-web-library": "0.2.2-development.42",
+    "@sharadox/qr-code-web-library": "0.1.5-development.20",
+    "@sharadox/scroll-web-library": "0.7.5-development.82",
+    "@sharadox/web-library": "0.12.1-development.75",
+    "kysely": "^0.28.21",
     "zod": "^4.6.7"
   },
   "devDependencies": {
