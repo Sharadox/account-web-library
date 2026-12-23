@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.2
+
+Uses interface-web-library 0.5.4-development.56, icon-web-library 0.9.1-development.94, file-web-library 0.1.7-development.25 and qr-code-web-library 0.1.4-development.17, so the sites install one copy of each.
+
 ## 0.31.1
 
 Reset Test Data resets the sites built on the accounts too: `TestDataResetCard`'s new `dependentHrefs` (their reset routes on the same branch) are posted to from the browser before and after the site's own reset, stopping at the first refusal (`dependent-site`).
