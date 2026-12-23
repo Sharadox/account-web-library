@@ -685,7 +685,8 @@ addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right 
   and the account's Roles (never the Index one); forms post `account` (empty: every account). `AccountMenuWaiting({ locale })`
   is its waiting circle alone.
   `CommunicationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteCommunication(id),
-inboxHref })`.
+inboxHref })`: one bell from the start, so opened while `unread` is still on its way it stays open as the count
+  comes in.
 - **On the domain's other sites** (the company's main site, one sign-in for the whole domain):
   `RemoteAccountButton({ locale, address })` and `RemoteAccountBar({ locale, address, words })` (`/remote-account`)
   are the same Sign In button, bell and Avatar menu, read from the account site at `address` (its origin on the same
