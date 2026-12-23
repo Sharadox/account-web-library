@@ -15,14 +15,14 @@ importers:
         specifier: 0.9.0-development.78
         version: 0.9.0-development.78
       '@sharadox/file-web-library':
-        specifier: 0.1.5-development.19
-        version: 0.1.5-development.19(@electric-sql/pglite@0.5.16)(@types/node@26.6.6)(eslint@9.39.5)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: 0.1.7-development.25
+        version: 0.1.7-development.25(@electric-sql/pglite@0.5.16)(@types/node@26.6.6)(eslint@9.39.5)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/icon-web-library':
-        specifier: 0.7.0-development.36
-        version: 0.7.0-development.36(react@19.3.1)
+        specifier: 0.9.1-development.94
+        version: 0.9.1-development.94(react@19.3.1)
       '@sharadox/interface-web-library':
-        specifier: 0.5.3-development.53
-        version: 0.5.3-development.53(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: 0.5.4-development.56
+        version: 0.5.4-development.56(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/internationalization-web-library':
         specifier: 0.4.1-development.39
         version: 0.4.1-development.39(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
@@ -30,8 +30,8 @@ importers:
         specifier: 0.2.1-development.31
         version: 0.2.1-development.31(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
       '@sharadox/qr-code-web-library':
-        specifier: 0.1.3-development.14
-        version: 0.1.3-development.14(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: 0.1.4-development.17
+        version: 0.1.4-development.17(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/scroll-web-library':
         specifier: 0.7.4-development.55
         version: 0.7.4-development.55(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
@@ -911,21 +911,15 @@ packages:
       eslint-config-next:
         optional: true
 
-  '@sharadox/file-web-library@0.1.5-development.19':
-    resolution: {integrity: sha512-AU9vwkgStvx6+RzM+pxaatJ665ewIgjPZL7pa2AIPU49iC1cT5ONwqfZsTvZh485doQAfTOExYIM493T1AKDWw==}
+  '@sharadox/file-web-library@0.1.7-development.25':
+    resolution: {integrity: sha512-qVBXCvH5bY5nkIBfIeHLQ/LJHtlu1ovZUdxlDsKx+M+Ke7AhyY8Y/c3N/IwTetQf85bQ8342Y/KFmYkj6d1uGQ==}
     engines: {node: '>=26'}
     peerDependencies:
+      next: '>=16'
       react: '>=19'
     peerDependenciesMeta:
-      react:
+      next:
         optional: true
-
-  '@sharadox/icon-web-library@0.7.0-development.36':
-    resolution: {integrity: sha512-sHNAYQ/jgHpT2zkGlPEKzJAk4OMZvY8tGM4j84wIyviQ7daewM3CVdeCaZ6j4dKS3qbqPSTP+GnbmSqvQ4gRFA==}
-    engines: {node: '>=26'}
-    peerDependencies:
-      react: '>=19'
-    peerDependenciesMeta:
       react:
         optional: true
 
@@ -938,8 +932,8 @@ packages:
       react:
         optional: true
 
-  '@sharadox/interface-web-library@0.5.3-development.53':
-    resolution: {integrity: sha512-pZRRPy+kj2Nc/6pNz+MAPI8QmUXpjnEx+ceRfKRu/F4CBPAfTxYjws9NrrJ6DJUIQ143FERF1nQIV9jicqFTdQ==}
+  '@sharadox/interface-web-library@0.5.4-development.56':
+    resolution: {integrity: sha512-aKFtbaWPC3cAf33LEWMdHc6GRYaAfiM3aUVA0k+oKXnVbJLNEdzZ/c3ojfh22mHhgx17uOQ5jkh7RKhqW0BwEw==}
     engines: {node: '>=26'}
     peerDependencies:
       kysely: '>=0.28'
@@ -979,8 +973,8 @@ packages:
     resolution: {integrity: sha512-GsOc/kNR8ZmknHblQBZXrViVrsl5fijQpPC7Z18d3Af201x+tP6L6zgkUeCctNBbwnJcE3oaHaF+X5zUEOTPyg==}
     engines: {node: '>=26'}
 
-  '@sharadox/qr-code-web-library@0.1.3-development.14':
-    resolution: {integrity: sha512-nvC4v4rCBJoBeT/3OylhNZE/tTXc0OAxNw0AJtCDJCZHEKB0d/6H6t4aaOE9tAgmsPV3h/d0LI8rpEG9GfwhfQ==}
+  '@sharadox/qr-code-web-library@0.1.4-development.17':
+    resolution: {integrity: sha512-kg1Inzt+JPczTDS5B/Ipgv+GBP7qNPnpK9ruuNlDp7o24o1yk7RMsGndE7DPGsoWT6LKwdzvx84h0+uxOVlpjg==}
     engines: {node: '>=26'}
     peerDependencies:
       next: '>=16'
@@ -3275,33 +3269,29 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  '@sharadox/file-web-library@0.1.5-development.19(@electric-sql/pglite@0.5.16)(@types/node@26.6.6)(eslint@9.39.5)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/file-web-library@0.1.7-development.25(@electric-sql/pglite@0.5.16)(@types/node@26.6.6)(eslint@9.39.5)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
       '@aws-sdk/client-s3': 3.1194.0
       '@aws-sdk/s3-request-presigner': 3.1194.0
       '@sharadox/database-web-library': 0.8.0-development.56(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
-      '@sharadox/interface-web-library': 0.5.3-development.53(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+      '@sharadox/interface-web-library': 0.5.4-development.56(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/web-library': 0.11.1
       '@vercel/oidc-aws-credentials-provider': 3.3.25
       kysely: 0.28.21
       sharp: 0.35.6(@types/node@26.6.6)
     optionalDependencies:
+      next: 16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2)
       react: 19.3.1
     transitivePeerDependencies:
       - '@electric-sql/pglite'
       - '@types/node'
       - eslint
-      - next
-
-  '@sharadox/icon-web-library@0.7.0-development.36(react@19.3.1)':
-    optionalDependencies:
-      react: 19.3.1
 
   '@sharadox/icon-web-library@0.9.1-development.94(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
-  '@sharadox/interface-web-library@0.5.3-development.53(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/interface-web-library@0.5.4-development.56(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
       '@sharadox/icon-web-library': 0.9.1-development.94(react@19.3.1)
       '@sharadox/pointer-web-library': 0.4.0-development.33(react@19.3.1)
@@ -3312,7 +3302,7 @@ snapshots:
       kysely: 0.28.20
       react: 19.3.1
 
-  '@sharadox/interface-web-library@0.5.3-development.53(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/interface-web-library@0.5.4-development.56(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
       '@sharadox/icon-web-library': 0.9.1-development.94(react@19.3.1)
       '@sharadox/pointer-web-library': 0.4.0-development.33(react@19.3.1)
@@ -3350,9 +3340,9 @@ snapshots:
       - '@electric-sql/pglite'
       - eslint
 
-  '@sharadox/qr-code-web-library@0.1.3-development.14(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/qr-code-web-library@0.1.4-development.17(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
-      '@sharadox/interface-web-library': 0.5.3-development.53(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+      '@sharadox/interface-web-library': 0.5.4-development.56(kysely@0.28.20)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/web-library': 0.12.1-development.75
       jsqr: 1.4.0
       qrcode: 1.5.4
