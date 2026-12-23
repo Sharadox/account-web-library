@@ -76,3 +76,58 @@ test("refused or failed: says why and stays; in Portuguese too", async () => {
   expect(screen.getAllByText("Algo correu mal. Tente novamente.").length).toBeGreaterThan(0);
   expect(router.replace).not.toHaveBeenCalled();
 });
+
+const PLATFORM = "https://development.platform.luispiresdecor.com/api/test-data/reset";
+const withDependent = (locale: "en" | "pt" = "en") =>
+  render(
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
+      <TestDataResetCard
+        locale={locale}
+        href="/api/test-data/reset"
+        dependentHrefs={[PLATFORM]}
+        signInHref={`/${locale}/authentication`}
+      />
+    </ToastProvider>,
+  );
+
+test("a site built on the accounts: reset before and after this one, from the browser with its cookies", async () => {
+  const post = vi.fn<(href: string, init: RequestInit) => Promise<Response>>(async () => answer({ status: "done" }));
+  vi.stubGlobal("fetch", post);
+  withDependent();
+  fireEvent.click(screen.getByRole("button", { name: "Reset Test Data" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reset" })));
+  expect(post.mock.calls).toEqual([
+    [PLATFORM, { method: "POST", credentials: "include" }],
+    ["/api/test-data/reset", { method: "POST" }],
+    [PLATFORM, { method: "POST", credentials: "include" }],
+  ]);
+  expect(screen.getByText("Test data reset.")).toBeTruthy();
+  expect(router.replace).toHaveBeenCalledWith("/en/authentication");
+});
+
+test("a site built on the accounts refuses or can't be reached: stops there, says so, in Portuguese too", async () => {
+  const refused = vi.fn<(href: string, init: RequestInit) => Promise<Response>>(async () =>
+    answer({ status: "refused", reason: "environment" }, 403),
+  );
+  vi.stubGlobal("fetch", refused);
+  withDependent("pt");
+  fireEvent.click(screen.getByRole("button", { name: "Repor Dados de Teste" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Repor" })));
+  expect(refused).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/Um site construído sobre estas contas não conseguiu repor/)).toBeTruthy();
+  // Unreachable (Vercel's login answers without CORS: the browser throws), or after the account reset.
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (href: string) => {
+      calls.push(href);
+      if (calls.length === 3) throw new TypeError("Failed to fetch");
+      return answer({ status: "done" });
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Repor Dados de Teste" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Repor" })));
+  expect(calls).toEqual([PLATFORM, "/api/test-data/reset", PLATFORM]);
+  expect(screen.getAllByText(/Um site construído sobre estas contas não conseguiu repor/).length).toBe(2);
+  expect(router.replace).not.toHaveBeenCalled();
+});

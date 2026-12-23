@@ -114,8 +114,12 @@ actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every iden
   lowercase, in order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
   clients) to the account.
 
-- `TestDataResetCard({ locale, href, signInHref })` (`/test-data-reset-card`): Reset Test Data for testers on a
-  development deployment (the site shows it there alone): asks first, then POSTs to the site's reset route with a loader and goes to sign in.
+- `TestDataResetCard({ locale, href, dependentHrefs?, signInHref })` (`/test-data-reset-card`): Reset Test Data for
+  testers on a development deployment (the site shows it there alone): asks first, then POSTs to the site's reset route
+  with a loader and goes to sign in. `dependentHrefs`, the reset routes of the sites built on these accounts on the same
+  branch (the platform's), are each posted to from the browser before the site's route and again after it (`credentials:
+"include"`, a simple request, so Vercel's login cookie passes; each answers this origin with CORS), as `sharadox
+test-data-reset` does; the first refusal stops it, as `dependent-site` when one of them refused or couldn't be reached.
 - `/account-system-reset`: `resetAccountSystem(server)` → `{ reset: true, files, objects }` or `{ reset: false, reason:
 "branch-protected" | "file-storage" }`. For testers on a development database, to start again from the seed: every
   file's object first (confirmed gone) and any object left under the server's branch prefix, then, in one

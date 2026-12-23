@@ -648,6 +648,10 @@ export const ACCOUNT_WORDS = {
       en: "That image is over 4096 pixels wide or high.",
       pt: "Essa imagem tem mais de 4096 píxeis de largura ou de altura.",
     },
+    dependentSite: {
+      en: "A site built on these accounts couldn't reset its test data. Open it once in this browser, then try again.",
+      pt: "Um site construído sobre estas contas não conseguiu repor os dados de teste. Abra-o uma vez neste navegador e tente novamente.",
+    },
     fileStorage: {
       en: "The files couldn't be deleted just now. Please try again.",
       pt: "Não foi possível eliminar os ficheiros agora. Tente novamente.",
@@ -734,6 +738,7 @@ const REASONS: Record<string, Words> = {
   corrupt: ACCOUNT_WORDS.error.corrupt,
   dimensions: ACCOUNT_WORDS.error.dimensions,
   "file-storage": ACCOUNT_WORDS.error.fileStorage,
+  "dependent-site": ACCOUNT_WORDS.error.dependentSite,
   unsafe: ACCOUNT_WORDS.error.unsafe,
   method: ACCOUNT_WORDS.error.method,
   confirmation: ACCOUNT_WORDS.error.confirmation,
