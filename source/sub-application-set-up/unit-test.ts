@@ -321,3 +321,113 @@ test("a sub-Application set up before Role identifiers were unique everywhere ge
     'the Role identifier "platform-index" is another Role\'s',
   );
 });
+
+/** The statements sent to the database while `work` runs, by their text. */
+async function recordStatements(work: () => Promise<unknown>): Promise<string[]> {
+  const sent: string[] = [];
+  let prototype = Object.getPrototypeOf(context.server.database.getExecutor()) as Record<string, unknown> | null;
+  while (prototype && !Object.hasOwn(prototype, "executeQuery")) prototype = Object.getPrototypeOf(prototype);
+  const original = prototype!.executeQuery as (...input: unknown[]) => unknown;
+  prototype!.executeQuery = function (this: unknown, ...input: unknown[]) {
+    sent.push((input[0] as { sql: string }).sql);
+    return original.apply(this, input);
+  };
+  try {
+    await work();
+  } finally {
+    prototype!.executeQuery = original;
+  }
+  return sent;
+}
+
+// An application sets itself up each time a server starts: unchanged, that must cost a few reads, not a statement
+// per Role, Action and way (the platform's 29 Actions took some 1,400, seconds on every start).
+test("set up again unchanged, it only reads, in as many statements however many Actions it declares", async () => {
+  const many: SubApplicationSetUp = {
+    ...PLATFORM,
+    actions: [
+      ...PLATFORM.actions,
+      ...Array.from({ length: 12 }, (_, index) => ({
+        identifier: `thing-${index}`,
+        ways: { create: free, read: free, write: { requiresAuthentication: true }, delete: free },
+      })),
+    ],
+    roles: [
+      PLATFORM.roles[0]!,
+      { identifier: "upholsterer", actions: { job: ["read"], "thing-0": ["read", "write"], "thing-5": ["create"] } },
+    ],
+  };
+  await setUpSubApplication(context.server, PLATFORM);
+  const few = await recordStatements(() => setUpSubApplication(context.server, PLATFORM));
+  await setUpSubApplication(context.server, many);
+  const again = await recordStatements(() => setUpSubApplication(context.server, many));
+  // Nothing written to the Actions, their ways or the Roles' links (each a statement per Action, Role and way).
+  const writes =
+    /^\s*(insert into|update|delete from) "(action|action_\w+|authentication_required_\w+|role_action_\w+)"/i;
+  expect(again.filter((text) => writes.test(text))).toEqual([]);
+  expect(again.length).toBe(few.length);
+  expect(again.length).toBeLessThanOrEqual(40);
+});
+
+test("set up again, a way's Authentication requirement and a Role's link become what it declares again", async () => {
+  const { database } = context.server;
+  const { applicationId } = await setUpSubApplication(context.server, PLATFORM);
+  const before = await createTestAccount(database, "before");
+  // job:delete required Authentication and job:read didn't: the other way round now, and job has no create.
+  await setUpSubApplication(context.server, {
+    ...PLATFORM,
+    actions: [
+      { identifier: "job", ways: { read: { requiresAuthentication: true }, write: free, delete: free } },
+      PLATFORM.actions[1]!,
+    ],
+    roles: [
+      { identifier: "platform-index", actions: { "own-work": ["read"], job: ["read", "delete"] } },
+      PLATFORM.roles[1]!,
+    ],
+  });
+  // Whether the platform's job requires an Authentication to be read, and to be deleted.
+  const required = async () => {
+    const job = await database
+      .selectFrom("action")
+      .select("id")
+      .where("application_id", "=", applicationId)
+      .where("identifier", "=", "job")
+      .executeTakeFirstOrThrow();
+    const read = await database
+      .selectFrom("authentication_required_action_read")
+      .innerJoin("action_read", "action_read.id", "authentication_required_action_read.action_read_id")
+      .select("action_read.id")
+      .where("action_read.action_id", "=", job.id)
+      .execute();
+    const deleted = await database
+      .selectFrom("authentication_required_action_delete")
+      .innerJoin("action_delete", "action_delete.id", "authentication_required_action_delete.action_delete_id")
+      .select("action_delete.id")
+      .where("action_delete.action_id", "=", job.id)
+      .execute();
+    return { read: read.length === 1, delete: deleted.length === 1 };
+  };
+  expect(await required()).toEqual({ read: true, delete: false });
+  expect(await signedIn(before.accountId, "job", "delete")).toEqual({ allowed: true });
+  // A way it no longer declares is gone, with its Roles' links.
+  expect(await signedIn(before.accountId, "job", "create")).toEqual({ allowed: false, reason: "action" });
+  // A link someone turned into a Prohibition is the declared Permission again.
+  const { id: link } = await database
+    .selectFrom("role_action_read")
+    .innerJoin("role", "role.id", "role_action_read.role_id")
+    .innerJoin("action_read", "action_read.id", "role_action_read.action_read_id")
+    .innerJoin("action", "action.id", "action_read.action_id")
+    .select("role_action_read.id")
+    .where("role.identifier", "=", "platform-index")
+    .where("action.identifier", "=", "own-work")
+    .where("action.application_id", "=", applicationId)
+    .executeTakeFirstOrThrow();
+  await database.transaction().execute(async (transaction) => {
+    await transaction.deleteFrom("role_action_read_permission").where("role_action_read_id", "=", link).execute();
+    await transaction.insertInto("role_action_read_prohibition").values({ role_action_read_id: link }).execute();
+  });
+  expect(await signedIn(before.accountId, "own-work", "read")).toEqual({ allowed: false, reason: "prohibition" });
+  await setUpSubApplication(context.server, PLATFORM);
+  expect(await signedIn(before.accountId, "own-work", "read")).toEqual({ allowed: true });
+  expect(await required()).toEqual({ read: false, delete: true });
+});

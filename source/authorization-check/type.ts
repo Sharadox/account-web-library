@@ -10,6 +10,14 @@ export interface AuthorizationQuestion {
   now?: number;
 }
 
+/** Several questions of one Access about one Application's Actions, asked at once (`mayEach`). */
+export interface AuthorizationQuestions {
+  access: Access;
+  applicationIdentifier: string;
+  ways: readonly { actionIdentifier: string; way: Way }[];
+  now?: number;
+}
+
 /**
  * The answer. `action`: no such Action, or not in that way; `authorization`: the Access is limited to other ways or to
  * another Application, or none of the account's Roles permits it; `prohibition`: one of the account's Roles prohibits

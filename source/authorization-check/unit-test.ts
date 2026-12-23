@@ -5,7 +5,7 @@ import { readAccess } from "@sharadox/account-web-library/access-read";
 import { defineAction } from "@sharadox/account-web-library/action";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { AUTHENTICATION_FRESHNESS_SECONDS } from "@sharadox/account-web-library/access-authentication";
-import { may } from "@sharadox/account-web-library/authorization-check";
+import { may, mayEach } from "@sharadox/account-web-library/authorization-check";
 import { addAccountRole, createRole, setRoleAction } from "@sharadox/account-web-library/role";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
@@ -237,4 +237,70 @@ test("a person's sign-in Access of the parent Application works for a sub-Applic
     allowed: false,
     reason: "prohibition",
   });
+});
+
+// A screen asks many ways at once (a menu: every area's read way): each `may` is three statements, so asking them one
+// by one is three round trips to the database per way.
+test("many ways at once answer each as may does, in two statements per way asked and one for the Roles", async () => {
+  const { database } = context.server;
+  const actor = { actorAccountId: owner, applicationId: shopId };
+  const free = { requiresAuthentication: false } as const;
+  for (const identifier of ["invoice", "refund", "coupon"])
+    await defineAction(database, { ...actor, identifier, ways: { read: free, write: free } });
+  await setRoleAction(database, {
+    ...actor,
+    roleIdentifier: "shop-index",
+    actionIdentifier: "invoice",
+    way: "read",
+    effect: "permission",
+  });
+  await setRoleAction(database, {
+    ...actor,
+    roleIdentifier: "shop-index",
+    actionIdentifier: "coupon",
+    way: "write",
+    effect: "prohibition",
+  });
+  const access = await accessOf(owner);
+  const ways = [
+    { actionIdentifier: "order", way: "read" },
+    { actionIdentifier: "order", way: "delete" },
+    { actionIdentifier: "order", way: "write" },
+    { actionIdentifier: "invoice", way: "read" },
+    { actionIdentifier: "invoice", way: "write" },
+    { actionIdentifier: "Refund", way: "read" },
+    { actionIdentifier: "coupon", way: "write" },
+    { actionIdentifier: "unknown", way: "read" },
+  ] as const;
+  const one = await Promise.all(
+    ways.map((asked) => may(database, { access, applicationIdentifier: "shop", ...asked })),
+  );
+  const sent: string[] = [];
+  let prototype = Object.getPrototypeOf(database.getExecutor()) as Record<string, unknown> | null;
+  while (prototype && !Object.hasOwn(prototype, "executeQuery")) prototype = Object.getPrototypeOf(prototype);
+  const original = prototype!.executeQuery as (...input: unknown[]) => unknown;
+  prototype!.executeQuery = function (this: unknown, ...input: unknown[]) {
+    sent.push((input[0] as { sql: string }).sql);
+    return original.apply(this, input);
+  };
+  let each;
+  try {
+    each = await mayEach(database, { access, applicationIdentifier: "shop", ways });
+  } finally {
+    prototype!.executeQuery = original;
+  }
+  expect(each).toEqual(one);
+  expect(one.map((answer) => (answer.allowed ? "allowed" : answer.reason))).toEqual([
+    "allowed",
+    "authentication",
+    "action",
+    "allowed",
+    "authorization",
+    "authorization",
+    "prohibition",
+    "action",
+  ]);
+  // Three ways asked (read, write, delete): an Action read and a Roles' links read for each, the Roles once.
+  expect(sent.length).toBeLessThanOrEqual(7);
+  expect(await mayEach(database, { access, applicationIdentifier: "shop", ways: [] })).toEqual([]);
 });

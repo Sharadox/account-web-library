@@ -1,14 +1,16 @@
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { SubApplicationSetUp } from "@sharadox/account-web-library/sub-application-set-up/type";
 import { BAN_PUNISHMENT } from "@sharadox/account-web-library/account-application";
-import { setActionWays } from "@sharadox/account-web-library/action";
 import { setApplicationLanguages } from "@sharadox/account-web-library/application-language";
-import { sql } from "kysely";
+import { sql, type Kysely } from "kysely";
+import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import type { Effect } from "@sharadox/account-web-library/role/type";
+import type { Way } from "@sharadox/account-web-library/way/type";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { addLanguage } from "@sharadox/account-web-library/language-add";
 import { findOrCreatePreparedAccount } from "@sharadox/account-web-library/prepared-account";
-import { findOrCreateIndexRole, findOrCreateRole, setRoleWay } from "@sharadox/account-web-library/role";
+import { findOrCreateIndexRole, findOrCreateRole } from "@sharadox/account-web-library/role";
 import { WAYS, isWay, wayTables } from "@sharadox/account-web-library/way";
 
 /** Its Index and Ban Roles' identifiers, from its `rolePrefix`. */
@@ -40,6 +42,225 @@ const checkDeclaration = (declaration: SubApplicationSetUp) => {
         throw new Error(`the preview account "${account.identifier}" is given "${role}", which isn't a declared Role`);
 };
 
+/** No id: a list that must not be empty for `in`. */
+const NO_ID = "00000000-0000-7000-8000-000000000000";
+
+/** A list of ids for `in`, never empty. */
+const ids = (list: readonly string[]) => [...list, NO_ID];
+
+/**
+ * The declared Actions' ids by lowercase identifier: those the Application has are read, only the missing ones made
+ * (an unchanged declaration writes nothing).
+ */
+async function writeActions(
+  transaction: Kysely<AccountDatabase>,
+  applicationId: string,
+  actions: SubApplicationSetUp["actions"],
+): Promise<Map<string, string>> {
+  const read = async () =>
+    new Map(
+      (
+        await transaction
+          .selectFrom("action")
+          .select(["id", "identifier"])
+          .where("application_id", "=", applicationId)
+          .execute()
+      ).map((row) => [row.identifier.toLowerCase(), row.id]),
+    );
+  const known = await read();
+  const missing = actions.filter((action) => !known.has(action.identifier.toLowerCase()));
+  if (missing.length === 0) return known;
+  await transaction
+    .insertInto("action")
+    .values(missing.map((action) => ({ application_id: applicationId, identifier: action.identifier })))
+    .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
+    .execute();
+  return read();
+}
+
+/**
+ * Makes one way of the declared Actions exactly as declared, from what is there (one read): the way's row of each
+ * Action declaring it, with its Authentication requirement, and none for an Action that doesn't (its Roles' links go
+ * with it). Answers the way's row id by the Action's lowercase identifier. Unchanged, it writes nothing.
+ */
+async function writeActionWays(
+  transaction: Kysely<AccountDatabase>,
+  way: Way,
+  actions: SubApplicationSetUp["actions"],
+  actionIds: ReadonlyMap<string, string>,
+): Promise<Map<string, string>> {
+  const tables = wayTables(way);
+  const read = () =>
+    transaction
+      .selectFrom(tables.action)
+      .select((expression) => [
+        `${tables.action}.id`,
+        `${tables.action}.action_id`,
+        expression
+          .exists(
+            expression
+              .selectFrom(tables.authenticationRequired)
+              .select(`${tables.authenticationRequired}.id`)
+              .whereRef(`${tables.authenticationRequired}.${tables.actionColumn}`, "=", `${tables.action}.id`),
+          )
+          .$castTo<boolean>()
+          .as("requires_authentication"),
+      ])
+      .where("action_id", "in", ids([...actionIds.values()]))
+      .execute();
+  let rows = await read();
+  const rowOf = (actionId: string) => rows.find((row) => row.action_id === actionId);
+  const declared = actions.map((action) => ({
+    actionId: actionIds.get(action.identifier.toLowerCase())!,
+    setting: action.ways[way],
+  }));
+  const gone = declared.filter(({ actionId, setting }) => !setting && rowOf(actionId)).map(({ actionId }) => actionId);
+  if (gone.length > 0) await transaction.deleteFrom(tables.action).where("action_id", "in", gone).execute();
+  const made = declared.filter(({ actionId, setting }) => setting && !rowOf(actionId)).map(({ actionId }) => actionId);
+  if (made.length > 0) {
+    await transaction
+      .insertInto(tables.action)
+      .values(made.map((actionId) => ({ action_id: actionId })))
+      .onConflict((conflict) => conflict.column("action_id").doNothing())
+      .execute();
+    rows = await read();
+  }
+  const kept = declared
+    .filter(({ setting }) => setting)
+    .map(({ actionId, setting }) => ({ row: rowOf(actionId)!, setting: setting! }));
+  const required = kept.filter(({ row, setting }) => setting.requiresAuthentication && !row.requires_authentication);
+  if (required.length > 0)
+    await transaction
+      .insertInto(tables.authenticationRequired)
+      .values(required.map(({ row }) => ({ [tables.actionColumn]: row.id }) as { action_create_id: string }))
+      .onConflict((conflict) => conflict.column(tables.actionColumn).doNothing())
+      .execute();
+  const free = kept.filter(({ row, setting }) => !setting.requiresAuthentication && row.requires_authentication);
+  if (free.length > 0)
+    await transaction
+      .deleteFrom(tables.authenticationRequired)
+      .where(
+        tables.actionColumn,
+        "in",
+        free.map(({ row }) => row.id),
+      )
+      .execute();
+  const byIdentifier = new Map<string, string>();
+  for (const action of actions) {
+    const row = rowOf(actionIds.get(action.identifier.toLowerCase())!);
+    if (row && action.ways[way]) byIdentifier.set(action.identifier.toLowerCase(), row.id);
+  }
+  return byIdentifier;
+}
+
+/**
+ * Makes the declared Roles' links to one way of the declared Actions exactly as declared, from what is there (one
+ * read): the Ban Role prohibits each; each declared Role (the Index Role among them) permits those it lists and has no
+ * link to the others. Links to what isn't declared stay. Unchanged, it writes nothing.
+ */
+async function writeRoleWays(
+  transaction: Kysely<AccountDatabase>,
+  way: Way,
+  {
+    actionWayIds,
+    ban,
+    roleIds,
+    permitted,
+  }: {
+    actionWayIds: ReadonlyMap<string, string>;
+    ban: string;
+    roleIds: ReadonlyMap<string, string>;
+    permitted: ReadonlyMap<string, ReadonlySet<string>>;
+  },
+): Promise<void> {
+  if (actionWayIds.size === 0) return;
+  const tables = wayTables(way);
+  const links = await transaction
+    .selectFrom(tables.roleAction)
+    .select((expression) => [
+      `${tables.roleAction}.id`,
+      `${tables.roleAction}.role_id`,
+      `${tables.roleAction}.${tables.actionColumn} as action_way_id`,
+      expression
+        .exists(
+          expression
+            .selectFrom(tables.permission)
+            .select(`${tables.permission}.id`)
+            .whereRef(`${tables.permission}.${tables.roleActionColumn}`, "=", `${tables.roleAction}.id`),
+        )
+        .$castTo<boolean>()
+        .as("permits"),
+      expression
+        .exists(
+          expression
+            .selectFrom(tables.prohibition)
+            .select(`${tables.prohibition}.id`)
+            .whereRef(`${tables.prohibition}.${tables.roleActionColumn}`, "=", `${tables.roleAction}.id`),
+        )
+        .$castTo<boolean>()
+        .as("prohibits"),
+    ])
+    .where("role_id", "in", ids([ban, ...roleIds.values()]))
+    .where(tables.actionColumn, "in", [...actionWayIds.values()])
+    .execute();
+  const linkOf = (roleId: string, actionWayId: string) =>
+    links.find((link) => link.role_id === roleId && link.action_way_id === actionWayId);
+  // What each declared Role's link to each declared way should be: its effect, or none.
+  const wanted: { roleId: string; actionWayId: string; effect: Effect | undefined }[] = [];
+  for (const [action, actionWayId] of actionWayIds) {
+    wanted.push({ roleId: ban, actionWayId, effect: "prohibition" });
+    for (const [role, roleId] of roleIds)
+      wanted.push({
+        roleId,
+        actionWayId,
+        effect: permitted.get(role)?.has(`${action}:${way}`) ? "permission" : undefined,
+      });
+  }
+  const unwanted = wanted.flatMap(({ roleId, actionWayId, effect }) => {
+    const link = linkOf(roleId, actionWayId);
+    return link && !effect ? [link.id] : [];
+  });
+  if (unwanted.length > 0) await transaction.deleteFrom(tables.roleAction).where("id", "in", unwanted).execute();
+  const missing = wanted.filter(({ roleId, actionWayId, effect }) => effect && !linkOf(roleId, actionWayId));
+  const made =
+    missing.length === 0
+      ? []
+      : await transaction
+          .insertInto(tables.roleAction)
+          .values(
+            missing.map(
+              ({ roleId, actionWayId }) =>
+                ({ role_id: roleId, [tables.actionColumn]: actionWayId }) as {
+                  role_id: string;
+                  action_create_id: string;
+                },
+            ),
+          )
+          .returning(["id", "role_id", `${tables.actionColumn} as action_way_id`])
+          .execute();
+  // Each wanted link's id and whether its effect is there, the other effect, or neither.
+  const effects = wanted.flatMap(({ roleId, actionWayId, effect }) => {
+    if (!effect) return [];
+    const link = linkOf(roleId, actionWayId);
+    const id = link?.id ?? made.find((row) => row.role_id === roleId && row.action_way_id === actionWayId)!.id;
+    const [has, other] = effect === "permission" ? [link?.permits, link?.prohibits] : [link?.prohibits, link?.permits];
+    return [{ id, effect, has: has === true, other: other === true }];
+  });
+  for (const effect of ["permission", "prohibition"] as const) {
+    const [kept, other] =
+      effect === "permission" ? [tables.permission, tables.prohibition] : [tables.prohibition, tables.permission];
+    const wrong = effects.filter((link) => link.effect === effect && link.other).map(({ id }) => id);
+    if (wrong.length > 0) await transaction.deleteFrom(other).where(tables.roleActionColumn, "in", wrong).execute();
+    const lacking = effects.filter((link) => link.effect === effect && !link.has).map(({ id }) => id);
+    if (lacking.length > 0)
+      await transaction
+        .insertInto(kept)
+        .values(lacking.map((id) => ({ [tables.roleActionColumn]: id }) as { role_action_create_id: string }))
+        .onConflict((conflict) => conflict.column(tables.roleActionColumn).doNothing())
+        .execute();
+  }
+}
+
 /**
  * Sets up a sub-Application of an Application already set up (its parent: the one whose site people sign in on, the
  * domain's account site), once (running it again changes nothing): the Application, owned by the parent's owner, made
@@ -48,7 +269,8 @@ const checkDeclaration = (declaration: SubApplicationSetUp) => {
  * Actions it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way and given by the parent's Ban Punishment, so an account banned there
  * can't use it; every account given the Index Role (accounts made later get it on sign-up, `createAccount`); the
  * languages it speaks; and off production (`server.application.branch` not `index`) the preview accounts, made when
- * missing, with their Roles. What it doesn't declare stays (Roles and Actions defined in Account Settings, accounts'
+ * missing, with their Roles. Set up again unchanged, it only reads, in as many statements whatever it declares (an
+ * application runs it at every server start). What it doesn't declare stays (Roles and Actions defined in Account Settings, accounts'
  * other Roles). A Role's identifier is unique across every Application, so its Index and Ban Roles carry its
  * `rolePrefix` (Index and Ban Roles it had under other identifiers, `index` and `ban` or as 0018 renamed them, are
  * renamed). It writes nothing when the declaration is wrong, and throws: a Role permitting an undeclared way, a
@@ -103,18 +325,7 @@ export async function setUpSubApplication(
         .execute();
     else if (application.parent_application_id !== parent.id)
       throw new Error(`the Application "${identifier}" is a sub-Application of another`);
-    const actionRows =
-      actions.length === 0
-        ? []
-        : await transaction
-            .insertInto("action")
-            .values(actions.map((action) => ({ application_id: application.id, identifier: action.identifier })))
-            .onConflict((conflict) =>
-              conflict.expression(identifierConflict("application_id")).doUpdateSet({ application_id: application.id }),
-            )
-            .returning(["id", "identifier"])
-            .execute();
-    const actionIds = new Map(actionRows.map((row) => [row.identifier.toLowerCase(), row.id]));
+    const actionIds = await writeActions(transaction, application.id, actions);
     // A Ban Role set up before Role identifiers were unique everywhere: `ban`, or as 0018 renamed it.
     await transaction
       .updateTable("role")
@@ -143,28 +354,9 @@ export async function setUpSubApplication(
         ),
       ]),
     );
-    for (const action of actions) {
-      const actionId = actionIds.get(action.identifier.toLowerCase())!;
-      await setActionWays(transaction, actionId, action.ways);
-      for (const way of WAYS.filter((candidate) => action.ways[candidate])) {
-        const tables = wayTables(way);
-        const { id: actionWayId } = await transaction
-          .selectFrom(tables.action)
-          .select("id")
-          .where("action_id", "=", actionId)
-          .executeTakeFirstOrThrow();
-        await setRoleWay(transaction, { roleId: ban, way, actionWayId, effect: "prohibition" });
-        for (const [role, roleId] of roleIds) {
-          if (permitted.get(role)?.has(`${action.identifier.toLowerCase()}:${way}`))
-            await setRoleWay(transaction, { roleId, way, actionWayId, effect: "permission" });
-          else
-            await transaction
-              .deleteFrom(tables.roleAction)
-              .where("role_id", "=", roleId)
-              .where(tables.actionColumn, "=", actionWayId)
-              .execute();
-        }
-      }
+    for (const way of WAYS) {
+      const actionWayIds = await writeActionWays(transaction, way, actions, actionIds);
+      await writeRoleWays(transaction, way, { actionWayIds, ban, roleIds, permitted });
     }
     // The parent's Ban gives this Ban Role too.
     const banPunishment = await transaction
