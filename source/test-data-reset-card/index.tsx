@@ -22,15 +22,50 @@ async function post(href: string): Promise<ScreenAnswer> {
 }
 
 /**
+ * Posts to a site built on these accounts (another origin of the domain), with this browser's cookies: null once done,
+ * else `dependent-site` (refused, or unreachable: Vercel's login answers without CORS and the browser throws).
+ */
+async function postDependent(href: string): Promise<ScreenAnswer> {
+  try {
+    const response = await fetch(href, { method: "POST", credentials: "include" });
+    const answer = (await response.json()) as { status: string };
+    return answer.status === "done" ? null : { reason: "dependent-site" };
+  } catch {
+    return { reason: "dependent-site" };
+  }
+}
+
+/** The sites built on these accounts, then this one, then those again, stopping at the first refusal. */
+async function postEvery(href: string, dependentHrefs: readonly string[]): Promise<ScreenAnswer> {
+  for (const dependent of dependentHrefs) {
+    const answer = await postDependent(dependent);
+    if (answer) return answer;
+  }
+  const answer = await post(href);
+  if (answer) return answer;
+  for (const dependent of dependentHrefs) {
+    const again = await postDependent(dependent);
+    if (again) return again;
+  }
+  return null;
+}
+
+/**
  * For testers on a development deployment only (the site shows it there alone, and its route refuses anywhere
  * else): Reset Test Data asks first, then posts to `href`, which deletes every account and everything made since and
  * puts the seed back (`resetAccountSystem`, then the site's preparation), with a loader on the button; once done,
- * everyone is signed out and this browser goes to sign in.
+ * everyone is signed out and this browser goes to sign in. The sites built on these accounts (`dependentHrefs`, their
+ * reset routes on the same branch) are reset before and after it, as `sharadox test-data-reset` does.
  *
  * @example
- * <TestDataResetCard locale="en" href="/api/test-data/reset" signInHref="/en/authentication" />
+ * <TestDataResetCard
+ *   locale="en"
+ *   href="/api/test-data/reset"
+ *   dependentHrefs={["https://development.platform.luispiresdecor.com/api/test-data/reset"]}
+ *   signInHref="/en/authentication"
+ * />
  */
-export function TestDataResetCard({ locale, href, signInHref }: TestDataResetCardProperties) {
+export function TestDataResetCard({ locale, href, dependentHrefs = [], signInHref }: TestDataResetCardProperties) {
   const router = useRouter();
   const run = useScreenAction(locale);
   const [asking, setAsking] = useState(false);
@@ -40,7 +75,7 @@ export function TestDataResetCard({ locale, href, signInHref }: TestDataResetCar
   const reset = async () => {
     setAsking(false);
     setPending(true);
-    const done = await run(() => post(href), words.done);
+    const done = await run(() => postEvery(href, dependentHrefs), words.done);
     setPending(false);
     if (!done) return;
     router.replace(signInHref);

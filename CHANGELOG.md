@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.1
+
+Reset Test Data resets the sites built on the accounts too: `TestDataResetCard`'s new `dependentHrefs` (their reset routes on the same branch) are posted to from the browser before and after the site's own reset, stopping at the first refusal (`dependent-site`).
+
 ## 0.31.0
 
 Agents sign in on development as test accounts through a known Authenticator Application secret: readTestAuthenticatorSecrets and testAuthenticatorCode (test-authenticator-secret), prepareTestAuthenticators (test-authenticator-prepare, never on index), and addAuthenticatorApplication (authenticator-application-add), which confirmAuthenticatorApplication now uses.
