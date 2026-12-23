@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.4
+
+Setting up a sub-Application again reads what is there and writes only what differs: unchanged, a few statements instead of one per Action, Role and way (the platform's start went from about 1,400 statements to a few dozen).
+
 ## 0.31.3
 
 Uses the newest development builds (web-library 0.12.1-development.75, interface-web-library 0.5.5-development.59 and the libraries below them), so the Luis Pires Decor sites install one copy of each.

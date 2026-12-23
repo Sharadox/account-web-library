@@ -106,7 +106,8 @@ languages?, previewAccounts? })` → `{ applicationId }`, idempotent: the Applic
 actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
   permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
   languages; and, off `index`, the preview accounts (`{ name, identifier, email, roles }`, made when missing) with
-  their Roles. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
+  their Roles. Set up again unchanged, it only reads what is there (a few statements, however many Actions and
+  Roles it declares) and writes only what differs. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
   throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban`, a preview account
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
