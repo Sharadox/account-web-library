@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.5
+
+The bell opened while its unread count was still on its way closed again as the count came in (on a slow page a click seemed to do nothing): it is now one bell from the start, the count handed to it as it arrives. Uses interface-web-library 0.5.7-development.66, file-web-library 0.1.9-development.32 and qr-code-web-library 0.1.6-development.24.
+
 ## 0.31.4
 
 Setting up a sub-Application again reads what is there and writes only what differs: unchanged, a few statements instead of one per Action, Role and way (the platform's start went from about 1,400 statements to a few dozen). `mayEach` answers many ways of one Access at once, as `may` answers each, in one read of the Actions and of the Roles' links per way and one of the Roles (a menu's every area in a few statements instead of three per way).

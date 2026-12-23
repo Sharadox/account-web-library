@@ -163,3 +163,17 @@ test("each worded by its own Application first: one bell holds the Communication
   await act(async () => fireEvent.click(bell()));
   expect(screen.getByText("Your Order Was Shipped")).toBeTruthy();
 });
+
+// The bell is pressed while its count still streams in (a slow page): it opened, then closed by itself as the count came.
+test("opened while the count is on its way, it stays open as the count comes in", async () => {
+  let count: (value: number) => void = () => {};
+  const unread = new Promise<number>((resolve) => (count = resolve));
+  await setUp({ unread });
+  expect(bell().getAttribute("aria-label")).toBe("Communications");
+  await act(async () => fireEvent.click(bell()));
+  expect(bell().getAttribute("aria-expanded")).toBe("true");
+  await act(async () => count(2));
+  expect(bell().getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByRole("link", { name: "See All Communications" })).toBeTruthy();
+  expect(bell().getAttribute("aria-label")).toBe("Communications, 2 unread");
+});

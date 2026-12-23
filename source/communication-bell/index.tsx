@@ -12,19 +12,39 @@ import styles from "./index.module.scss";
 import type { BellPage, CommunicationBellProperties } from "@sharadox/account-web-library/communication-bell/type";
 import type { ScreenAnswer } from "@sharadox/account-web-library/screen-action/type";
 
-type Shown = Omit<CommunicationBellProperties, "unread"> & { unread?: number };
+/** Hands the unread count to the bell once it is there (and again whenever a new one comes); draws nothing. */
+function UnreadCount({ unread, onCount }: { unread: Promise<number>; onCount: (count: number) => void }) {
+  const count = use(unread);
+  useEffect(() => onCount(count), [count, onCount]);
+  return null;
+}
 
-/** The bell, with its badge once the count is there. */
-function Bell({ locale, unread = 0, words, load, markRead, deleteCommunication, inboxHref }: Shown) {
+/**
+ * The bell beside the Avatar: a badge with how many Communications are unread (it shows at once, the badge streams
+ * in), opening the latest (loaded when it opens, with a skeleton meanwhile), each worded by its identifier, to mark as read
+ * or delete, "Mark All as Read", and the inbox. Every change shows at once and goes back, saying why, if refused. It
+ * is one bell from the start: opened while its count is still on its way, it stays open as the count comes in.
+ *
+ * @example
+ * <CommunicationBell locale="en" unread={countUnread()} words={words} load={load} markRead={markRead} deleteCommunication={deleteCommunication} inboxHref="/en/communications#inbox" />
+ */
+export function CommunicationBell({
+  locale,
+  unread,
+  words,
+  load,
+  markRead,
+  deleteCommunication,
+  inboxHref,
+}: CommunicationBellProperties) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<BellPage | null>(null);
-  const [count, setCount] = useState(unread);
+  const [count, setCount] = useState(0);
   const panel = useId();
   const root = useRef<HTMLDivElement>(null);
   const { notify } = useToast();
   const text = ACCOUNT_WORDS.bell;
 
-  useEffect(() => setCount(unread), [unread]);
   useEffect(() => {
     if (!open) return;
     let current = true;
@@ -87,6 +107,9 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteCommunication, 
 
   return (
     <div ref={root} className={styles.root}>
+      <Suspense fallback={null}>
+        <UnreadCount unread={unread} onCount={setCount} />
+      </Suspense>
       <button
         type="button"
         className={styles.bell}
@@ -150,26 +173,5 @@ function Bell({ locale, unread = 0, words, load, markRead, deleteCommunication, 
         </div>
       )}
     </div>
-  );
-}
-
-/** The bell once the count is there. */
-function CountedBell({ unread, ...properties }: CommunicationBellProperties) {
-  return <Bell {...properties} unread={use(unread)} />;
-}
-
-/**
- * The bell beside the Avatar: a badge with how many Communications are unread (it shows at once, the badge streams
- * in), opening the latest (loaded when it opens, with a skeleton meanwhile), each worded by its identifier, to mark as read
- * or delete, "Mark All as Read", and the inbox. Every change shows at once and goes back, saying why, if refused.
- *
- * @example
- * <CommunicationBell locale="en" unread={countUnread()} words={words} load={load} markRead={markRead} deleteCommunication={deleteCommunication} inboxHref="/en/communications#inbox" />
- */
-export function CommunicationBell(properties: CommunicationBellProperties) {
-  return (
-    <Suspense fallback={<Bell {...properties} unread={undefined} />}>
-      <CountedBell {...properties} />
-    </Suspense>
   );
 }
