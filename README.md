@@ -653,7 +653,13 @@ deleteApplication(applicationId), …ApplicationActions })` (`/application-list/
   `ApplicationDetailPanel`, `ApplicationActionList`, `ApplicationRoleList`,
   `RoleActionList`, `RoleMemberList`, `ApplicationPunishmentList`, `ApplicationRuleList`,
   `ApplicationIssuedPunishmentList`, `ApplicationLanguageList`, `ApplicationAddressList`,
-  `ApplicationSecretCard`, `IdentifierList` (`/identifier-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`);
+  `ApplicationSecretCard`, `IdentifierList` (`/identifier-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`).
+  Add is never silent: a value the list's check refuses stays with the refusal on its field and as a notification
+  (one already listed where the server would change nothing or redefine it: Actions and Rules "taken", return
+  addresses, languages and Role accounts `listed`), and the server's refusal (a Role, Punishment or Application
+  identifier taken) brings the form back as typed with it on the field: `IdentifierList`'s `onAdd` may answer the
+  refusal's words, which `useListAdd(locale)` (`/list-add`) gives:
+  `listAdd((send) => list.add(item, send), () => createRole(…), ACCOUNT_WORDS.common.added)` → `Promise<words | null>`;
   `PunishmentReviewList({ locale, punishmentReviews: Promise<Page<PunishmentReviewView>>, readPunishmentReviewPage, words, decidePunishmentReview({
 punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
 - **Data:** `DownloadPanel({ locale, href })`; `AccountDeleteCard({ locale, identifier: Promise<string>,

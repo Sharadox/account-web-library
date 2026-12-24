@@ -5,6 +5,7 @@ import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-ident
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import { WAYS } from "@sharadox/account-web-library/way";
 import type { ActionWays } from "@sharadox/account-web-library/action/type";
@@ -31,6 +32,7 @@ export function ApplicationActionList({
 }: ApplicationActionListProperties) {
   const list = useOptimisticList(actions, (action) => action.identifier);
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
@@ -45,7 +47,12 @@ export function ApplicationActionList({
       fieldLabel={say(text.identifier, locale)}
       fieldTip={say(text.identifierTip, locale)}
       validate={(value) =>
-        isDefinedIdentifier(value) ? null : explainRefusal({ reason: "defined-identifier-invalid" }, locale)
+        !isDefinedIdentifier(value)
+          ? explainRefusal({ reason: "defined-identifier-invalid" }, locale)
+          : // Defining one already listed would change it: refused here, as the identifier is taken.
+            list.items.some(({ item }) => item.identifier.toLowerCase() === value.toLowerCase())
+            ? explainRefusal({ reason: "defined-identifier-taken" }, locale)
+            : null
       }
       extraFields={
         <fieldset className={styles.ways}>
@@ -83,8 +90,10 @@ export function ApplicationActionList({
         const settings: ActionWays = Object.fromEntries(
           ways.map(({ way, requiresAuthentication }) => [way, { requiresAuthentication }]),
         );
-        void list.add({ id: identifier, identifier, ways }, () =>
-          run(() => defineAction({ applicationId, identifier, ways: settings }), common.added),
+        return listAdd(
+          (send) => list.add({ id: identifier, identifier, ways }, send),
+          () => defineAction({ applicationId, identifier, ways: settings }),
+          common.added,
         );
       }}
       onDelete={(identifier) =>

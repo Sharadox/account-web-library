@@ -48,7 +48,10 @@ function EmailAdd({
     event.preventDefault();
     setPending(true);
     setError(null);
-    setError(await send());
+    // Refused: on the field and as a notification.
+    const refusal = await send();
+    if (refusal) notify(refusal, "error");
+    setError(refusal);
     setPending(false);
   };
   const confirm = async (code: string) => {

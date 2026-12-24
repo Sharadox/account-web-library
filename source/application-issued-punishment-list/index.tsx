@@ -7,6 +7,7 @@ import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { punishmentWord } from "@sharadox/account-web-library/punishment-description";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { ApplicationIssuedPunishmentView } from "@sharadox/account-web-library/application-list/type";
 import type { ApplicationIssuedPunishmentListProperties } from "@sharadox/account-web-library/application-issued-punishment-list/type";
@@ -32,6 +33,7 @@ export function ApplicationIssuedPunishmentList({
   const list = useOptimisticList(punishments, (punishment) => punishment.issuedPunishmentId);
   const [rule, setRule] = useState(rules[0]?.identifier ?? "");
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
@@ -72,19 +74,24 @@ export function ApplicationIssuedPunishmentList({
       onAdd={(value) => {
         const identifier = value.replace(/^@/, "");
         const ruleIdentifier = rule;
-        void list.add(
-          {
-            issuedPunishmentId: `new-${identifier}-${ruleIdentifier}`,
-            ruleIdentifier,
-            punishmentIdentifier:
-              rules.find((each) => each.identifier === ruleIdentifier)?.punishments[0]?.identifier ?? "",
-            createdAt: new Date().toISOString(),
-            endsAt: null,
-            identifier,
-            addresses: [],
-            reviewCount: 0,
-          },
-          () => run(() => issuePunishment({ applicationId, ruleIdentifier, identifier }), common.added),
+        return listAdd(
+          (send) =>
+            list.add(
+              {
+                issuedPunishmentId: `new-${identifier}-${ruleIdentifier}`,
+                ruleIdentifier,
+                punishmentIdentifier:
+                  rules.find((each) => each.identifier === ruleIdentifier)?.punishments[0]?.identifier ?? "",
+                createdAt: new Date().toISOString(),
+                endsAt: null,
+                identifier,
+                addresses: [],
+                reviewCount: 0,
+              },
+              send,
+            ),
+          () => issuePunishment({ applicationId, ruleIdentifier, identifier }),
+          common.added,
         );
       }}
       onDelete={(issuedPunishmentId) =>

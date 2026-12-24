@@ -59,7 +59,11 @@ test("a refusal brings the form back with what was typed and the reason", async 
   fireEvent.change(screen.getByLabelText("New name"), { target: { value: "Bea" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await act(async () => finish("That name is taken."));
-  expect(screen.getByRole("alert").textContent).toBe("That name is taken.");
+  // Under the form (about no field) and as a notification.
+  expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+    "That name is taken.",
+    "That name is taken.",
+  ]);
   expect((screen.getByLabelText("New name") as HTMLInputElement).value).toBe("Bea");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByText("Ana")).toBeTruthy();
@@ -72,9 +76,12 @@ test("without a preview, Save keeps the form with a loader; Cancel and Escape le
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(screen.getByRole("button", { name: "Saving…" }).getAttribute("aria-busy")).toBe("true");
   await act(async () => finish("A name has 1 to 50 characters."));
-  expect(screen.getByRole("alert").textContent).toBe("A name has 1 to 50 characters.");
+  expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+    "A name has 1 to 50 characters.",
+    "A name has 1 to 50 characters.",
+  ]);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   expect(screen.getByText("Ana")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.keyDown(screen.getByLabelText("New name"), { key: "Enter" });

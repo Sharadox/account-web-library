@@ -22,10 +22,12 @@ function NameView({ locale, name, changeName }: Shown) {
         view={name ?? <SkeletonValue width="12ch" label={say(ACCOUNT_WORDS.common.loading, locale)} />}
         ready={name !== undefined}
         preview={(form) => String(form.get("name"))}
-        fields={(saved) => (
+        refusalField={() => "name"}
+        fields={(saved, errorOn) => (
           <TextField
             label={label}
             name="name"
+            error={errorOn("name")}
             defaultValue={String(saved?.get("name") ?? name)}
             maxLength={ACCOUNT_NAME_MAXIMUM_LENGTH}
             autoComplete="name"

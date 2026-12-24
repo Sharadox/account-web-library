@@ -21,7 +21,13 @@ function IdentifierField({
   current,
   start,
   identifierAvailability,
-}: Pick<IdentifierCardProperties, "locale" | "identifierAvailability"> & { current: string; start: string }) {
+  refusal,
+}: Pick<IdentifierCardProperties, "locale" | "identifierAvailability"> & {
+  current: string;
+  start: string;
+  /** The server's refusal of the last Save, shown on the field until the next Save. */
+  refusal: string | null;
+}) {
   const [value, setValue] = useState(start);
   const [check, setCheck] = useState<{ value: string; answer: string; available: boolean } | null>(null);
   const typed = value.trim();
@@ -45,6 +51,8 @@ function IdentifierField({
     };
   }, [typed, current, identifierAvailability, locale]);
   const shown = check && check.value === typed ? check : null;
+  // The server's refusal of the last Save first (until the next one), else what the live check found.
+  const error = refusal ?? (shown && !shown.available ? shown.answer : undefined);
   return (
     <TextField
       label={say(ACCOUNT_WORDS.account.identifier, locale)}
@@ -56,8 +64,8 @@ function IdentifierField({
       autoComplete="username"
       spellCheck={false}
       autoFocus
-      hint={shown?.available ? shown.answer : undefined}
-      error={shown && !shown.available ? shown.answer : undefined}
+      hint={!error && shown?.available ? shown.answer : undefined}
+      error={error}
     />
   );
 }
@@ -89,12 +97,14 @@ function IdentifierView({ locale, identifier, identifierAvailability, setAccount
           )
         }
         preview={(form) => `@${String(form.get("identifier")).trim()}`}
-        fields={(saved) => (
+        refusalField={() => "identifier"}
+        fields={(saved, errorOn) => (
           <IdentifierField
             locale={locale}
             current={identifier!}
             start={String(saved?.get("identifier") ?? identifier)}
             identifierAvailability={identifierAvailability}
+            refusal={errorOn("identifier")}
           />
         )}
         onSave={async (form) => {

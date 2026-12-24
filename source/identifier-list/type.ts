@@ -30,7 +30,7 @@ export interface IdentifierListProperties {
   fieldLabel: string;
   fieldTip?: string;
   fieldType?: "text" | "url";
-  /** What's wrong with a value as it's typed, or null. */
+  /** What's wrong with a value as it's typed, or null: shown on the field, and as a notification on Add. */
   validate?: (value: string) => string | null;
   /** More named fields in the form (a Punishment, a checkbox). */
   extraFields?: ReactNode;
@@ -38,8 +38,11 @@ export interface IdentifierListProperties {
   items: IdentifierListItem[] | undefined;
   /** Said when there are none. */
   emptyLabel: string;
-  /** The new item, trimmed and checked, with the whole form; the form closes at once. */
-  onAdd: (value: string, form: FormData) => void;
+  /**
+   * The new item, trimmed and checked, with the whole form; the form closes at once. It may answer the refusal's
+   * words (the server's) once known: the form opens again as typed, with them on the field.
+   */
+  onAdd: (value: string, form: FormData) => void | Promise<string | null>;
   onDelete: (id: string) => void;
   /** A paged list's end (`usePagedList`): a skeleton row while the next page is on its way, then its mark. */
   more?: PageMore;

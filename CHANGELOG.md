@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.6
+
+Every list's Add with a value already listed shows a refusal on its field and as a notification (the server's for Roles, Punishments and Applications; Actions and Rules taken, return addresses, languages and Role accounts listed, never redefined or silently added); the Identifier, Name and Email refusals show once, on their field, and as a notification; useListAdd.
+
 ## 0.31.5
 
 The bell opened while its unread count was still on its way closed again as the count came in (on a slow page a click seemed to do nothing): it is now one bell from the start, the count handed to it as it arrives. Uses interface-web-library 0.5.7-development.66, file-web-library 0.1.9-development.32 and qr-code-web-library 0.1.6-development.24.

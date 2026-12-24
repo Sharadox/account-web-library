@@ -135,7 +135,7 @@ test("Add Email: the address, then its code in the dialog with its countdowns; t
     address: "taken@example.com",
     solution: { challenge: expect.objectContaining({ id: "c" }), nonce: expect.any(String) },
   });
-  expect(screen.getByText("That email belongs to another account.")).toBeTruthy();
+  expect(screen.getAllByText("That email belongs to another account.")).toHaveLength(2);
   fireEvent.change(field, { target: { value: "new@example.com" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
   expect(screen.getByRole("heading", { name: "Check Your Email" })).toBeTruthy();
@@ -227,4 +227,22 @@ test("what a Role prohibits (adding, removing, requiring) is disabled up front, 
   expect(isProhibited(screen.getByRole("button", { name: "Add Email" }))).toBe(true);
   for (const button of screen.getAllByRole("button", { name: "Remove" })) expect(isProhibited(button)).toBe(true);
   for (const control of screen.getAllByRole("switch")) expect(isProhibited(control)).toBe(true);
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("an Email refused (already on an account) shows on its field and as a notification", async () => {
+  const requestEmail = vi.fn(async () => ({ reason: "already" }));
+  await act(async () => render(list({ requestEmail, emails: Promise.resolve({ items: [ana], nextCursor: null }) })));
+  fireEvent.click(screen.getByRole("button", { name: "Add Email" }));
+  const field = screen.getByRole("textbox", { name: "Email" });
+  fireEvent.change(field, { target: { value: "ana@example.com" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expectRefusedOn(field, "That email is already on your account.");
 });

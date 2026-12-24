@@ -3,6 +3,7 @@ import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-librar
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { isReturnAddress } from "@sharadox/account-web-library/return-address-check";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { ApplicationAddressListProperties } from "@sharadox/account-web-library/application-address-list/type";
 
@@ -23,6 +24,7 @@ export function ApplicationAddressList({
 }: ApplicationAddressListProperties) {
   const list = useOptimisticList(returnAddresses, (address) => address);
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
@@ -37,11 +39,22 @@ export function ApplicationAddressList({
       fieldLabel={say(text.returnAddress, locale)}
       fieldTip={say(text.returnAddressTip, locale)}
       fieldType="url"
-      validate={(value) => (isReturnAddress(value) ? null : explainRefusal({ reason: "address-invalid" }, locale))}
+      validate={(value) =>
+        !isReturnAddress(value)
+          ? explainRefusal({ reason: "address-invalid" }, locale)
+          : // Adding one already listed would change nothing: said as listed instead of a silent "Added".
+            list.items.some(({ item }) => item === value)
+            ? explainRefusal({ reason: "listed" }, locale)
+            : null
+      }
       emptyLabel={say(text.noReturnAddresses, locale)}
       items={list.items.map(({ item, pending }) => ({ id: item, name: item, pending }))}
       onAdd={(address) =>
-        void list.add(address, () => run(() => addReturnAddress({ applicationId, address }), common.added))
+        listAdd(
+          (send) => list.add(address, send),
+          () => addReturnAddress({ applicationId, address }),
+          common.added,
+        )
       }
       onDelete={(address) =>
         void list.remove(address, () => run(() => removeReturnAddress({ applicationId, address }), common.deleted))

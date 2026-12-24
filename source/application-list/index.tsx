@@ -7,6 +7,7 @@ import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-ident
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import { usePagedList } from "@sharadox/account-web-library/paged-list";
 import type { Page } from "@sharadox/account-web-library/page/type";
@@ -30,6 +31,7 @@ function ApplicationListView({
   const pages = usePagedList(applications, readApplicationPage, (application) => application.identifier);
   const list = useOptimisticList(pages.items ?? [], (application) => application.identifier);
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   return (
@@ -64,21 +66,27 @@ function ApplicationListView({
         })
       }
       onAdd={(identifier) =>
-        void list.add(
-          {
-            id: "",
-            identifier,
-            createdAt: new Date().toISOString(),
-            actions: NONE,
-            roles: NONE,
-            rules: NONE,
-            returnAddresses: NONE,
-            hasSecret: false,
-            languages: ["en"],
-            punishments: NONE,
-            issuedPunishments: NONE,
-          },
-          () => run(() => createApplication(identifier), common.created),
+        // One already listed still goes to the server, which refuses it (on the field and as a notification).
+        listAdd(
+          (send) =>
+            list.add(
+              {
+                id: "",
+                identifier,
+                createdAt: new Date().toISOString(),
+                actions: NONE,
+                roles: NONE,
+                rules: NONE,
+                returnAddresses: NONE,
+                hasSecret: false,
+                languages: ["en"],
+                punishments: NONE,
+                issuedPunishments: NONE,
+              },
+              send,
+            ),
+          () => createApplication(identifier),
+          common.created,
         )
       }
       onDelete={(identifier) => {

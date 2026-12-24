@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
@@ -129,4 +129,25 @@ test("Applications come a page at a time as the list's end scrolls near", async 
   await act(async () => scroll.reveal());
   expect(readApplicationPage).toHaveBeenCalledWith("2");
   expect(screen.getByText("blog")).toBeTruthy();
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("an Application identifier already listed still asks the server: its refusal shows on the field and as a notification", async () => {
+  const createApplication = vi.fn(async () => ({ reason: "defined-identifier-taken" }));
+  await act(async () => render(list({ createApplication })));
+  fireEvent.click(screen.getByRole("button", { name: "Create Application" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "shop" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expect(createApplication).toHaveBeenCalledWith("shop");
+  expectRefusedOn(
+    screen.getByRole("textbox", { name: "Identifier" }),
+    "That identifier is taken (capitals don't count). Try another.",
+  );
 });

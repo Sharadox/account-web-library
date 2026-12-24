@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { ApplicationRuleList } from "@sharadox/account-web-library/application-rule-list";
@@ -88,4 +88,25 @@ test("deleting a Rule", async () => {
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete No Spam" })));
   expect(deleteRule).toHaveBeenCalledWith({ applicationId: "app", identifier: "spam" });
   expect(screen.getByText("No Rules yet.")).toBeTruthy();
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("a Rule already listed is refused on the field and as a notification, never defined again over it", async () => {
+  const defineRule = vi.fn(async () => null);
+  list({ defineRule });
+  fireEvent.click(screen.getByRole("button", { name: "Add Rule" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "Spam" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expect(defineRule).not.toHaveBeenCalled();
+  expectRefusedOn(
+    screen.getByRole("textbox", { name: "Identifier" }),
+    "That identifier is taken (capitals don't count). Try another.",
+  );
 });

@@ -4,6 +4,7 @@ import { checkIdentifier, identifierKey } from "@sharadox/account-web-library/id
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { usePagedList } from "@sharadox/account-web-library/paged-list";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { RoleMemberListProperties } from "@sharadox/account-web-library/role-member-list/type";
 
@@ -34,6 +35,7 @@ export function RoleMemberList({
   );
   const list = useOptimisticList(paged.items!, (member) => identifierKey(member.identifier));
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
@@ -47,7 +49,12 @@ export function RoleMemberList({
       addLabel={say(text.addMember, locale)}
       fieldLabel={say(text.memberIdentifier, locale)}
       validate={(value) =>
-        checkIdentifier(bare(value)).valid ? null : explainRefusal({ reason: "identifier-invalid" }, locale)
+        !checkIdentifier(bare(value)).valid
+          ? explainRefusal({ reason: "identifier-invalid" }, locale)
+          : // Giving it again would change nothing: said as listed instead of a silent "Added".
+            list.items.some(({ item }) => identifierKey(item.identifier) === identifierKey(bare(value)))
+            ? explainRefusal({ reason: "listed" }, locale)
+            : null
       }
       emptyLabel={say(text.noMembers, locale)}
       items={list.items.map(({ item, pending }) => ({
@@ -59,8 +66,10 @@ export function RoleMemberList({
       }))}
       onAdd={(value) => {
         const identifier = bare(value);
-        void list.add({ identifier }, () =>
-          run(() => addAccountRole({ applicationId, roleIdentifier, identifier }), common.added),
+        return listAdd(
+          (send) => list.add({ identifier }, send),
+          () => addAccountRole({ applicationId, roleIdentifier, identifier }),
+          common.added,
         );
       }}
       onDelete={(id) => {

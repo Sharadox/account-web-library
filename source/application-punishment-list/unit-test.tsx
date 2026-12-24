@@ -74,7 +74,8 @@ test("a new Punishment shows at once (its Roles once created); a taken or invali
   list({ createPunishment, deletePunishment });
   fireEvent.click(screen.getByRole("button", { name: "Add Punishment" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "MUTE" } });
-  expect(screen.getByRole("alert").textContent).toBe("That identifier is taken (capitals don't count). Try another.");
+  // One already listed: the server decides, once sent.
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "x".repeat(101) } });
   expect(screen.getByRole("alert").textContent).toBe(
     "An identifier is 1 to 100 characters, without spaces at either end.",
@@ -96,4 +97,25 @@ test("no Punishments yet, and no Roles to give", () => {
   cleanup();
   list({ roles: [role("index")] });
   expect(screen.getAllByText("No Roles yet.")).toHaveLength(2);
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("a Punishment identifier already listed still asks the server: its refusal shows on the field and as a notification", async () => {
+  const createPunishment = vi.fn(async () => ({ reason: "defined-identifier-taken" }));
+  list({ createPunishment });
+  fireEvent.click(screen.getByRole("button", { name: "Add Punishment" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "MUTE" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expect(createPunishment).toHaveBeenCalledWith({ applicationId: "app", identifier: "MUTE" });
+  expectRefusedOn(
+    screen.getByRole("textbox", { name: "Identifier" }),
+    "That identifier is taken (capitals don't count). Try another.",
+  );
 });
