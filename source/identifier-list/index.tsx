@@ -5,6 +5,7 @@ import { Dialog } from "@sharadox/interface-web-library/dialog";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { TextField } from "@sharadox/interface-web-library/text-field";
+import { useToast } from "@sharadox/interface-web-library/toast";
 import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import styles from "./index.module.scss";
@@ -13,7 +14,9 @@ import type { IdentifierListItem, IdentifierListProperties } from "@sharadox/acc
 /**
  * A list of things known by a identifier (an Application's Actions, Roles, Rules, return addresses): each in
  * its own card with its Delete button (none when locked) and a loader while its change is on its way, and an Add
- * button before any form; the form checks the value as it's typed and closes once it's sent. With
+ * button before any form; the form checks the value as it's typed and closes once it's sent. Add is never silent: a
+ * value the check refuses stays with the refusal on its field and as a notification, and a refusal `onAdd` answers
+ * (the server's, in words) brings the form back as typed with it on the field. With
  * `confirmDelete`, Delete asks first in a dialog (an Application, deleted with all it holds).
  *
  * @example
@@ -41,6 +44,9 @@ export function IdentifierList({
   const [confirming, setConfirming] = useState<IdentifierListItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [value, setValue] = useState("");
+  // The server's refusal of the value last sent, shown on the field until the value changes.
+  const [refused, setRefused] = useState<{ value: string; words: string } | null>(null);
+  const { notify } = useToast();
   const common = ACCOUNT_WORDS.common;
   const skeletonRow = (
     <li className={styles.item}>
@@ -49,18 +55,27 @@ export function IdentifierList({
       </span>
     </li>
   );
-  const error = value.trim() && validate ? validate(value.trim()) : null;
+  const checked = value.trim() && validate ? validate(value.trim()) : null;
+  const error = refused && refused.value === value ? refused.words : checked;
 
   const close = () => {
     setAdding(false);
     setValue("");
+    setRefused(null);
   };
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const typed = value.trim();
-    if (!typed || error) return;
-    onAdd(typed, new FormData(event.currentTarget));
+    if (!typed) return;
+    if (checked) return notify(checked, "error");
+    const answer = onAdd(typed, new FormData(event.currentTarget));
+    const sent = value;
     close();
+    const words = await answer;
+    if (!words) return;
+    setValue(sent);
+    setRefused({ value: sent, words });
+    setAdding(true);
   };
 
   return (
@@ -79,7 +94,7 @@ export function IdentifierList({
       {adding && (
         <form
           className={styles.form}
-          onSubmit={submit}
+          onSubmit={(event) => void submit(event)}
           onKeyDown={(event) => {
             if (event.key === "Escape") close();
           }}

@@ -9,6 +9,7 @@ import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
 import { describePunishments, punishmentWord } from "@sharadox/account-web-library/punishment-description";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { ApplicationRuleListProperties } from "@sharadox/account-web-library/application-rule-list/type";
 
@@ -36,6 +37,7 @@ export function ApplicationRuleList({
   const [choices, setChoices] = useState<ReadonlyMap<string, PunishmentChoice>>(new Map());
   const name = (identifier: string) => punishmentWord(words, identifier, locale, application.identifier);
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
@@ -50,7 +52,12 @@ export function ApplicationRuleList({
       fieldLabel={say(text.identifier, locale)}
       fieldTip={say(text.identifierTip, locale)}
       validate={(value) =>
-        isDefinedIdentifier(value) ? null : explainRefusal({ reason: "defined-identifier-invalid" }, locale)
+        !isDefinedIdentifier(value)
+          ? explainRefusal({ reason: "defined-identifier-invalid" }, locale)
+          : // Defining one already listed would change it: refused here, as the identifier is taken.
+            list.items.some(({ item }) => item.identifier.toLowerCase() === value.toLowerCase())
+            ? explainRefusal({ reason: "defined-identifier-taken" }, locale)
+            : null
       }
       extraFields={punishments.map(({ identifier }) => (
         <Fragment key={identifier}>
@@ -94,8 +101,10 @@ export function ApplicationRuleList({
                 : Math.max(1, Math.floor(Number(form.get(`days-${punishment}`)) || 1)) * 86_400,
           }));
         setChoices(new Map());
-        void list.add({ id: identifier, identifier, punishments: carried }, () =>
-          run(() => defineRule({ applicationId, identifier, punishments: carried }), common.added),
+        return listAdd(
+          (send) => list.add({ id: identifier, identifier, punishments: carried }, send),
+          () => defineRule({ applicationId, identifier, punishments: carried }),
+          common.added,
         );
       }}
       onDelete={(identifier) =>

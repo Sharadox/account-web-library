@@ -7,6 +7,7 @@ import { DEFAULT_LANGUAGE, languageIdentifier } from "@sharadox/account-web-libr
 const baseLanguage = (value: string) => languageIdentifier(value)?.split("-")[0];
 import { languageName } from "@sharadox/account-web-library/language-card";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { ApplicationLanguageListProperties } from "@sharadox/account-web-library/application-language-list/type";
 
@@ -26,6 +27,7 @@ export function ApplicationLanguageList({
 }: ApplicationLanguageListProperties) {
   const list = useOptimisticList(languages, (language) => language);
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
@@ -41,7 +43,12 @@ export function ApplicationLanguageList({
       fieldLabel={say(text.language, locale)}
       fieldTip={say(text.languageTip, locale)}
       validate={(value) =>
-        baseLanguage(value) === undefined ? explainRefusal({ reason: "language-invalid" }, locale) : null
+        baseLanguage(value) === undefined
+          ? explainRefusal({ reason: "language-invalid" }, locale)
+          : // One already spoken would change nothing: said as listed instead of a silent "Added".
+            list.items.some(({ item }) => item === baseLanguage(value))
+            ? explainRefusal({ reason: "listed" }, locale)
+            : null
       }
       emptyLabel=""
       items={list.items.map(({ item, pending }) => ({
@@ -53,8 +60,10 @@ export function ApplicationLanguageList({
       }))}
       onAdd={(value) => {
         const language = baseLanguage(value)!;
-        void list.add(language, () =>
-          run(() => setLanguages({ applicationId, languages: [...current, language] }), common.added),
+        return listAdd(
+          (send) => list.add(language, send),
+          () => setLanguages({ applicationId, languages: [...current, language] }),
+          common.added,
         );
       }}
       onDelete={(language) =>

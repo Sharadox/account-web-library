@@ -7,6 +7,7 @@ import { isDefinedIdentifier } from "@sharadox/account-web-library/defined-ident
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import { useOptimisticList } from "@sharadox/account-web-library/optimistic-list";
+import { useListAdd } from "@sharadox/account-web-library/list-add";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import type { ApplicationRoleListProperties } from "@sharadox/account-web-library/application-role-list/type";
 
@@ -35,6 +36,7 @@ export function ApplicationRoleList({
 }: ApplicationRoleListProperties) {
   const list = useOptimisticList(roles, (role) => role.identifier);
   const run = useScreenAction(locale);
+  const listAdd = useListAdd(locale);
   const text = ACCOUNT_WORDS.applications;
   const common = ACCOUNT_WORDS.common;
   const applicationId = application.id;
@@ -50,11 +52,7 @@ export function ApplicationRoleList({
       fieldLabel={say(text.identifier, locale)}
       fieldTip={say(text.identifierTip, locale)}
       validate={(value) =>
-        !isDefinedIdentifier(value)
-          ? explainRefusal({ reason: "defined-identifier-invalid" }, locale)
-          : list.items.some(({ item }) => item.identifier.toLowerCase() === value.toLowerCase())
-            ? explainRefusal({ reason: "defined-identifier-taken" }, locale)
-            : null
+        isDefinedIdentifier(value) ? null : explainRefusal({ reason: "defined-identifier-invalid" }, locale)
       }
       emptyLabel={say(text.noRoles, locale)}
       items={list.items.map(({ item, pending }) => {
@@ -91,8 +89,12 @@ export function ApplicationRoleList({
         };
       })}
       onAdd={(identifier) =>
-        void list.add({ id: identifier, identifier, actions: [], members: { items: [], nextCursor: null } }, () =>
-          run(() => createRole({ applicationId, identifier }), common.added),
+        // One already listed still goes to the server, which refuses it (on the field and as a notification).
+        listAdd(
+          (send) =>
+            list.add({ id: identifier, identifier, actions: [], members: { items: [], nextCursor: null } }, send),
+          () => createRole({ applicationId, identifier }),
+          common.added,
         )
       }
       onDelete={(identifier) =>

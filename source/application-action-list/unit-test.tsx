@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { ApplicationActionList } from "@sharadox/account-web-library/application-action-list";
@@ -65,7 +65,8 @@ test("each Action in the Application's words; a new one shows at once, a refused
     identifier: "taken",
     ways: { write: { requiresAuthentication: false } },
   });
-  expect(screen.getByText("That identifier is taken (capitals don't count). Try another.")).toBeTruthy();
+  // Refused: a notification, and the form back as typed with it on the field.
+  expect(screen.getAllByText("That identifier is taken (capitals don't count). Try another.")).toHaveLength(2);
   expect(screen.queryByRole("button", { name: "Delete taken" })).toBeNull();
 });
 
@@ -79,4 +80,37 @@ test("deleting an Action", async () => {
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete order-read" })));
   expect(deleteAction).toHaveBeenCalledWith({ applicationId: "app", identifier: "order-read" });
   expect(screen.getByText("No Actions yet.")).toBeTruthy();
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("an Action already listed is refused on the field and as a notification, never defined again over it", async () => {
+  const defineAction = vi.fn(async () => null);
+  list({ defineAction });
+  fireEvent.click(screen.getByRole("button", { name: "Add Action" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "ORDER-REFUND" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expect(defineAction).not.toHaveBeenCalled();
+  expectRefusedOn(
+    screen.getByRole("textbox", { name: "Identifier" }),
+    "That identifier is taken (capitals don't count). Try another.",
+  );
+});
+
+test("an Action the server refuses brings the form back as typed, the refusal on the field", async () => {
+  const defineAction = vi.fn(async () => ({ reason: "defined-identifier-invalid" }));
+  list({ defineAction });
+  fireEvent.click(screen.getByRole("button", { name: "Add Action" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "order-read" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expectRefusedOn(
+    screen.getByRole("textbox", { name: "Identifier" }),
+    "An identifier is 1 to 100 characters, without spaces at either end.",
+  );
 });

@@ -64,13 +64,14 @@ test("a new Role shows at once (its ways and accounts once created); deleting on
   list({ createRole, deleteRole });
   fireEvent.click(screen.getByRole("button", { name: "Add Role" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "index" } });
-  expect(screen.getByRole("alert").textContent).toBe("That identifier is taken (capitals don't count). Try another.");
+  // One already listed: the server decides, once sent.
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "x".repeat(101) } });
   expect(screen.getByRole("alert").textContent).toBe(
     "An identifier is 1 to 100 characters, without spaces at either end.",
   );
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "INDEX" } });
-  expect(screen.getByRole("alert").textContent).toBe("That identifier is taken (capitals don't count). Try another.");
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "managers" } });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
   expect(createRole).toHaveBeenCalledWith({ applicationId: "app", identifier: "managers" });
@@ -87,4 +88,26 @@ test("a paged list of Roles ends with its mark, and a skeleton while the next pa
   list({ more: { loading: true, sentinel: <span data-testid="mark" /> } });
   expect(screen.getByTestId("mark")).toBeTruthy();
   expect(screen.getAllByRole("status", { name: "Loading…" }).length).toBeGreaterThan(0);
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("a Role identifier already listed still asks the server: its refusal shows on the field and as a notification", async () => {
+  const createRole = vi.fn(async () => ({ reason: "defined-identifier-taken" }));
+  list({ createRole });
+  fireEvent.click(screen.getByRole("button", { name: "Add Role" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "Staff" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expect(createRole).toHaveBeenCalledWith({ applicationId: "app", identifier: "Staff" });
+  expectRefusedOn(
+    screen.getByRole("textbox", { name: "Identifier" }),
+    "That identifier is taken (capitals don't count). Try another.",
+  );
+  expect(screen.getAllByText("Staff")).toHaveLength(1);
 });

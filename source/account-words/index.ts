@@ -664,6 +664,7 @@ export const ACCOUNT_WORDS = {
       en: "That identifier is taken (capitals don't count). Try another.",
       pt: "Esse identificador já existe (maiúsculas não contam). Tente outro.",
     },
+    listed: { en: "That's already on the list.", pt: "Isso já está na lista." },
     systemIdentifierInvalid: {
       en: "A system identifier is lowercase words joined by -, such as contact-added.",
       pt: "Um identificador do sistema são palavras em minúsculas unidas por -, como contact-added.",
@@ -750,6 +751,7 @@ const REASONS: Record<string, Words> = {
   "language-unsupported": ACCOUNT_WORDS.error.languageUnsupported,
   "defined-identifier-invalid": ACCOUNT_WORDS.error.definedIdentifierInvalid,
   "defined-identifier-taken": ACCOUNT_WORDS.error.definedIdentifierTaken,
+  listed: ACCOUNT_WORDS.error.listed,
   "system-identifier-invalid": ACCOUNT_WORDS.error.systemIdentifierInvalid,
   "address-invalid": ACCOUNT_WORDS.error.addressInvalid,
   "ban-invalid": ACCOUNT_WORDS.error.banInvalid,

@@ -55,7 +55,11 @@ test("a refusal brings the form back with its reason", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(changeLanguage).toHaveBeenCalledWith("en");
-  expect(screen.getByRole("alert").textContent).toBe("This Application doesn't speak that language.");
+  // Under the form and as a notification.
+  expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+    "This Application doesn't speak that language.",
+    "This Application doesn't speak that language.",
+  ]);
 });
 
 test("when a Role prohibits changing the language, Edit is disabled up front, with why", async () => {

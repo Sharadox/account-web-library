@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
@@ -65,4 +65,58 @@ test("the accounts come a page at a time as the list's end scrolls near", async 
   await act(async () => scroll.reveal());
   expect(readRoleMemberPage).toHaveBeenCalledWith({ applicationId: "app", roleIdentifier: "staff", cursor: "2" });
   expect(screen.getByText("Bea")).toBeTruthy();
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("an account already given the Role is refused on the field and as a notification", async () => {
+  const addAccountRole = vi.fn(async () => null);
+  render(
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
+      <RoleMemberList
+        locale="en"
+        application={{ id: "app", identifier: "shop" }}
+        words={{}}
+        roleIdentifier="staff"
+        members={{ items: [{ accountId: "a", name: "Ana Silva", identifier: "Ana" }], nextCursor: null }}
+        addAccountRole={addAccountRole}
+        removeAccountRole={vi.fn(async () => null)}
+      />
+    </ToastProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Give to an Account" }));
+  const field = screen.getByRole("textbox", { name: "Identifier" });
+  fireEvent.change(field, { target: { value: "@ana" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  expect(addAccountRole).not.toHaveBeenCalled();
+  expectRefusedOn(field, "That's already on the list.");
+});
+
+test("an account the server refuses brings the form back as typed, the refusal on the field", async () => {
+  const addAccountRole = vi.fn(async () => ({ reason: "none" }));
+  render(
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
+      <RoleMemberList
+        locale="en"
+        application={{ id: "app", identifier: "shop" }}
+        words={{}}
+        roleIdentifier="staff"
+        members={{ items: [], nextCursor: null }}
+        addAccountRole={addAccountRole}
+        removeAccountRole={vi.fn(async () => null)}
+      />
+    </ToastProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Give to an Account" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "bea" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  const field = screen.getByRole("textbox", { name: "Identifier" }) as HTMLInputElement;
+  expect(field.value).toBe("bea");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
 });

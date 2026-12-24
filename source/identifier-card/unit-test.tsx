@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
@@ -78,10 +78,29 @@ test("a refusal brings the form back with its reason", async () => {
   await act(async () => render(card({ setAccountIdentifier: vi.fn(async () => ({ reason: "prohibition" })) })));
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  expect(screen.getByRole("alert").textContent).toBe("One of your Roles prohibits that.");
+  expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+    "One of your Roles prohibits that.",
+    "One of your Roles prohibits that.",
+  ]);
 });
 
 test("when a Role prohibits changing the Identifier, Edit is disabled up front, with why", async () => {
   await act(async () => render(withProhibitions(card({}), ["identifier", "write"])));
   expect(isProhibited(screen.getByRole("button", { name: "Edit" }))).toBe(true);
+});
+
+/** The refusal shown on the field, once, and as a notification. */
+const expectRefusedOn = (field: HTMLElement, words: string) => {
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(within(field.closest("form")!).getAllByText(words)).toHaveLength(1);
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getAllByRole("alert").map((alert) => alert.textContent)).toContain(words);
+};
+
+test("a refused Identifier shows once, on its field, and as a notification", async () => {
+  await act(async () => render(card({ setAccountIdentifier: vi.fn(async () => ({ reason: "identifier-taken" })) })));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "bea" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  expectRefusedOn(screen.getByRole("textbox", { name: "Identifier" }), "That identifier is taken. Try another.");
 });

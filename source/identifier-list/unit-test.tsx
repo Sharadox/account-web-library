@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { afterEach, expect, test, vi } from "vitest";
 import { IdentifierList } from "@sharadox/account-web-library/identifier-list";
 import { isProhibited, withProhibitions } from "@sharadox/account-web-library/test-prohibition";
@@ -155,4 +156,52 @@ test("Add and Delete do ways of the account system's Actions: disabled up front,
   );
   expect(isProhibited(screen.getByRole("button", { name: "Add Action" }))).toBe(true);
   expect(isProhibited(screen.getByRole("button", { name: "Delete Refund an Order" }))).toBe(true);
+});
+
+test("Add with a value the check refuses is never silent: the refusal stays on the field and comes as a notification", () => {
+  const onAdd = vi.fn();
+  render(
+    <ToastProvider label="Communications" dismissLabel="Dismiss">
+      <IdentifierList
+        locale="en"
+        addLabel="Add Action"
+        fieldLabel="Identifier"
+        emptyLabel="None yet."
+        items={[]}
+        validate={() => "That identifier is taken."}
+        onAdd={onAdd}
+        onDelete={vi.fn()}
+      />
+    </ToastProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Add Action" }));
+  const field = screen.getByRole("textbox", { name: "Identifier" });
+  fireEvent.change(field, { target: { value: "order" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(onAdd).not.toHaveBeenCalled();
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  const notifications = within(screen.getByRole("region", { name: "Communications" }));
+  expect(notifications.getByRole("alert").textContent).toBe("That identifier is taken.");
+});
+
+test("a refusal from the server brings the form back as typed, the refusal on its field", async () => {
+  let refuse: (words: string | null) => void = () => {};
+  const onAdd = vi.fn(() => new Promise<string | null>((resolve) => (refuse = resolve)));
+  list({ onAdd, items: [] });
+  fireEvent.click(screen.getByRole("button", { name: "Add Action" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "order" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  // Closed at once, the item shown by the screen with its loader.
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await act(async () => refuse("That identifier is taken."));
+  const field = screen.getByRole("textbox", { name: "Identifier" }) as HTMLInputElement;
+  expect(field.value).toBe("order");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByRole("alert").textContent).toBe("That identifier is taken.");
+  // Typed again: the server's refusal goes, until it answers again.
+  fireEvent.change(field, { target: { value: "order-2" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  await act(async () => refuse(null));
+  expect(screen.queryByRole("textbox")).toBeNull();
 });
