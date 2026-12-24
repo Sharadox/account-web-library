@@ -204,12 +204,16 @@ test("a new code from the dialog once the wait is over; refusals to send are sai
   expect(screen.queryByRole("dialog")).toBeNull();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
   const dialog = screen.getByRole("dialog");
+  // The dialog's own alert: the notifications show in the dialog too (above it), in their region.
+  const said = () =>
+    within(dialog)
+      .getAllByRole("alert")
+      .filter((alert) => !screen.getByRole("region", { name: "Communications" }).contains(alert))
+      .map((alert) => alert.textContent);
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Send a New Code" })));
-  expect(within(dialog).getByRole("alert").textContent).toBe(
-    "A code was just sent. Wait a minute before sending another.",
-  );
+  expect(said()).toEqual(["A code was just sent. Wait a minute before sending another."]);
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Send a New Code" })));
-  expect(within(dialog).getByRole("alert").textContent).toBe("Something went wrong. Please try again.");
+  expect(said()).toEqual(["Something went wrong. Please try again."]);
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Send a New Code" })));
   expect(within(dialog).getByText("A new code is on its way.")).toBeTruthy();
   expect(within(dialog).getByRole("button", { name: /^Send a New Code In/ })).toBeTruthy();

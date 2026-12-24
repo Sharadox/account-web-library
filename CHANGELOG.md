@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.8
+
+interface-web-library 0.5.9 (notifications above dialogs) and the builds using it.
+
 ## 0.31.7
 
 The Identifier card clears the server's refusal from its field as soon as the Identifier is changed.
