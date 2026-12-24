@@ -5,6 +5,7 @@ import {
   accountAuthenticationPath,
   accountSectionPath,
 } from "@sharadox/account-web-library/account-area";
+import { useRouter } from "next/navigation";
 import { AccountButton } from "@sharadox/account-web-library/account-button";
 import { AccountMenu, AccountMenuWaiting } from "@sharadox/account-web-library/account-menu";
 import { CommunicationBell } from "@sharadox/account-web-library/communication-bell";
@@ -128,6 +129,7 @@ function WhenSignedIn({ state, children }: { state: Promise<RemoteAccountState>;
 /** The bell and the Avatar's menu, once the page's address is known (Add Account comes back to it). */
 function Bar({ locale, address, words, state }: RemoteAccountBarProperties & { state: Promise<RemoteAccountState> }) {
   const here = usePageAddress();
+  const router = useRouter();
   const accounts = useMemo(() => state.then((answer) => answer.accounts), [state]);
   const unread = useMemo(() => state.then((answer) => answer.unread), [state]);
   const load = useCallback(
@@ -137,6 +139,9 @@ function Bar({ locale, address, words, state }: RemoteAccountBarProperties & { s
   const change = (path: string) => async (form: FormData) => {
     await send(address, path, { account: String(form.get("account")) });
     await readAgain(address);
+    // The page was drawn for the account before: read it again (dropping the pages the browser keeps), so nothing of
+    // that account stays on this site's screens.
+    router.refresh();
   };
   return (
     <>
@@ -171,6 +176,8 @@ function Bar({ locale, address, words, state }: RemoteAccountBarProperties & { s
  * exactly as on the account site, while someone is signed in on this browser: read from the account site through the
  * browser's own cookies (one sign-in for the whole domain), and every change (switching accounts, signing out,
  * reading or deleting a Communication) sent to it. Links lead to the account site; Add Account comes back here.
+ * Signing out or switching accounts reads this site's page again (`router.refresh()`, which also drops the pages
+ * the browser keeps), so what the page showed for the account before never stays on screen.
  *
  * @example
  * <RemoteAccountBar locale="en" address="https://account.example.com" words={words} />

@@ -10,7 +10,9 @@ import {
 } from "@sharadox/account-web-library/remote-account";
 import type { RemoteAccountState } from "@sharadox/account-web-library/remote-account/type";
 
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
   usePathname: () => "/en/services",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -114,6 +116,14 @@ test("signing out sends it to the account site (a simple request, no preflight),
   );
 });
 
+test("signing out reads this site's page again (and drops the pages it keeps), so nothing of the account stays on it", async () => {
+  await header();
+  refresh.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Account Menu: Ana Silva" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign Out" })));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
 test("switching accounts sends the account chosen, then shows it", async () => {
   const address = await header();
   fireEvent.click(screen.getByRole("button", { name: "Account Menu: Ana Silva" }));
@@ -121,6 +131,14 @@ test("switching accounts sends the account chosen, then shows it", async () => {
   const post = requests.find(({ url }) => url === `${address}${REMOTE_ACCOUNT_PATH.accountSwitch}`)!;
   expect(post.init!.body).toBe(JSON.stringify({ account: "b" }));
   expect(screen.getByRole("button", { name: "Account Menu: Bea" })).toBeTruthy();
+});
+
+test("switching accounts reads this site's page again, as the account now chosen", async () => {
+  await header();
+  refresh.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Account Menu: Ana Silva" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: /Bea/ })));
+  expect(refresh).toHaveBeenCalledTimes(1);
 });
 
 test("the bell reads, marks read and deletes on the account site, and links to its inbox", async () => {
