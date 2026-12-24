@@ -25,11 +25,18 @@ function IdentifierField({
 }: Pick<IdentifierCardProperties, "locale" | "identifierAvailability"> & {
   current: string;
   start: string;
-  /** The server's refusal of the last Save, shown on the field until the next Save. */
+  /** The server's refusal of the last Save, shown on the field until the Identifier is changed. */
   refusal: string | null;
 }) {
   const [value, setValue] = useState(start);
   const [check, setCheck] = useState<{ value: string; answer: string; available: boolean } | null>(null);
+  // The refusal last given, and whether the Identifier was changed since: it was about what was saved, not what is typed.
+  const [refused, setRefused] = useState(refusal);
+  const [changed, setChanged] = useState(false);
+  if (refused !== refusal) {
+    setRefused(refusal);
+    setChanged(false);
+  }
   const typed = value.trim();
   useEffect(() => {
     if (!typed || typed === current) return;
@@ -51,15 +58,18 @@ function IdentifierField({
     };
   }, [typed, current, identifierAvailability, locale]);
   const shown = check && check.value === typed ? check : null;
-  // The server's refusal of the last Save first (until the next one), else what the live check found.
-  const error = refusal ?? (shown && !shown.available ? shown.answer : undefined);
+  // The server's refusal of the last Save first (until the Identifier is changed), else what the live check found.
+  const error = (!changed && refusal) || (shown && !shown.available ? shown.answer : undefined);
   return (
     <TextField
       label={say(ACCOUNT_WORDS.account.identifier, locale)}
       name="identifier"
       prefix="@"
       value={value}
-      onChange={(event) => setValue(event.currentTarget.value)}
+      onChange={(event) => {
+        setValue(event.currentTarget.value);
+        setChanged(true);
+      }}
       maxLength={IDENTIFIER_MAXIMUM_LENGTH}
       autoComplete="username"
       spellCheck={false}
@@ -124,7 +134,7 @@ function LoadedIdentifier({ identifier, ...properties }: IdentifierCardPropertie
 /**
  * The account's Identifier, read-only with a copy button and Edit; while editing, what is typed is checked live
  * (available, taken, held by a Punishment); Save shows the new one at once, and a refusal (a Ban, say) brings the form
- * back with its reason. The card shows at once; the Identifier streams in.
+ * back with its reason on the field, until the Identifier is changed. The card shows at once; the Identifier streams in.
  *
  * @example
  * <IdentifierCard locale="en" identifier={readIdentifier()} identifierAvailability={check} setAccountIdentifier={change} />
