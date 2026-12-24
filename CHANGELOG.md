@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.9
+
+Signing out or switching accounts from the bar on another site of the domain (RemoteAccountBar) reads that site's page again (router.refresh), so nothing drawn for the account before stays on screen or in the pages the browser keeps.
+
 ## 0.31.8
 
 interface-web-library 0.5.9 (notifications above dialogs) and the builds using it.

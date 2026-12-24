@@ -700,7 +700,9 @@ inboxHref })`: one bell from the start, so opened while `unread` is still on its
   (`/api/session/read`, `/account/switch`, `/sign-out`, `/communication/list`, `/read`, `/delete`; changes are POSTs
   of JSON as plain text, so no preflight). The account site answers them with `answerSession(request, origins,
 answer)` (`/session-answer`): CORS with credentials only for the exact `origins` (the domain's sites on the same
-  environment), changes only from them, 403 otherwise, never cached.
+  environment), changes only from them, 403 otherwise, never cached. Signing out or switching accounts there reads the
+  site's page again (`router.refresh()`, dropping the pages the browser keeps), so nothing drawn for the account before
+  stays on screen.
   Rendered on the server (and while hydrating) they ask nothing and wait on nothing: the Avatar's waiting circle, no
   bell, no button, and the render ends (a per-request page's response never stays open); the browser reads the
   session right after hydration, with the same first markup (no mismatch).
