@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.7
+
+The Identifier card clears the server's refusal from its field as soon as the Identifier is changed.
+
 ## 0.31.6
 
 Every list's Add with a value already listed shows a refusal on its field and as a notification (the server's for Roles, Punishments and Applications; Actions and Rules taken, return addresses, languages and Role accounts listed, never redefined or silently added); the Identifier, Name and Email refusals show once, on their field, and as a notification; useListAdd.

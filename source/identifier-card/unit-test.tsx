@@ -104,3 +104,22 @@ test("a refused Identifier shows once, on its field, and as a notification", asy
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expectRefusedOn(screen.getByRole("textbox", { name: "Identifier" }), "That identifier is taken. Try another.");
 });
+
+test("the server's refusal leaves the field as soon as the Identifier is changed, and comes back on the next refusal", async () => {
+  const identifierAvailability = vi.fn(async () => ({ available: true as const }));
+  await act(async () =>
+    render(card({ identifierAvailability, setAccountIdentifier: vi.fn(async () => ({ reason: "identifier-taken" })) })),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "bea" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  const field = screen.getByRole("textbox", { name: "Identifier" });
+  expectRefusedOn(field, "That identifier is taken. Try another.");
+  // Changed: the refusal was about "bea", so it goes at once (the live check speaks for what is typed now).
+  fireEvent.change(field, { target: { value: "bea2" } });
+  expect(field.getAttribute("aria-invalid")).toBeNull();
+  expect(within(field.closest("form")!).queryByText("That identifier is taken. Try another.")).toBeNull();
+  // Saved again and refused again: it shows again.
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  expectRefusedOn(screen.getByRole("textbox", { name: "Identifier" }), "That identifier is taken. Try another.");
+});
