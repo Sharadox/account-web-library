@@ -62,3 +62,11 @@ test("a file that can't come shows a toast; one without a name still saves", asy
   await act(async () => fireEvent.click(screen.getByRole("link", { name: "Download My Data" })));
   expect(saved).toHaveBeenCalledWith("");
 });
+
+test("the link is drawn by the interface's primary Button, like every other button (its words on its own colors)", () => {
+  setUp();
+  const link = screen.getByRole("link", { name: "Download My Data" });
+  expect(link.className.split(" ")).toEqual(expect.arrayContaining(["button", "primary"]));
+  // A download, not a page: no "go there" arrow.
+  expect(link.querySelector("[data-arrow]")).toBeNull();
+});

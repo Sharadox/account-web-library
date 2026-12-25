@@ -1,25 +1,67 @@
 @use "style/account" as *;
 
+/* One card per category, apart enough to read as separate things. */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
 .list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.heading {
+/* Each Communication its own row: what it is on one side, its switches on the other; stacked on a phone. */
+.row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: 12px 24px;
+  padding: 16px 0;
+  & + & {
+    border-top: 1px solid $line;
+  }
+  &:first-child {
+    padding-top: 0;
+  }
+  &:last-child {
+    padding-bottom: 0;
+  }
+}
+.text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.name {
+  color: $text;
+  font-size: 15px;
   font-weight: 600;
 }
+.description,
 .note {
   color: $soft;
+  font-size: 14px;
+}
+.note {
   font-size: 13px;
+}
+.switches {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

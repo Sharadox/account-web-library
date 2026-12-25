@@ -272,6 +272,13 @@ export const ACCOUNT_WORDS = {
     },
     locked: { en: "Always on.", pt: "Sempre ligado." },
     inApplication: { en: "In This Application", pt: "Nesta Aplicação" },
+    accountGroup: { en: "Your Account", pt: "A Sua Conta" },
+    accountGroupText: {
+      en: "About your Account itself: signing in, keeping it safe, and its Rules.",
+      pt: "Sobre a sua Conta: entrar, mantê-la segura e as suas Regras.",
+    },
+    otherGroup: { en: "Other Communications", pt: "Outras Comunicações" },
+    otherGroupText: { en: "Everything else we may send you.", pt: "Tudo o resto que lhe podemos enviar." },
   },
   applicationAccounts: {
     text: {
@@ -569,6 +576,32 @@ export const ACCOUNT_WORDS = {
     "punishment-issued": { en: "Punishments", pt: "Punições" },
     "punishment-review-decided": { en: "Punishment Review Decisions", pt: "Decisões de Revisões de Punição" },
     "punishment-lifted": { en: "Punishments Lifted", pt: "Punições Levantadas" },
+  },
+  communicationDescription: {
+    "authentication-code": {
+      en: "The codes that let you sign in. They are always sent, so you can always sign in.",
+      pt: "Os códigos que lhe permitem entrar. São sempre enviados, para que possa sempre entrar.",
+    },
+    "contact-added": {
+      en: "A notice when an Email is added to your Account, so you know if it wasn't you.",
+      pt: "Um aviso quando é adicionado um Email à sua Conta, para saber se não foi você.",
+    },
+    "inactivity-warning": {
+      en: "Warnings before we delete an Account that has not been used for a long time.",
+      pt: "Avisos antes de eliminarmos uma Conta que não é usada há muito tempo.",
+    },
+    "punishment-issued": {
+      en: "A notice when your Account gets a Punishment for breaking a Rule, and why.",
+      pt: "Um aviso quando a sua Conta recebe uma Punição por quebrar uma Regra, e porquê.",
+    },
+    "punishment-review-decided": {
+      en: "Our answer when you ask us to look at a Punishment again.",
+      pt: "A nossa resposta quando nos pede para rever uma Punição.",
+    },
+    "punishment-lifted": {
+      en: "A notice when a Punishment on your Account ends.",
+      pt: "Um aviso quando termina uma Punição da sua Conta.",
+    },
   },
   punishment: {
     ban: { en: "Ban", pt: "Banimento" },

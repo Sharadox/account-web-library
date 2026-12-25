@@ -183,3 +183,14 @@ test("each type's words in Portuguese too", async () => {
   expect(within(cards[1]!).getByText("Inteligência Artificial")).toBeTruthy();
   expect(within(cards[2]!).getAllByText("Aplicação").length).toBeGreaterThan(0);
 });
+
+test("Edit and Delete are one group of actions on each card, side by side (never two groups at two heights)", async () => {
+  await act(async () => render(list()));
+  for (const card of screen.getAllByRole("article")) {
+    const edit = within(card).getByRole("button", { name: "Edit" });
+    const remove = within(card).getByRole("button", { name: "Delete" });
+    expect(remove.parentElement).toBe(edit.parentElement);
+    // The details sit beside the group, inside the panel's read-only view, so the group is centered on all of them.
+    expect(edit.parentElement!.parentElement!.textContent).toContain("Created");
+  }
+});

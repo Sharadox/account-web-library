@@ -78,7 +78,7 @@ function EmailAdd({
       </div>
     );
   return (
-    <Card title={say(words.addEmail, locale)}>
+    <Card title={say(words.addEmail, locale)} description={null}>
       <form
         className={styles.form}
         onSubmit={(event) => void submit(event)}
