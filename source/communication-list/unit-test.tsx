@@ -44,18 +44,24 @@ test("while the Communications are on their way: a card with a disabled switch a
 test("a switch per type and per Email for each Communication; the required ones locked on", async () => {
   await act(async () => render(list()));
   const codes = screen.getByRole("group", { name: "Authentication Codes" });
-  expect(within(codes).queryByRole("switch", { name: "In This Application" })).toBeNull();
-  for (const name of ["ana@example.com", "ana@work.example"]) {
+  expect(within(codes).queryByRole("switch", { name: /In This Application/ })).toBeNull();
+  for (const name of ["Authentication Codes: ana@example.com", "Authentication Codes: ana@work.example"]) {
     const locked = within(codes).getByRole("switch", { name }) as HTMLButtonElement;
     expect(locked.disabled).toBe(true);
     expect(locked.getAttribute("aria-checked")).toBe("true");
   }
   expect(screen.getAllByText("Always on.")).toHaveLength(1);
   const warnings = screen.getByRole("group", { name: "Inactivity Warnings" });
-  expect(within(warnings).getByRole("switch", { name: "In This Application" }).getAttribute("aria-checked")).toBe(
-    "true",
-  );
-  expect(within(warnings).getByRole("switch", { name: "ana@work.example" }).getAttribute("aria-checked")).toBe("false");
+  expect(
+    within(warnings)
+      .getByRole("switch", { name: "Inactivity Warnings: In This Application" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(
+    within(warnings)
+      .getByRole("switch", { name: "Inactivity Warnings: ana@work.example" })
+      .getAttribute("aria-checked"),
+  ).toBe("false");
   const order = screen.getByRole("group", { name: "order-shipped" });
   expect(within(order).getAllByRole("switch")).toHaveLength(1);
 });
@@ -64,7 +70,7 @@ test("flipping one shows at once and saves for its type or Email; a refusal flip
   const setCommunication = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ reason: "required" });
   await act(async () => render(list({ setCommunication })));
   const warnings = screen.getByRole("group", { name: "Inactivity Warnings" });
-  const work = within(warnings).getByRole("switch", { name: "ana@work.example" });
+  const work = within(warnings).getByRole("switch", { name: "Inactivity Warnings: ana@work.example" });
   await act(async () => fireEvent.click(work));
   expect(setCommunication).toHaveBeenCalledWith({
     identifier: "inactivity-warning",
@@ -74,7 +80,7 @@ test("flipping one shows at once and saves for its type or Email; a refusal flip
   });
   expect(work.getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText("Saved.")).toBeTruthy();
-  const inApplication = within(warnings).getByRole("switch", { name: "In This Application" });
+  const inApplication = within(warnings).getByRole("switch", { name: "Inactivity Warnings: In This Application" });
   await act(async () => fireEvent.click(inApplication));
   expect(setCommunication).toHaveBeenLastCalledWith({
     identifier: "inactivity-warning",
@@ -185,4 +191,49 @@ test("the cards and lines in Portuguese too; a category with nothing in it shows
   );
   expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["A Sua Conta"]);
   expect(screen.getByText("Avisos antes de eliminarmos uma Conta que não é usada há muito tempo.")).toBeTruthy();
+});
+
+test("one header row names the columns once (In This Application, then each Email); each row just its name, its line and a switch per column", async () => {
+  await act(async () => render(list()));
+  const card = within(screen.getByRole("list", { name: "Your Account" }).parentElement!);
+  const header = card.getByTestId("communication-columns");
+  expect(header.getAttribute("aria-hidden")).toBe("true");
+  expect(Array.from(header.children).map((cell) => cell.textContent)).toEqual([
+    "",
+    "In This Application",
+    "ana@example.com",
+    "ana@work.example",
+  ]);
+  // The addresses and In This Application are written once, in the header: the switches show only short words.
+  expect(card.getAllByText("ana@work.example")).toHaveLength(1);
+  expect(card.getAllByText("In This Application")).toHaveLength(1);
+  const warnings = screen.getByRole("group", { name: "Inactivity Warnings" });
+  expect(
+    within(warnings)
+      .getAllByRole("switch")
+      .map((control) => control.textContent),
+  ).toEqual(["Application", "Email", "Email"]);
+  // A column a Communication never goes on keeps its place, empty.
+  const codes = screen.getByRole("group", { name: "Authentication Codes" });
+  expect(codes.querySelectorAll("[data-column]")).toHaveLength(3);
+  expect(within(codes).getAllByRole("switch")).toHaveLength(2);
+});
+
+test("with several Emails, a select chooses which Email's column a phone shows; with one, none", async () => {
+  await act(async () => render(list()));
+  const chosen = () =>
+    Array.from(screen.getByRole("group", { name: "Inactivity Warnings" }).querySelectorAll("[data-chosen]")).map(
+      (cell) => cell.getAttribute("data-column"),
+    );
+  expect(chosen()).toEqual(["application", "home"]);
+  fireEvent.click(screen.getByRole("combobox", { name: "Email Shown" }));
+  await act(async () => fireEvent.click(screen.getByRole("option", { name: "ana@work.example" })));
+  expect(chosen()).toEqual(["application", "work"]);
+  cleanup();
+  const one = communications.map((communication) => ({
+    ...communication,
+    contacts: communication.contacts && communication.contacts.slice(0, 1),
+  }));
+  await act(async () => render(list({ communications: Promise.resolve({ items: one, nextCursor: null }) })));
+  expect(screen.queryByRole("combobox", { name: "Email Shown" })).toBeNull();
 });

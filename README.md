@@ -649,7 +649,11 @@ Promise<Page<CommunicationView>>, readCommunicationSettingPage, words, setCommun
   Communications for the rest; each Communication its own row with its name, one line saying what it is
   (`descriptions`, the account's own built in: `ACCOUNT_WORDS.communicationDescription`) and its switches: one for the
   Application and one per Email, for the types each goes on; Authentication Codes locked on; the site passes
-  `listCommunicationSettings`).
+  `listCommunicationSettings`). Each card is a grid: a header row names the columns once (In This Application, then
+  each Email), each row holds a switch per column named after the Communication and the column ("Quotation Sent:
+  ana@example.com"); on a phone two compact switches with short words (Application, Email), and with several Emails a
+  select (Email Shown) chooses which column shows. A category with nothing in it shows no card (a site leaves
+  out of `communications` what an account can't get, as a client the team's).
 - **Application Accounts:** `ApplicationAccountList({ locale, applicationAccounts: Promise<Page<ListedApplicationAccount>>, readApplicationAccountPage,
 deleteApplicationAccount(applicationId) })` (Delete asks first; none for the hosting Application).
 - **Applications:** `ApplicationList({ locale, applications: Promise<Page<ApplicationDetail>>, readApplicationPage, words, createApplication(identifier),

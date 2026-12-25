@@ -8,27 +8,55 @@
   width: 100%;
   min-width: 0;
 }
-.list {
-  display: flex;
-  flex-direction: column;
+/* Which Email's column a phone shows, when the account has several: only on a phone. */
+.cards > .emailChoice {
+  display: none;
+  @media (max-width: 560px) {
+    display: grid;
+  }
+}
+/*
+ * Each card a grid: the columns named once in its header (In This Application, then each Email), then a row per
+ * Communication, its name and line on one side and one switch per column, each under its column's name.
+ */
+.grid {
+  display: grid;
+  grid-template-columns: var(--communication-columns);
+  column-gap: 16px;
   width: 100%;
+  min-width: 0;
+}
+.header,
+.list,
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+}
+.header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid $line;
+  color: $soft;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  & > * {
+    display: flex;
+    justify-content: center;
+    text-align: center;
+  }
+}
+.list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* Each Communication its own row: what it is on one side, its switches on the other; stacked on a phone. */
 .row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
   padding: 16px 0;
   & + & {
     border-top: 1px solid $line;
-  }
-  &:first-child {
-    padding-top: 0;
   }
   &:last-child {
     padding-bottom: 0;
@@ -36,7 +64,6 @@
 }
 .text {
   display: flex;
-  flex: 1 1 260px;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
@@ -55,13 +82,50 @@
 .note {
   font-size: 13px;
 }
-.switches {
+/* A switch under its column's name; the column says the rest, so its own short word shows only on a phone. */
+.cell {
   display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  gap: 8px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  [role="switch"] > span:last-child:not([aria-hidden]) {
+    display: none;
+  }
+}
+/* On a phone: no header; each row its text, then two compact switches with their short words, side by side. */
+@media (max-width: 560px) {
+  .grid,
+  .list {
+    display: flex;
+    flex-direction: column;
+  }
+  .header {
+    display: none;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px 24px;
+  }
+  .text {
+    flex: 1 1 100%;
+  }
+  .cell {
+    justify-content: flex-start;
+    &:not([data-chosen]) {
+      display: none;
+    }
+    [role="switch"] > span:last-child:not([aria-hidden]) {
+      display: inline;
+    }
+  }
+}
+.skeleton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
 }
