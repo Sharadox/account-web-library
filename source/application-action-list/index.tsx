@@ -43,6 +43,7 @@ export function ApplicationActionList({
       addWay={{ action: "action", way: "write" }}
       deleteWay={{ action: "action", way: "delete" }}
       title={say(text.actions, locale)}
+      description={say(text.actionsText, locale)}
       addLabel={say(text.addAction, locale)}
       fieldLabel={say(text.identifier, locale)}
       fieldTip={say(text.identifierTip, locale)}

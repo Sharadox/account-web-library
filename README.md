@@ -609,13 +609,16 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
 
 - Layout: `accountAreas({ locale })` (Profile at `/<locale>`; Authentication `/authentication-methods`,
   Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
-  under it),
+  under it; each area has a `description` saying what it is, shown under its title),
   `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
   `accountAuthenticationPath(locale, returnAddress?)`, `accountAddPath(locale, returnAddress?)` (Add Account:
   `?add`, `ADD_ACCOUNT`, which signs in another account while one already is), `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })` (in a
   layout: the areas across the top, a sticky side menu that glides to each section and marks the one being read) and
-  `AccountSection({ id, title, description?, hideTitle?, read? })` (`read`: the way that reads its content; a notice
-  takes its place when the account may not).
+  `AccountSection({ id, title, description, hideTitle?, read? })` (`description` is required: every section says what
+  it is, in plain words, from `ACCOUNT_WORDS.sectionText`; `read`: the way that reads its content; a notice takes its
+  place when the account may not). A titled `IdentifierList` needs its `description` too. The words of every area and
+  section are `ACCOUNT_WORDS.areaText` and `ACCOUNT_WORDS.sectionText`; a unit test runs interface-web-library's
+  `checkHeadingDescriptions` over the source so no titled card, section or list goes without one.
 - **Profile:** `AvatarCard({ locale, account: Promise<{ name, avatarUrl }>, changeAvatar(form /* "avatar" file */),
 removeAvatar() })` (PNG, JPEG, GIF, WebP, AVIF or SVG, shown as uploaded; the site's `changeAvatar` passes the file's
   `name` as `fileName` and its `type` as `contentType` to `setAvatar`); `NameCard({ locale, name: Promise<string>,

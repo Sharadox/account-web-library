@@ -35,6 +35,7 @@ export function ApplicationAddressList({
       addWay={{ action: "application-address", way: "create" }}
       deleteWay={{ action: "application-address", way: "delete" }}
       title={say(text.returnAddresses, locale)}
+      description={say(text.returnAddressesText, locale)}
       addLabel={say(text.addReturnAddress, locale)}
       fieldLabel={say(text.returnAddress, locale)}
       fieldTip={say(text.returnAddressTip, locale)}

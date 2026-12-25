@@ -38,7 +38,8 @@ test("the language read-only; Edit offers the Application's languages, Save show
   const changeLanguage = vi.fn(async (language: string) => (language === "pt" ? null : { reason: "x" }));
   await act(async () => render(card({ changeLanguage })));
   expect(screen.getByText("English")).toBeTruthy();
-  expect(screen.getByText("The language of everything we send you, in this Application and by Email.")).toBeTruthy();
+  // What the language is for is said once, by its section's description, not again in the card.
+  expect(screen.queryByText(/The language of everything/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Language" }));
   expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["English", "Portuguese"]);

@@ -186,7 +186,6 @@ export function PunishmentReviewList(properties: PunishmentReviewListProperties)
   const { locale } = properties;
   return (
     <div className={styles.reviews}>
-      <p className={styles.text}>{say(ACCOUNT_WORDS.applications.punishmentReviewsText, locale)}</p>
       <Suspense
         fallback={
           <ul className={styles.list} aria-busy="true">

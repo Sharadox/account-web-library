@@ -110,6 +110,9 @@ test("the browser's other accounts to switch to, with a loader on the chosen one
   await act(async () => void menu({ signedIn: { current: ana, others: [bea] }, switchAccount }));
   open();
   expect(screen.getByText("Switch To")).toBeTruthy();
+  expect(screen.getByText("Switch To").nextElementSibling!.textContent).toBe(
+    "Other Accounts signed in on this device. Choose one to use it instead.",
+  );
   const switchTo = screen.getByRole("button", { name: /Bea/ });
   expect((switchTo.closest("form")!.querySelector("input") as HTMLInputElement).value).toBe("b");
   await act(async () => fireEvent.click(switchTo));

@@ -6,8 +6,11 @@ export interface AccountSectionProperties {
   id: string;
   /** Its name, the heading. */
   title: string;
-  /** A line under the heading. */
-  description?: ReactNode;
+  /**
+   * What the section is and what it is for, under its heading, in plain words for someone who has never used an
+   * application (the owner's rule): required.
+   */
+  description: ReactNode;
   /** Named, but without a visible heading (the only section on its page). */
   hideTitle?: boolean;
   /**

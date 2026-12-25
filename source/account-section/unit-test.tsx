@@ -20,7 +20,7 @@ test("a section of an area's page: its heading names it, its id is where jumps l
 
 test("a section can go without a heading of its own (the only one on its page)", () => {
   render(
-    <AccountSection id="summary" title="Summary" hideTitle>
+    <AccountSection id="summary" title="Summary" description="All at once." hideTitle>
       <p>List</p>
     </AccountSection>,
   );
@@ -34,7 +34,7 @@ test("a section whose read the account may not do keeps its heading; a notice ta
       locale="en"
       answers={Promise.resolve([{ actionIdentifier: "access", way: "read", allowed: false, reason: "prohibition" }])}
     >
-      <AccountSection id="accesses" title="Accesses" read={{ action: "access", way: "read" }}>
+      <AccountSection id="accesses" title="Accesses" description="Where." read={{ action: "access", way: "read" }}>
         <p>List</p>
       </AccountSection>
     </WayRefusalProvider>,
@@ -43,4 +43,12 @@ test("a section whose read the account may not do keeps its heading; a notice ta
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Accesses");
   expect(screen.queryByText("List")).toBeNull();
   expect(screen.getByRole("note").textContent).toBe("One of your Roles prohibits that.");
+});
+
+test("every section says what it is: a description is required beside its title", () => {
+  const titled = { id: "roles", title: "Roles", children: <p>List</p> };
+  // @ts-expect-error A section without a description doesn't compile.
+  const missing = <AccountSection {...titled} />;
+  render(missing);
+  expect(screen.getByRole("region", { name: "Roles" })).toBeTruthy();
 });

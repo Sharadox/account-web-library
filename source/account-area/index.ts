@@ -138,6 +138,7 @@ export function accountAreas({ locale }: AccountAreaOptions): AccountArea[] {
   return ACCOUNT_AREAS.map(({ key, sections }) => ({
     key,
     label: say(ACCOUNT_WORDS.area[key], locale),
+    description: say(ACCOUNT_WORDS.areaText[key], locale),
     href: accountSectionPath(locale, key),
     sections: sections.map(([section, words]) => ({
       key: section,

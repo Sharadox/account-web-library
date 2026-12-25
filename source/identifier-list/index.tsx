@@ -20,7 +20,7 @@ import type { IdentifierListItem, IdentifierListProperties } from "@sharadox/acc
  * `confirmDelete`, Delete asks first in a dialog (an Application, deleted with all it holds).
  *
  * @example
- * <IdentifierList locale="en" title="Actions" addLabel="Add Action" fieldLabel="Identifier" emptyLabel="None yet." items={items} onAdd={add} onDelete={remove} />
+ * <IdentifierList locale="en" title="Actions" description="What people can do." addLabel="Add Action" fieldLabel="Identifier" emptyLabel="None yet." items={items} onAdd={add} onDelete={remove} />
  */
 export function IdentifierList({
   locale,

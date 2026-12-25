@@ -71,6 +71,105 @@ export const ACCOUNT_WORDS = {
     delete: { en: "Delete Account", pt: "Eliminar Conta" },
     punishments: { en: "Punishments in Force", pt: "Punições em Vigor" },
   },
+  /** What each area of Account Settings is, under its title: plain words, for someone new to applications. */
+  areaText: {
+    profile: {
+      en: "Who you are here: your picture, your name, your language, and what your Account is allowed to do.",
+      pt: "Quem é aqui: a sua imagem, o seu nome, o seu idioma, e o que a sua Conta pode fazer.",
+    },
+    authentication: {
+      en: "The ways you prove it's you when you sign in: your Emails, and the apps that show you a code.",
+      pt: "As formas de provar que é você quando entra: os seus Emails, e as aplicações que lhe mostram um código.",
+    },
+    access: {
+      en: "Every device and program signed in to your Account right now, and keys you give to others to use it.",
+      pt: "Todos os dispositivos e programas com sessão iniciada na sua Conta neste momento, e as chaves que dá a outros para a usarem.",
+    },
+    communications: {
+      en: "The messages we send you, here and by Email, and which ones you want to get.",
+      pt: "As mensagens que lhe enviamos, aqui e por Email, e quais quer receber.",
+    },
+    applications: {
+      en: "The websites and programs where you sign in with this Account. If you make your own, you manage them here too.",
+      pt: "Os sites e programas onde entra com esta Conta. Se criar os seus, também os gere aqui.",
+    },
+    data: {
+      en: "Get a copy of everything we keep about you, or delete your Account for good.",
+      pt: "Obtenha uma cópia de tudo o que guardamos sobre si, ou elimine a sua Conta de vez.",
+    },
+    punishments: {
+      en: "What happened to your Account for breaking a Rule, if anything, and how to ask for it to be looked at again.",
+      pt: "O que aconteceu à sua Conta por violar uma Regra, se aconteceu, e como pedir que seja revisto.",
+    },
+  },
+  /** What each section of Account Settings is, under its title: plain words, for someone new to applications. */
+  sectionText: {
+    avatar: {
+      en: "The picture shown beside your name, so people recognize you.",
+      pt: "A imagem mostrada ao lado do seu nome, para que as pessoas o reconheçam.",
+    },
+    name: { en: "The name other people see on your Account.", pt: "O nome que as outras pessoas veem na sua Conta." },
+    identifier: {
+      en: "A short name that is yours alone: no two Accounts can have the same one. It is how others find your Account.",
+      pt: "Um nome curto que é só seu: duas Contas nunca podem ter o mesmo. É assim que outros encontram a sua Conta.",
+    },
+    language: {
+      en: "The language of everything we show and send you, on these pages and by Email.",
+      pt: "O idioma de tudo o que lhe mostramos e enviamos, nestas páginas e por Email.",
+    },
+    roles: {
+      en: "A Role is a set of things an Account is allowed to do. These are the Roles your Account has.",
+      pt: "Uma Função é um conjunto de coisas que uma Conta pode fazer. Estas são as Funções que a sua Conta tem.",
+    },
+    emails: {
+      en: "Your email addresses. When you sign in, we send a code to one of them to check it's really you. A Required one is always asked for.",
+      pt: "Os seus endereços de email. Quando entra, enviamos um código para um deles para confirmar que é mesmo você. Um Obrigatório é sempre pedido.",
+    },
+    authenticatorApplications: {
+      en: "An app on your phone (such as Google Authenticator or Proton Pass) that shows a new code every 30 seconds. You can sign in with that code instead of an Email.",
+      pt: "Uma aplicação no seu telemóvel (como o Google Authenticator ou o Proton Pass) que mostra um novo código a cada 30 segundos. Pode entrar com esse código em vez de um Email.",
+    },
+    accesses: {
+      en: "Every phone, computer or program signed in to your Account. If you don't recognize one, delete it: it is signed out at once.",
+      pt: "Todos os telemóveis, computadores ou programas com sessão iniciada na sua Conta. Se não reconhecer um, elimine-o: a sessão termina de imediato.",
+    },
+    createAccess: {
+      en: "Make a key that lets a person, an artificial intelligence or a program use your Account, doing only what you allow.",
+      pt: "Crie uma chave que deixa uma pessoa, uma inteligência artificial ou um programa usar a sua Conta, fazendo só o que permitir.",
+    },
+    inbox: {
+      en: "Messages sent to your Account, newest first. Deleting one removes it for good.",
+      pt: "Mensagens enviadas para a sua Conta, as mais recentes primeiro. Eliminar uma remove-a de vez.",
+    },
+    communications: {
+      en: "Choose which messages you want to get, here and at each of your Emails. Sign-in codes are always sent.",
+      pt: "Escolha que mensagens quer receber, aqui e em cada um dos seus Emails. Os códigos para entrar são sempre enviados.",
+    },
+    applications: {
+      en: "Websites and programs you made that let people sign in with an Account from here. Most people have none.",
+      pt: "Sites e programas que criou e que deixam as pessoas entrar com uma Conta daqui. A maioria das pessoas não tem nenhum.",
+    },
+    applicationAccounts: {
+      en: "The websites and programs you use with this Account. Deleting one deletes everything you have there, not your Account.",
+      pt: "Os sites e programas que usa com esta Conta. Eliminar um elimina tudo o que lá tem, não a sua Conta.",
+    },
+    punishmentReviews: {
+      en: "People punished on your Applications can ask for the Punishment to be looked at again. Their requests wait here for your answer: keep it, or lift it to delete it.",
+      pt: "As pessoas punidas nas suas Aplicações podem pedir que a Punição seja revista. Os pedidos esperam aqui pela sua resposta: mantê-la, ou levantá-la para a eliminar.",
+    },
+    download: {
+      en: "A copy of everything we keep about you, to keep for yourself or take somewhere else.",
+      pt: "Uma cópia de tudo o que guardamos sobre si, para guardar ou levar para outro sítio.",
+    },
+    delete: {
+      en: "Close your Account and erase everything in it. This can't be undone.",
+      pt: "Feche a sua Conta e apague tudo o que contém. Isto não pode ser desfeito.",
+    },
+    punishments: {
+      en: "A Punishment is what happens to an Account that breaks a Rule, such as a Ban. These are the ones on your Account now.",
+      pt: "Uma Punição é o que acontece a uma Conta que viola uma Regra, como um Banimento. Estas são as que a sua Conta tem agora.",
+    },
+  },
   authentication: {
     title: { en: "Sign In or Create Account", pt: "Entrar ou Criar Conta" },
     text: {
@@ -156,6 +255,10 @@ export const ACCOUNT_WORDS = {
     settings: { en: "Account Settings", pt: "Definições da Conta" },
     add: { en: "Add Account", pt: "Adicionar Conta" },
     switchTo: { en: "Switch To", pt: "Mudar Para" },
+    switchToText: {
+      en: "Other Accounts signed in on this device. Choose one to use it instead.",
+      pt: "Outras Contas com sessão iniciada neste dispositivo. Escolha uma para a usar em vez desta.",
+    },
     accounts: { en: "Accounts", pt: "Contas" },
     signOut: { en: "Sign Out", pt: "Terminar Sessão" },
     signOutAll: { en: "Sign Out of All Accounts", pt: "Terminar Sessão em Todas as Contas" },
@@ -164,6 +267,10 @@ export const ACCOUNT_WORDS = {
   },
   bell: {
     open: { en: "Communications", pt: "Comunicações" },
+    text: {
+      en: "Messages for your Account. The newest are here; Account Settings keeps them all.",
+      pt: "Mensagens para a sua Conta. As mais recentes estão aqui; as Definições da Conta guardam todas.",
+    },
     unread: { en: "unread", pt: "por ler" },
     empty: { en: "Nothing new.", pt: "Nada de novo." },
     markAll: { en: "Mark All as Read", pt: "Marcar Todas como Lidas" },
@@ -188,27 +295,15 @@ export const ACCOUNT_WORDS = {
     },
     copyIdentifier: { en: "Copy Identifier", pt: "Copiar Identificador" },
     available: { en: "Available.", pt: "Disponível." },
-    rolesText: {
-      en: "The Roles your Account has, and what they let it do.",
-      pt: "As Funções que a sua Conta tem, e o que lhe permitem fazer.",
-    },
     noRoles: { en: "No Roles.", pt: "Nenhuma Função." },
     language: { en: "Language", pt: "Idioma" },
-    languageText: {
-      en: "The language of everything we send you, in this Application and by Email.",
-      pt: "O idioma de tudo o que lhe enviamos, nesta Aplicação e por Email.",
-    },
   },
   methods: {
-    emailsText: {
-      en: "Every Email is a Contact and an Authentication Method. Required methods are asked for at every Authentication; with none Required, any one is enough.",
-      pt: "Cada Email é um Contacto e um Método de Autenticação. Os Obrigatórios são pedidos em cada Autenticação; sem nenhum Obrigatório, basta um.",
-    },
-    authenticatorsText: {
-      en: "An Authenticator Application (Google Authenticator, Proton Pass…) shows a new code every 30 seconds.",
-      pt: "Uma Aplicação de Autenticação (Google Authenticator, Proton Pass…) mostra um novo código a cada 30 segundos.",
-    },
     addEmail: { en: "Add Email", pt: "Adicionar Email" },
+    addEmailText: {
+      en: "Another address of yours where we can send sign-in codes and messages. We check it's yours with a code first.",
+      pt: "Outro endereço seu para onde podemos enviar códigos para entrar e mensagens. Primeiro confirmamos com um código que é seu.",
+    },
     addAuthenticator: { en: "Add Authenticator Application", pt: "Adicionar Aplicação de Autenticação" },
     address: { en: "Email", pt: "Email" },
     checkEmail: { en: "Check Your Email", pt: "Veja o Seu Email" },
@@ -226,10 +321,6 @@ export const ACCOUNT_WORDS = {
     noAuthenticators: { en: "No Authenticator Application yet.", pt: "Ainda nenhuma Aplicação de Autenticação." },
   },
   access: {
-    accessesText: {
-      en: "Every place signed in to your Account, and every key given to a program. Deleting one stops it at once.",
-      pt: "Todos os sítios com sessão iniciada na sua Conta, e todas as chaves dadas a programas. Eliminar um para-o de imediato.",
-    },
     current: { en: "Current", pt: "Atual" },
     createdAt: { en: "Created", pt: "Criado" },
     expiresAt: { en: "Expires", pt: "Expira" },
@@ -258,18 +349,10 @@ export const ACCOUNT_WORDS = {
     },
   },
   communications: {
-    inboxText: {
-      en: "What your Account was told. Deleting one deletes it for good.",
-      pt: "O que foi dito à sua Conta. Eliminar uma elimina-a de vez.",
-    },
     unread: { en: "Unread", pt: "Por Ler" },
     read: { en: "Read", pt: "Lida" },
     markRead: { en: "Mark as Read", pt: "Marcar como Lida" },
     empty: { en: "No Communications.", pt: "Nenhuma Comunicação." },
-    communicationsText: {
-      en: "What we may send you, in this Application and to each of your Emails. Authentication Codes are always sent to your Emails.",
-      pt: "O que lhe podemos enviar, nesta Aplicação e para cada um dos seus Emails. Os Códigos de Autenticação são sempre enviados para os seus Emails.",
-    },
     locked: { en: "Always on.", pt: "Sempre ligado." },
     inApplication: { en: "In This Application", pt: "Nesta Aplicação" },
     accountGroup: { en: "Your Account", pt: "A Sua Conta" },
@@ -281,10 +364,6 @@ export const ACCOUNT_WORDS = {
     otherGroupText: { en: "Everything else we may send you.", pt: "Tudo o resto que lhe podemos enviar." },
   },
   applicationAccounts: {
-    text: {
-      en: "The Applications you use with this Account. Deleting one deletes everything you have in that Application, not your Account.",
-      pt: "As Aplicações que usa com esta Conta. Eliminar uma elimina tudo o que tem nessa Aplicação, não a sua Conta.",
-    },
     hosting: {
       en: "This Application: it goes only with your Account.",
       pt: "Esta Aplicação: só sai com a sua Conta.",
@@ -332,18 +411,34 @@ export const ACCOUNT_WORDS = {
       pt: "Quaisquer palavras, até 100 caracteres, únicas sem distinção entre maiúsculas e minúsculas, como order-refund. Aparece nas palavras da própria Aplicação quando as tem, senão tal como está escrito.",
     },
     actions: { en: "Actions", pt: "Ações" },
+    actionsText: {
+      en: "The things people can do in the Application, such as placing an order. Roles then allow or forbid each one.",
+      pt: "As coisas que as pessoas podem fazer na Aplicação, como fazer uma encomenda. As Funções depois permitem ou proíbem cada uma.",
+    },
     addAction: { en: "Add Action", pt: "Adicionar Ação" },
     requiresAuthentication: { en: "Requires Authentication", pt: "Requer Autenticação" },
     ways: { en: "Ways", pt: "Modos" },
     roles: { en: "Roles", pt: "Funções" },
+    rolesText: {
+      en: "Groups of Actions an Account is allowed or forbidden to do. Give a Role to an Account to give it all of them at once.",
+      pt: "Grupos de Ações que uma Conta pode ou não pode fazer. Dê uma Função a uma Conta para lhe dar todas de uma vez.",
+    },
     addRole: { en: "Add Role", pt: "Adicionar Função" },
     index: { en: "Index Role: every Account", pt: "Função Index: todas as Contas" },
     members: { en: "Accounts Given It", pt: "Contas Que a Têm" },
+    membersText: {
+      en: "The Accounts that have this Role, and so may do what it allows.",
+      pt: "As Contas que têm esta Função, e por isso podem fazer o que ela permite.",
+    },
     memberCount: { en: "Accounts", pt: "Contas" },
     addMember: { en: "Give to an Account", pt: "Dar a uma Conta" },
     removeMember: { en: "Take Away", pt: "Retirar" },
     memberIdentifier: { en: "Identifier", pt: "Identificador" },
     rules: { en: "Rules", pt: "Regras" },
+    rulesText: {
+      en: "What people must respect in the Application, and the Punishment for breaking each Rule.",
+      pt: "O que as pessoas têm de respeitar na Aplicação, e a Punição por violar cada Regra.",
+    },
     addRule: { en: "Add Rule", pt: "Adicionar Regra" },
     punishment: { en: "Punishment", pt: "Punição" },
     noPunishment: { en: "No Punishment", pt: "Sem Punição" },
@@ -351,6 +446,10 @@ export const ACCOUNT_WORDS = {
     permanentPunishment: { en: "Permanent", pt: "Permanente" },
     days: { en: "Days", pt: "Dias" },
     returnAddresses: { en: "Return Addresses", pt: "Endereços de Retorno" },
+    returnAddressesText: {
+      en: "The web addresses people may be sent back to after they sign in through the Application. Any other is refused.",
+      pt: "Os endereços web para onde as pessoas podem ser devolvidas depois de entrarem pela Aplicação. Qualquer outro é recusado.",
+    },
     addReturnAddress: { en: "Add Return Address", pt: "Adicionar Endereço de Retorno" },
     returnAddress: { en: "Return Address", pt: "Endereço de Retorno" },
     secret: { en: "Secret", pt: "Segredo" },
@@ -359,10 +458,6 @@ export const ACCOUNT_WORDS = {
     secretOnce: { en: "Copy it now: it is shown only once.", pt: "Copie-o agora: só é mostrado uma vez." },
     hasSecret: { en: "A Secret is set.", pt: "Há um Segredo definido." },
     noSecret: { en: "No Secret: only PKCE.", pt: "Sem Segredo: só PKCE." },
-    punishmentReviewsText: {
-      en: "Punishment Reviews asked for on your Applications' Punishments. Lifting a Punishment deletes it.",
-      pt: "Revisões de Punição pedidas sobre as Punições das suas Aplicações. Levantar uma Punição elimina-a.",
-    },
     noPunishmentReviews: { en: "No Punishment Reviews to decide.", pt: "Nenhuma Revisão de Punição por decidir." },
     uphold: { en: "Uphold", pt: "Manter" },
     lift: { en: "Lift", pt: "Levantar" },
@@ -418,6 +513,10 @@ export const ACCOUNT_WORDS = {
   },
   testData: {
     title: { en: "Test Data", pt: "Dados de Teste" },
+    sectionText: {
+      en: "For testers only: start again from the accounts and data this test copy began with.",
+      pt: "Só para quem testa: recomeçar a partir das contas e dados com que esta cópia de teste começou.",
+    },
     text: {
       en: "Development only: deletes every account and everything made since, then puts the test accounts, their Bans and every default back. Everyone is signed out.",
       pt: "Só em desenvolvimento: elimina todas as contas e tudo o que foi feito desde então, e repõe as contas de teste, os seus Banimentos e todos os valores predefinidos. Todos terminam sessão.",
@@ -461,6 +560,10 @@ export const ACCOUNT_WORDS = {
   },
   rules: {
     title: { en: "Rules", pt: "Regras" },
+    text: {
+      en: "What everyone here must respect, and what happens to an Account that doesn't.",
+      pt: "O que todos aqui têm de respeitar, e o que acontece a uma Conta que não o faz.",
+    },
     punishment: { en: "Punishment", pt: "Punição" },
     noPunishment: { en: "No Punishment", pt: "Sem Punição" },
     ban: { en: "Ban", pt: "Banimento" },

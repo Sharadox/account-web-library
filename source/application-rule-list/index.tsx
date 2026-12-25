@@ -48,6 +48,7 @@ export function ApplicationRuleList({
       addWay={{ action: "rule", way: "write" }}
       deleteWay={{ action: "rule", way: "delete" }}
       title={say(text.rules, locale)}
+      description={say(text.rulesText, locale)}
       addLabel={say(text.addRule, locale)}
       fieldLabel={say(text.identifier, locale)}
       fieldTip={say(text.identifierTip, locale)}

@@ -22,7 +22,8 @@ const topOf = (element: HTMLElement) =>
 
 /**
  * Account Settings as an application: the areas across the top (Profile, Authentication, Access, Communications,
- * Applications, Data), and the open area as one page, its heading and its sections, with a side menu (sticky
+ * Applications, Data), and the open area as one page, its heading, the line under it saying what the area is, and its
+ * sections, with a side menu (sticky
  * beside them; across, on phones) that glides to each, even in the middle of another glide, and marks the one being
  * read as the page scrolls. Put it in a layout: it stays while only the area's page changes, so whatever is open
  * around it (the account menu, the bell) stays open.
@@ -139,7 +140,12 @@ export function AccountShell({ locale, areas, children }: AccountShellProperties
           </nav>
         )}
         <div key={key} ref={content} className={styles.content}>
-          {open && <h1 className={styles.title}>{open.label}</h1>}
+          {open && (
+            <>
+              <h1 className={styles.title}>{open.label}</h1>
+              <p className={styles.description}>{open.description}</p>
+            </>
+          )}
           {children}
         </div>
       </div>

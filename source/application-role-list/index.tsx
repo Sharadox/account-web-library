@@ -48,6 +48,7 @@ export function ApplicationRoleList({
       addWay={{ action: "role", way: "create" }}
       deleteWay={{ action: "role", way: "delete" }}
       title={say(text.roles, locale)}
+      description={say(text.rolesText, locale)}
       addLabel={say(text.addRole, locale)}
       fieldLabel={say(text.identifier, locale)}
       fieldTip={say(text.identifierTip, locale)}

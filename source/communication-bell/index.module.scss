@@ -58,14 +58,29 @@
 }
 .top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
 .heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: start;
+}
+.title {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
+}
+/* What Communications are, under the heading. */
+.text {
+  margin: 0;
+  color: $soft;
+  font-size: 13px;
+  font-weight: 400;
 }
 .link,
 .all {

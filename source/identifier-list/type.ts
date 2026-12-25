@@ -19,11 +19,23 @@ export interface IdentifierListItem {
   children?: ReactNode;
 }
 
-export interface IdentifierListProperties {
+/**
+ * A titled list says what it is (the owner's rule): with a `title`, its `description` is required; without one (the
+ * section around it has the heading) it may still have one.
+ */
+export type IdentifierListProperties = IdentifierListBase &
+  (
+    | {
+        /** The list's heading ("Actions"). */
+        title: string;
+        /** What the list holds and what it is for, under its heading, in plain words. */
+        description: ReactNode;
+      }
+    | { title?: undefined; description?: ReactNode }
+  );
+
+interface IdentifierListBase {
   locale: AccountLocale;
-  /** The list's heading ("Actions"); none when the section around it has one. */
-  title?: string;
-  description?: ReactNode;
   /** The Add button's words ("Add Action"). */
   addLabel: string;
   /** The field of the new item's identifier or address. */

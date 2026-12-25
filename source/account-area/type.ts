@@ -8,6 +8,8 @@ export type AccountAreaKey =
 export interface AccountArea {
   key: AccountAreaKey;
   label: string;
+  /** What the area is, under its title, in plain words. */
+  description: string;
   href: string;
   sections: { key: string; label: string; href: string }[];
 }
