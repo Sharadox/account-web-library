@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { accountAreas } from "@sharadox/account-web-library/account-area";
@@ -198,4 +199,15 @@ test("one section needs no side menu; outside the areas nothing is marked", () =
   );
   expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   expect(screen.queryByRole("link", { current: "page" })).toBeNull();
+});
+
+test("the shell's plain links rule weighs nothing, so a link drawn as an interface Button (Download My Data) keeps its colors", () => {
+  const stylesheet = readFileSync("source/account-shell/index.module.scss", "utf8");
+  // The rule for every link inside the shell, at its top level: `.shell a` would outweigh a Button's `.primary`.
+  const shell = stylesheet.slice(
+    stylesheet.indexOf(".shell {"),
+    stylesheet.indexOf("\n}\n", stylesheet.indexOf(".shell {")),
+  );
+  expect(shell).not.toMatch(/^ {2}a \{/m);
+  expect(stylesheet).toMatch(/^:where\(\.shell a\) \{/m);
 });
