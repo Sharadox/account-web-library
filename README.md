@@ -86,7 +86,7 @@ applicationIdentifier? })` → the account's id, made when missing (with the Ind
 
 ### Sub-Applications: one sign-in for every application of a domain
 
-A domain's applications (the account site `account.<domain>`, a platform `platform.<domain>`, a shop…) are each an
+A domain's applications (the account site `account.<domain>`, an application `application.<domain>` (a platform), a shop…) are each an
 Application; every one but the account site's is a **sub-Application** of it (table `sub_application`, migration
 `0017-sub-application`: one parent each, one level deep, going with either Application).
 

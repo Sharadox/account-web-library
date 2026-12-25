@@ -77,7 +77,7 @@ test("refused or failed: says why and stays; in Portuguese too", async () => {
   expect(router.replace).not.toHaveBeenCalled();
 });
 
-const PLATFORM = "https://development.platform.luispiresdecor.com/api/test-data/reset";
+const PLATFORM = "https://development.application.luispiresdecor.com/api/test-data/reset";
 const withDependent = (locale: "en" | "pt" = "en") =>
   render(
     <ToastProvider label="Communications" dismissLabel="Dismiss">

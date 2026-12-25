@@ -61,7 +61,7 @@ async function postEvery(href: string, dependentHrefs: readonly string[]): Promi
  * <TestDataResetCard
  *   locale="en"
  *   href="/api/test-data/reset"
- *   dependentHrefs={["https://development.platform.luispiresdecor.com/api/test-data/reset"]}
+ *   dependentHrefs={["https://development.application.luispiresdecor.com/api/test-data/reset"]}
  *   signInHref="/en/authentication"
  * />
  */

@@ -26,7 +26,7 @@ export interface AccountPrepare {
    */
   previewAccounts?: readonly PreparedAccount[];
   /**
-   * The sub-Applications of the site's Application (a platform at `platform.<domain>`), set up after it with
+   * The sub-Applications of the site's Application (an application at `application.<domain>`, such as a platform), set up after it with
    * `setUpSubApplication`: their Actions, Roles and, off production, their preview accounts with their Roles.
    */
   subApplications?: readonly SubApplicationSetUp[];
