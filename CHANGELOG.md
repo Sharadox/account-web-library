@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.15
+
+interface-web-library 0.5.13: on a phone a card's buttons share the row even when drawn wide.
+
 ## 0.31.14
 
 Communications: each card a grid, the columns (In This Application, each Email) named once in a header, one switch per column named after the Communication and the column; on phones two compact switches and a select for the Email shown. The Access cards' own open-list workaround is gone: interface 0.5.12's Card rises above what follows it.
