@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.17
+
+Documentation: a domain's other applications live at application.<domain> (Luis Pires Decor's platform moved to application.luispiresdecor.com).
+
 ## 0.31.16
 
 Communications on a phone: a column a Communication never goes on takes no room, so its switches start where the others do.
