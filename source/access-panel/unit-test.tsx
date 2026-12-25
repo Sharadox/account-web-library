@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
@@ -193,4 +194,19 @@ test("Edit and Delete are one group of actions on each card, side by side (never
     // The details sit beside the group, inside the panel's read-only view, so the group is centered on all of them.
     expect(edit.parentElement!.parentElement!.textContent).toContain("Created");
   }
+});
+
+test("the current one stays marked while its type is being edited", async () => {
+  await act(async () => render(list()));
+  const first = () => screen.getAllByRole("article")[0]!;
+  fireEvent.click(within(first()).getByRole("button", { name: "Edit" }));
+  expect(within(first()).getByRole("combobox", { name: "Type" })).toBeTruthy();
+  expect(within(first()).getByText("Current")).toBeTruthy();
+});
+
+test("a card whose type list is open rises above what follows it (Sign Out of All never paints over the list)", () => {
+  // A Card is its own stacking context, so the list's height inside it can't lift it: the card itself must.
+  const stylesheet = readFileSync("source/access-panel/index.module.scss", "utf8");
+  expect(stylesheet).toMatch(/\.item \{[^}]*position: relative;/);
+  expect(stylesheet).toMatch(/&:has\(\[aria-expanded="true"\]\) \{\s*z-index: 1;/);
 });

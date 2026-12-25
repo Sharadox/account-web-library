@@ -66,6 +66,12 @@ function AccessView({
     return (
       <article key={access?.id ?? index} className={styles.item} aria-busy={busy || undefined}>
         <Card>
+          {/* Outside the panel, so it stays while the type is being edited (the panel hides its summary then). */}
+          {access?.current && (
+            <p className={styles.marks}>
+              <span className={styles.current}>{say(text.current, locale)}</span>
+            </p>
+          )}
           <EditablePanel
             way={{ action: "access-type", way: "write" }}
             locale={locale}
@@ -74,7 +80,6 @@ function AccessView({
               access ? (
                 <>
                   {say(ACCOUNT_WORDS.accessType[access.type], locale)}
-                  {access.current && <span className={styles.current}>{say(text.current, locale)}</span>}
                   {busy && <PendingMark label={say(common.deleting, locale)} />}
                 </>
               ) : (

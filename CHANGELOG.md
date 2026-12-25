@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.13
+
+The Current mark stays while an Access's type is being edited; a card whose type list is open rises above Sign Out of All, so its last option can be tapped.
+
 ## 0.31.12
 
 The shell's rule for plain links weighs nothing, so a link drawn as an interface Button (Download My Data) keeps its own colors.
