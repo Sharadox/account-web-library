@@ -204,9 +204,8 @@ test("the current one stays marked while its type is being edited", async () => 
   expect(within(first()).getByText("Current")).toBeTruthy();
 });
 
-test("a card whose type list is open rises above what follows it (Sign Out of All never paints over the list)", () => {
-  // A Card is its own stacking context, so the list's height inside it can't lift it: the card itself must.
+test("a card whose type list is open needs no rule of its own: the interface Card rises above what follows it", () => {
+  // interface-web-library 0.5.12's Card rises while it holds an open list (a browser check there, and on the site).
   const stylesheet = readFileSync("source/access-panel/index.module.scss", "utf8");
-  expect(stylesheet).toMatch(/\.item \{[^}]*position: relative;/);
-  expect(stylesheet).toMatch(/&:has\(\[aria-expanded="true"\]\) \{\s*z-index: 1;/);
+  expect(stylesheet).not.toMatch(/aria-expanded|z-index/);
 });

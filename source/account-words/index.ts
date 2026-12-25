@@ -355,6 +355,9 @@ export const ACCOUNT_WORDS = {
     empty: { en: "No Communications.", pt: "Nenhuma Comunicação." },
     locked: { en: "Always on.", pt: "Sempre ligado." },
     inApplication: { en: "In This Application", pt: "Nesta Aplicação" },
+    inApplicationShort: { en: "Application", pt: "Aplicação" },
+    emailShort: { en: "Email", pt: "Email" },
+    emailShown: { en: "Email Shown", pt: "Email Mostrado" },
     accountGroup: { en: "Your Account", pt: "A Sua Conta" },
     accountGroupText: {
       en: "About your Account itself: signing in, keeping it safe, and its Rules.",

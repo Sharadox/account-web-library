@@ -1,6 +1,7 @@
 "use client";
-import { Suspense, use } from "react";
+import { Suspense, use, useState, type CSSProperties, type ReactNode } from "react";
 import { Card } from "@sharadox/interface-web-library/card";
+import { Select } from "@sharadox/interface-web-library/select";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { Switch } from "@sharadox/interface-web-library/switch";
 import { WaySwitch } from "@sharadox/account-web-library/way-switch";
@@ -43,9 +44,9 @@ function CommunicationsView({
     run(() => setCommunication({ ...target, enabled: on } as CommunicationSwitch), ACCOUNT_WORDS.common.saved);
   const text = ACCOUNT_WORDS.communications;
   const skeleton = (
-    <div className={styles.row}>
+    <div className={styles.skeleton}>
       <SkeletonValue width="20ch" label={say(ACCOUNT_WORDS.common.loading, locale)} />
-      <div className={styles.switches}>
+      <div>
         <Switch label="" checked={false} disabled onChange={change({ identifier: "", type: "application" })} />
       </div>
     </div>
@@ -55,9 +56,37 @@ function CommunicationsView({
       ACCOUNT_WORDS.communicationDescription[identifier as keyof typeof ACCOUNT_WORDS.communicationDescription];
     return descriptions[identifier] ?? (own && say(own, locale));
   };
+  // The columns, named once in each card's header: the Application (the bell), then each of the account's Emails.
+  const items = pages.items ?? [];
+  const inApplication = items.some(({ application }) => application !== null);
+  const emails = items.find(({ contacts }) => contacts && contacts.length > 0)?.contacts ?? [];
+  const [chosenEmail, setChosenEmail] = useState<string | undefined>(undefined);
+  const shownEmail = emails.some(({ contactId }) => contactId === chosenEmail) ? chosenEmail : emails[0]?.contactId;
+  const columns = `minmax(0, 1fr) repeat(${Number(inApplication) + emails.length}, minmax(96px, 200px))`;
+  const header = (
+    <div className={styles.header} data-testid="communication-columns" aria-hidden="true">
+      <span />
+      {inApplication && <span>{say(text.inApplication, locale)}</span>}
+      {emails.map(({ contactId, address }) => (
+        <span key={contactId} data-column={contactId} data-chosen={contactId === shownEmail ? "" : undefined}>
+          {address}
+        </span>
+      ))}
+    </div>
+  );
   const row = ({ identifier, required: locked, application, contacts }: CommunicationView) => {
     const name = identifierWord(words, identifier);
     const description = describe(identifier);
+    const cell = (column: string, control: ReactNode) => (
+      <div
+        key={column}
+        className={styles.cell}
+        data-column={column}
+        data-chosen={column === "application" || column === shownEmail ? "" : undefined}
+      >
+        {control}
+      </div>
+    );
     return (
       <li key={identifier} role="group" aria-label={name} className={styles.row}>
         <div className={styles.text}>
@@ -65,32 +94,40 @@ function CommunicationsView({
           {description && <span className={styles.description}>{description}</span>}
           {locked && <span className={styles.note}>{say(text.locked, locale)}</span>}
         </div>
-        <div className={styles.switches}>
-          {application !== null && (
-            <WaySwitch
-              way={{ action: "communication-setting", way: "write" }}
-              label={say(text.inApplication, locale)}
-              checked={locked || application}
-              disabled={locked}
-              onChange={change({ identifier, type: "application" })}
-            />
+        {inApplication &&
+          cell(
+            "application",
+            application !== null && (
+              <WaySwitch
+                way={{ action: "communication-setting", way: "write" }}
+                label={`${name}: ${say(text.inApplication, locale)}`}
+                shownLabel={say(text.inApplicationShort, locale)}
+                checked={locked || application}
+                disabled={locked}
+                onChange={change({ identifier, type: "application" })}
+              />
+            ),
           )}
-          {contacts?.map(({ contactId, address, enabled }) => (
-            <WaySwitch
-              way={{ action: "communication-setting", way: "write" }}
-              key={contactId}
-              label={address}
-              checked={locked || enabled}
-              disabled={locked}
-              onChange={change({ identifier, type: "contact", contactId })}
-            />
-          ))}
-        </div>
+        {emails.map(({ contactId, address }) => {
+          const contact = contacts?.find((candidate) => candidate.contactId === contactId);
+          return cell(
+            contactId,
+            contact && (
+              <WaySwitch
+                way={{ action: "communication-setting", way: "write" }}
+                label={`${name}: ${address}`}
+                shownLabel={say(text.emailShort, locale)}
+                checked={locked || contact.enabled}
+                disabled={locked}
+                onChange={change({ identifier, type: "contact", contactId })}
+              />
+            ),
+          );
+        })}
       </li>
     );
   };
   // The site's categories, then the account's own, then whatever no category holds, each a card when not empty.
-  const items = pages.items ?? [];
   const claimed = new Set(groups.flatMap(({ identifiers }) => identifiers));
   const categories = [
     ...groups,
@@ -118,13 +155,25 @@ function CommunicationsView({
     },
   ].filter(({ shown }) => shown.length > 0);
   return (
-    <div className={styles.cards}>
+    <div className={styles.cards} style={{ "--communication-columns": columns } as CSSProperties}>
+      {emails.length > 1 && (
+        <Select
+          className={styles.emailChoice}
+          label={say(text.emailShown, locale)}
+          options={emails.map(({ contactId, address }) => ({ value: contactId, label: address }))}
+          value={shownEmail}
+          onChange={setChosenEmail}
+        />
+      )}
       {pages.items ? (
         cards.map(({ title, description, shown }) => (
           <Card key={title} title={title} description={description}>
-            <ul className={styles.list} aria-label={title}>
-              {shown.map(row)}
-            </ul>
+            <div className={styles.grid}>
+              {header}
+              <ul className={styles.list} aria-label={title}>
+                {shown.map(row)}
+              </ul>
+            </div>
           </Card>
         ))
       ) : (
@@ -143,12 +192,14 @@ function LoadedCommunications({ communications, ...properties }: CommunicationLi
 
 /**
  * The Communications the account may get, grouped by category, one card each (the site's `groups`, then the account's
- * own, Your Account, then Other Communications for the rest), each Communication its own row: its name, one line
- * saying what it is (`descriptions`; the account's own built in), and a switch for the Application (the bell) and one
- * per Email,
+ * own, Your Account, then Other Communications for the rest). Each card is a grid: one header row naming the columns once (In This Application, then each Email), then
+ * each Communication's row: its name, one line saying what it is (`descriptions`; the account's own built in), and one
+ * switch per column, named after the Communication and the column ("Quotation Sent: ana@example.com"),
  * for the types it goes on (a switch flips at once with a loader, and back if refused); a required one (Authentication
  * Codes) is always on, so its switches are locked on. The card shows at once; the switches stream in, a page of
- * Communications at a time (the next as the list's end scrolls near).
+ * Communications at a time (the next as the list's end scrolls near). On a phone the header goes and each row shows two
+ * compact switches with short words (Application, Email); with several Emails, a select chooses which one's column
+ * shows.
  *
  * @example
  * <CommunicationList locale="en" communications={readCommunications()} words={words} setCommunication={setCommunication} />
