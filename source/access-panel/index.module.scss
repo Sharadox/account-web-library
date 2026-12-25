@@ -7,11 +7,24 @@
   min-width: 0;
 }
 .item {
+  position: relative;
   min-width: 0;
+  // A Card is its own stacking context: while its type list is open, the whole card rises above what follows it
+  // (the next card, Sign Out of All), or they would paint over the list's last options.
+  &:has([aria-expanded="true"]) {
+    z-index: 1;
+  }
   transition: opacity 0.3s $ease;
   &[aria-busy="true"] {
     opacity: 0.6;
   }
+}
+.marks {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  margin: 0;
 }
 .current {
   display: inline-flex;
