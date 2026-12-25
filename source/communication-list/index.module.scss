@@ -41,12 +41,31 @@
   color: $soft;
   font-size: 13px;
   font-weight: 600;
-  overflow-wrap: anywhere;
   & > * {
     display: flex;
     justify-content: center;
+    min-width: 0;
     text-align: center;
   }
+}
+// An Email column: "Email" and its tip, then the address on one line, cut with an ellipsis (the tip has it whole).
+.column {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.columnName {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.address {
+  max-width: 100%;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .list {
   margin: 0;

@@ -5,6 +5,9 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 ## 0.31.16
 
 Communications on a phone: a column a Communication never goes on takes no room, so its switches start where the others do.
+Each Email column's header says "Email", its address on one line below, cut with an ellipsis, and the full address in
+a tip that names the column. An Access card's details are one grid of labels and values, so no pair reflows on its
+own; on a phone every label sits above its value.
 
 ## 0.31.15
 

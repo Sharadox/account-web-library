@@ -198,15 +198,25 @@ test("one header row names the columns once (In This Application, then each Emai
   await act(async () => render(list()));
   const card = within(screen.getByRole("list", { name: "Your Account" }).parentElement!);
   const header = card.getByTestId("communication-columns");
-  expect(header.getAttribute("aria-hidden")).toBe("true");
-  expect(Array.from(header.children).map((cell) => cell.textContent)).toEqual([
+  // Each Email column is labelled "Email", its address on one line below (cut with an ellipsis by the stylesheet),
+  // and the full address in a tip, which names the column.
+  const shown = (cell: Element) =>
+    (cell.textContent ?? "").replace(cell.querySelector("[role=tooltip]")?.textContent ?? "", "");
+  expect(Array.from(header.children).map(shown)).toEqual([
     "",
     "In This Application",
-    "ana@example.com",
-    "ana@work.example",
+    "Emailana@example.com",
+    "Emailana@work.example",
   ]);
+  for (const address of ["ana@example.com", "ana@work.example"]) {
+    const column = within(header).getByRole("group", { name: address });
+    const tip = within(column).getByRole("button", { name: address });
+    expect(document.getElementById(tip.getAttribute("aria-describedby")!)!.textContent).toBe(address);
+  }
+  expect(within(header).queryByRole("group", { name: "" })).toBeNull();
   // The addresses and In This Application are written once, in the header: the switches show only short words.
-  expect(card.getAllByText("ana@work.example")).toHaveLength(1);
+  expect(card.getAllByText("ana@work.example")).toHaveLength(2); // the column's line and its tip
+  expect(within(header).getAllByText("Email")).toHaveLength(2);
   expect(card.getAllByText("In This Application")).toHaveLength(1);
   const warnings = screen.getByRole("group", { name: "Inactivity Warnings" });
   expect(
@@ -248,4 +258,11 @@ test("on a phone a column a Communication never goes on takes no room, so its sw
   ).toHaveLength(2);
   const stylesheet = readFileSync("source/communication-list/index.module.scss", "utf8");
   expect(stylesheet).toMatch(/@media \(max-width: 560px\) \{[\s\S]*\.cell \{[\s\S]*&:empty \{\s*display: none;/);
+});
+
+test("a column's address stays on one line, cut with an ellipsis, never broken mid-word", () => {
+  const stylesheet = readFileSync("source/communication-list/index.module.scss", "utf8");
+  expect(stylesheet).toMatch(
+    /\.address \{[^}]*white-space: nowrap;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/,
+  );
 });

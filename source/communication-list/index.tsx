@@ -4,6 +4,7 @@ import { Card } from "@sharadox/interface-web-library/card";
 import { Select } from "@sharadox/interface-web-library/select";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { Switch } from "@sharadox/interface-web-library/switch";
+import { Tip } from "@sharadox/interface-web-library/tip";
 import { WaySwitch } from "@sharadox/account-web-library/way-switch";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
@@ -64,12 +65,27 @@ function CommunicationsView({
   const shownEmail = emails.some(({ contactId }) => contactId === chosenEmail) ? chosenEmail : emails[0]?.contactId;
   const columns = `minmax(0, 1fr) repeat(${Number(inApplication) + emails.length}, minmax(96px, 200px))`;
   const header = (
-    <div className={styles.header} data-testid="communication-columns" aria-hidden="true">
-      <span />
-      {inApplication && <span>{say(text.inApplication, locale)}</span>}
+    // The switches carry their own names (the Communication and its column); the header only shows them, apart from
+    // each Email column's tip, which gives its full address.
+    <div className={styles.header} data-testid="communication-columns">
+      <span aria-hidden="true" />
+      {inApplication && <span aria-hidden="true">{say(text.inApplication, locale)}</span>}
       {emails.map(({ contactId, address }) => (
-        <span key={contactId} data-column={contactId} data-chosen={contactId === shownEmail ? "" : undefined}>
-          {address}
+        <span
+          key={contactId}
+          role="group"
+          aria-label={address}
+          className={styles.column}
+          data-column={contactId}
+          data-chosen={contactId === shownEmail ? "" : undefined}
+        >
+          <span className={styles.columnName}>
+            <span aria-hidden="true">{say(text.emailShort, locale)}</span>
+            <Tip label={address} text={address} />
+          </span>
+          <span className={styles.address} aria-hidden="true">
+            {address}
+          </span>
         </span>
       ))}
     </div>
