@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { stubScroll } from "@sharadox/account-web-library/test-scroll";
@@ -236,4 +237,15 @@ test("with several Emails, a select chooses which Email's column a phone shows; 
   }));
   await act(async () => render(list({ communications: Promise.resolve({ items: one, nextCursor: null }) })));
   expect(screen.queryByRole("combobox", { name: "Email Shown" })).toBeNull();
+});
+
+test("on a phone a column a Communication never goes on takes no room, so its switches start where the others do", async () => {
+  await act(async () => render(list()));
+  const order = screen.getByRole("group", { name: "order-shipped" });
+  // Its Email cells are empty: on a phone (the stylesheet) an empty cell is not drawn.
+  expect(
+    Array.from(order.querySelectorAll("[data-column]")).filter((cell) => cell.childElementCount === 0),
+  ).toHaveLength(2);
+  const stylesheet = readFileSync("source/communication-list/index.module.scss", "utf8");
+  expect(stylesheet).toMatch(/@media \(max-width: 560px\) \{[\s\S]*\.cell \{[\s\S]*&:empty \{\s*display: none;/);
 });

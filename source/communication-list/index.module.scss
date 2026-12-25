@@ -114,7 +114,9 @@
   }
   .cell {
     justify-content: flex-start;
-    &:not([data-chosen]) {
+    // A column the Communication never goes on takes no room here, so its switches start where the others do.
+    &:not([data-chosen]),
+    &:empty {
       display: none;
     }
     [role="switch"] > span:last-child:not([aria-hidden]) {

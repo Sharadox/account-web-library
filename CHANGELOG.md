@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.16
+
+Communications on a phone: a column a Communication never goes on takes no room, so its switches start where the others do.
+
 ## 0.31.15
 
 interface-web-library 0.5.13: on a phone a card's buttons share the row even when drawn wide.
