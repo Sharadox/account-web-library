@@ -636,7 +636,8 @@ confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticator
   (QR code from `QrCode({ value, label })`, `/qr-code`, which re-exports `@sharadox/qr-code-web-library/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
-deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
+deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, creation date, expiration, "Current", Sign Out of All; the details are one grid of labels and values per card, so no
+  pair reflows on its own, and on a phone every label sits above its value); `AccessCreatePanel({ locale,
 actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ type, applicationIdentifier,
 authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`
   (its type first, any of the three with no default (refused here, `access-type`, until one is chosen), then the Access's one Application, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
@@ -650,7 +651,8 @@ Promise<Page<CommunicationView>>, readCommunicationSettingPage, words, setCommun
   (`descriptions`, the account's own built in: `ACCOUNT_WORDS.communicationDescription`) and its switches: one for the
   Application and one per Email, for the types each goes on; Authentication Codes locked on; the site passes
   `listCommunicationSettings`). Each card is a grid: a header row names the columns once (In This Application, then
-  each Email), each row holds a switch per column named after the Communication and the column ("Quotation Sent:
+  each Email: "Email" with its address on one line below, cut with an ellipsis, and the full address in a tip that
+  names the column), each row holds a switch per column named after the Communication and the column ("Quotation Sent:
   ana@example.com"); on a phone two compact switches with short words (Application, Email), and with several Emails a
   select (Email Shown) chooses which column shows. A category with nothing in it shows no card (a site leaves
   out of `communications` what an account can't get, as a client the team's).

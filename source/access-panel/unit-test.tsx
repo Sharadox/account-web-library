@@ -209,3 +209,16 @@ test("a card whose type list is open needs no rule of its own: the interface Car
   const stylesheet = readFileSync("source/access-panel/index.module.scss", "utf8");
   expect(stylesheet).not.toMatch(/aria-expanded|z-index/);
 });
+
+test("on a phone every label sits above its value, on every card alike; wider, one grid of labels and values that never reflows per value", () => {
+  // A browser check on the site measures it at 320 px.
+  const stylesheet = readFileSync("source/access-panel/index.module.scss", "utf8");
+  expect(stylesheet).toMatch(
+    /\.details \{[^}]*display: grid;[^}]*grid-template-columns: max-content minmax\(0, 1fr\);/,
+  );
+  expect(stylesheet).toMatch(/\.row \{[^}]*display: contents;/);
+  expect(stylesheet).toMatch(
+    /@media \(max-width: 560px\) \{\s*\.details \{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+  );
+  expect(stylesheet).not.toMatch(/flex-wrap: wrap;\s*align-items: center;\s*gap: 4px 12px;\s*dt/);
+});
