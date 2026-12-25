@@ -46,6 +46,7 @@ export function RoleMemberList({
       addWay={{ action: "role-assignment", way: "create" }}
       deleteWay={{ action: "role-assignment", way: "delete" }}
       title={say(text.members, locale)}
+      description={say(text.membersText, locale)}
       addLabel={say(text.addMember, locale)}
       fieldLabel={say(text.memberIdentifier, locale)}
       validate={(value) =>

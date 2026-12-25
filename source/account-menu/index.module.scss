@@ -147,6 +147,13 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+/* What the group is, under its heading. */
+.text {
+  margin: -4px 10px 6px;
+  color: $soft;
+  font-size: 13px;
+  text-align: start;
+}
 .group {
   display: grid;
   margin-top: 6px;

@@ -129,6 +129,7 @@ function Menu({
           {several && (
             <div className={styles.group}>
               <p className={styles.heading}>{say(text.switchTo, locale)}</p>
+              <p className={styles.text}>{say(text.switchToText, locale)}</p>
               {others.map((account) => (
                 <form key={account.accountId} action={send(switchAccount)}>
                   <input type="hidden" name="account" value={account.accountId} />

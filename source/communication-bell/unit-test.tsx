@@ -81,6 +81,10 @@ test("a badge with the unread count; opening loads the latest behind a skeleton,
   await setUp({ load: vi.fn(() => new Promise<BellPage>((resolve) => (finish = resolve))) });
   fireEvent.click(screen.getByRole("button", { name: "Communications, 2 unread" }));
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+  // Under its heading, what Communications are.
+  expect(screen.getByText("Communications", { selector: "p" }).nextElementSibling!.textContent).toBe(
+    "Messages for your Account. The newest are here; Account Settings keeps them all.",
+  );
   await act(async () => finish(page()));
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
   expect(screen.getAllByText("An Email Was Added")).toHaveLength(2);

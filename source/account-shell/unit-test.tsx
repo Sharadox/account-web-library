@@ -39,10 +39,10 @@ const security = () => (
     <AccountSection id="avatar" title="Avatar" description="Any image.">
       <p>Avatar picture</p>
     </AccountSection>
-    <AccountSection id="name" title="Name">
+    <AccountSection id="name" title="Name" description="What people call you.">
       <p>Name value</p>
     </AccountSection>
-    <AccountSection id="identifier" title="Identifier">
+    <AccountSection id="identifier" title="Identifier" description="Yours alone.">
       <p>Identifier value</p>
     </AccountSection>
   </AccountShell>
@@ -55,6 +55,10 @@ test("the areas across the top, the area's heading, and its sections to jump to"
   expect(within(areas).getAllByRole("link")).toHaveLength(7);
   expect(within(areas).getByRole("link", { name: "Profile" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Profile");
+  // Under the area's title, what the area is, in plain words.
+  expect(screen.getByRole("heading", { level: 1 }).nextElementSibling!.textContent).toBe(
+    accountAreas({ locale: "en" })[0]!.description,
+  );
   const sections = screen.getByRole("navigation", { name: "Sections" });
   const devices = within(sections).getByRole("link", { name: "Name" });
   expect(devices.getAttribute("href")).toBe("/en#name");

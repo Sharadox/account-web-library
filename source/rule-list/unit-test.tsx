@@ -22,6 +22,10 @@ test("while the Rules are on their way: the heading at once, a skeleton for each
     />,
   );
   expect(screen.getByRole("heading", { name: "Rules" })).toBeTruthy();
+  // Under it, what Rules are.
+  expect(screen.getByRole("heading", { name: "Rules" }).nextElementSibling!.textContent).toBe(
+    "What everyone here must respect, and what happens to an Account that doesn't.",
+  );
   expect(screen.getAllByRole("status", { name: "Loading…" })).toHaveLength(1);
   expect(document.querySelectorAll("[aria-busy='true'] li")).toHaveLength(3);
 });

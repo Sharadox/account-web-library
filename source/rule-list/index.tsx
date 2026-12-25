@@ -54,6 +54,7 @@ export function RuleList(properties: RuleListProperties) {
       <h2 id="rule-list-title" className={styles.title}>
         {say(ACCOUNT_WORDS.rules.title, locale)}
       </h2>
+      <p className={styles.text}>{say(ACCOUNT_WORDS.rules.text, locale)}</p>
       <Suspense
         fallback={
           <ul className={styles.list} aria-busy="true">

@@ -15,6 +15,13 @@
   font-weight: 600;
   text-align: start;
 }
+:where(.text) {
+  width: 100%;
+  margin: -8px 0 0;
+  color: $soft;
+  font-size: 14px;
+  text-align: start;
+}
 :where(.list) {
   display: flex;
   flex-direction: column;

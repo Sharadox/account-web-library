@@ -8,24 +8,25 @@ import type { IdentifierListProperties } from "@sharadox/account-web-library/ide
 
 afterEach(cleanup);
 
-const list = (properties: Partial<IdentifierListProperties> = {}) =>
-  render(
-    <IdentifierList
-      locale="en"
-      title="Actions"
-      addLabel="Add Action"
-      fieldLabel="Identifier"
-      emptyLabel="None yet."
-      items={[
-        { id: "order-refund", name: "Refund an Order", detail: "Requires Authentication", pending: false },
-        { id: "index", name: "Everyone", pending: false, locked: true, children: <p>Inside</p> },
-        { id: "order-read", name: "See Orders", pending: true },
-      ]}
-      onAdd={vi.fn()}
-      onDelete={vi.fn()}
-      {...properties}
-    />,
-  );
+const list = (properties: Partial<IdentifierListProperties> = {}) => {
+  const shown = {
+    locale: "en",
+    title: "Actions",
+    description: "What people can do.",
+    addLabel: "Add Action",
+    fieldLabel: "Identifier",
+    emptyLabel: "None yet.",
+    items: [
+      { id: "order-refund", name: "Refund an Order", detail: "Requires Authentication", pending: false },
+      { id: "index", name: "Everyone", pending: false, locked: true, children: <p>Inside</p> },
+      { id: "order-read", name: "See Orders", pending: true },
+    ],
+    onAdd: vi.fn(),
+    onDelete: vi.fn(),
+    ...properties,
+  } as IdentifierListProperties;
+  return render(<IdentifierList {...shown} />);
+};
 
 test("the items, each with Delete (unless locked) and a loader while pending; Add before any form", () => {
   const onDelete = vi.fn();
@@ -140,6 +141,7 @@ test("Add and Delete do ways of the account system's Actions: disabled up front,
         <IdentifierList
           locale="en"
           title="Actions"
+          description="What people can do."
           addLabel="Add Action"
           fieldLabel="Identifier"
           emptyLabel="None yet."

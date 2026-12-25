@@ -23,6 +23,7 @@ test("Account Settings: seven areas at the root of the account site (/<locale>),
   expect(areas[0]).toEqual({
     key: "profile",
     label: "Profile",
+    description: "Who you are here: your picture, your name, your language, and what your Account is allowed to do.",
     href: "/en",
     sections: [
       { key: "avatar", label: "Avatar", href: "/en#avatar" },
@@ -73,5 +74,13 @@ test("Add Account: the Authentication page, saying another account is being adde
   expect(accountAddPath("en")).toBe("/en/authentication?add");
   expect(accountAddPath("pt", "/pt/authorization?client=a")).toBe(
     "/pt/authentication?add&return=%2Fpt%2Fauthorization%3Fclient%3Da",
+  );
+});
+
+test("every area says what it is, under its title, in both languages", () => {
+  for (const locale of ["en", "pt"] as const)
+    for (const area of accountAreas({ locale })) expect(area.description.length).toBeGreaterThan(20);
+  expect(accountAreas({ locale: "en" })[6]!.description).toBe(
+    "Get a copy of everything we keep about you, or delete your Account for good.",
   );
 });

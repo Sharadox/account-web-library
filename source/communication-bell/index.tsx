@@ -126,7 +126,10 @@ export function CommunicationBell({
       {open && (
         <div id={panel} className={styles.panel}>
           <div className={styles.top}>
-            <p className={styles.heading}>{say(text.open, locale)}</p>
+            <div className={styles.heading}>
+              <p className={styles.title}>{say(text.open, locale)}</p>
+              <p className={styles.text}>{say(text.text, locale)}</p>
+            </div>
             {page && count > 0 && (
               <button type="button" className={styles.link} onClick={() => void read(page)}>
                 {say(text.markAll, locale)}

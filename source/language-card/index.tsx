@@ -26,7 +26,7 @@ type Shown = Omit<LanguageCardProperties, "language"> & { language?: LanguageVie
 function LanguageCardView({ locale, language, changeLanguage }: Shown) {
   const label = say(ACCOUNT_WORDS.profile.language, locale);
   return (
-    <Card description={say(ACCOUNT_WORDS.profile.languageText, locale)}>
+    <Card>
       <EditablePanel
         way={{ action: "account-language", way: "write" }}
         locale={locale}

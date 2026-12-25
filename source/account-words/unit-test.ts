@@ -140,3 +140,10 @@ test("every type of Access has its words, the Type field its label, and Create A
   expect(explainRefusal({ reason: "access-type" }, "en")).toBe("Choose the Access's type.");
   expect(explainRefusal({ reason: "access-type" }, "pt")).toBe("Escolha o tipo do Acesso.");
 });
+
+test("every section and every area of Account Settings has its words saying what it is", () => {
+  expect(Object.keys(ACCOUNT_WORDS.sectionText)).toEqual(Object.keys(ACCOUNT_WORDS.section));
+  expect(Object.keys(ACCOUNT_WORDS.areaText)).toEqual(
+    Object.keys(ACCOUNT_WORDS.area).filter((key) => key !== "main" && key !== "sections"),
+  );
+});

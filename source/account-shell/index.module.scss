@@ -139,6 +139,14 @@
   font-weight: 600;
   text-align: start;
 }
+/* What the area is, under its title: as wide as the page, so a line breaks only at its end. */
+.description {
+  width: 100%;
+  margin: -28px 0 0;
+  color: $soft;
+  font-size: 16px;
+  text-align: start;
+}
 @keyframes enter {
   from {
     opacity: 0;
