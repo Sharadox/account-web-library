@@ -2,9 +2,13 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.11
+
+Every area and section of Account Settings says what it is under its title, in plain words (English and Portuguese): AccountSection's description is required, areas carry a description, the bell, the account switcher, the Rules and every titled list say what they hold; a unit test checks no titled card, section or list goes without one. Interface 0.5.11, file 0.1.12, qr-code 0.1.9.
+
 ## 0.31.10
 
-Every area and section of Account Settings says what it is under its title, in plain words (English and Portuguese): AccountSection's description is required, areas carry a description, the bell, the account switcher, the Rules and every titled list say what they hold; a unit test checks no titled card, section or list goes without one. Interface 0.5.10, file 0.1.12, qr-code 0.1.9.
+Access cards: Edit and Delete in one group of actions, centered on the card. Communications grouped by category, one card each, every Communication its own row with one line saying what it is. Download My Data is the interface's primary Button. Interface 0.5.11.
 
 ## 0.31.9
 

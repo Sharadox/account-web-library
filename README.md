@@ -636,7 +636,7 @@ confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticator
   (QR code from `QrCode({ value, label })`, `/qr-code`, which re-exports `@sharadox/qr-code-web-library/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
-deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
+deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, creation date, expiration, "Current", Sign Out of All); `AccessCreatePanel({ locale,
 actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ type, applicationIdentifier,
 authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`
   (its type first, any of the three with no default (refused here, `access-type`, until one is chosen), then the Access's one Application, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
@@ -644,8 +644,12 @@ authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { s
 - **Communications:** `CommunicationInbox({ locale, communications: Promise<Page<{ id, identifier, createdAt, readAt }>>, readCommunicationPage,
 words, markRead(ids), deleteCommunication(id) })`; `CommunicationList({ locale, communications:
 Promise<Page<CommunicationView>>, readCommunicationSettingPage, words, setCommunication({ identifier, enabled, type: "application" } | { …, type:
-"contact", contactId }) })` (a switch for the Application and one per Email, for the types each goes on; Authentication
-  Codes locked on; the site passes `listCommunicationSettings`).
+"contact", contactId }), groups?: { title, description, identifiers }[], descriptions?: IdentifierWords })` (grouped by
+  category, one card each: the site's `groups` in order, then the account's own under Your Account, then Other
+  Communications for the rest; each Communication its own row with its name, one line saying what it is
+  (`descriptions`, the account's own built in: `ACCOUNT_WORDS.communicationDescription`) and its switches: one for the
+  Application and one per Email, for the types each goes on; Authentication Codes locked on; the site passes
+  `listCommunicationSettings`).
 - **Application Accounts:** `ApplicationAccountList({ locale, applicationAccounts: Promise<Page<ListedApplicationAccount>>, readApplicationAccountPage,
 deleteApplicationAccount(applicationId) })` (Delete asks first; none for the hosting Application).
 - **Applications:** `ApplicationList({ locale, applications: Promise<Page<ApplicationDetail>>, readApplicationPage, words, createApplication(identifier),
@@ -665,7 +669,7 @@ deleteApplication(applicationId), …ApplicationActions })` (`/application-list/
   `listAdd((send) => list.add(item, send), () => createRole(…), ACCOUNT_WORDS.common.added)` → `Promise<words | null>`;
   `PunishmentReviewList({ locale, punishmentReviews: Promise<Page<PunishmentReviewView>>, readPunishmentReviewPage, words, decidePunishmentReview({
 punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
-- **Data:** `DownloadPanel({ locale, href })`; `AccountDeleteCard({ locale, identifier: Promise<string>,
+- **Data:** `DownloadPanel({ locale, href })` (the interface's primary `Button`, a plain download link); `AccountDeleteCard({ locale, identifier: Promise<string>,
 deleteAccount() })` (the Identifier typed to confirm; the Applications it owns go too).
 - **Punishments:** `AccountPunishmentList({ locale, punishments: Promise<AccountPunishmentView[]>, words,
 requestPunishmentReview({ issuedPunishmentId, statement }) })`: the account's Punishments in force, each with its Rule,

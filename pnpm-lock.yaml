@@ -21,8 +21,8 @@ importers:
         specifier: 0.9.1-development.94
         version: 0.9.1-development.94(react@19.3.1)
       '@sharadox/interface-web-library':
-        specifier: 0.5.10-development.75
-        version: 0.5.10-development.75(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: 0.5.11-development.80
+        version: 0.5.11-development.80(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/internationalization-web-library':
         specifier: 0.5.1-development.71
         version: 0.5.1-development.71(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
@@ -854,6 +854,19 @@ packages:
 
   '@sharadox/interface-web-library@0.5.10-development.75':
     resolution: {integrity: sha512-HeezRr/rqp02jqonJEmernX+6HJzT9tnsuna+eEgdcnsKMHbtkH4cz69XKXwCg+KPkOJfCCjSLqECNzwD5WbDw==}
+    engines: {node: '>=26'}
+    peerDependencies:
+      kysely: '>=0.28'
+      next: '>=16'
+      react: '>=19'
+    peerDependenciesMeta:
+      kysely:
+        optional: true
+      react:
+        optional: true
+
+  '@sharadox/interface-web-library@0.5.11-development.80':
+    resolution: {integrity: sha512-UBey4puZUSN5sO9//JFmmyXVwW9R4aLVXEq72c2z8nae7leZyP98NoTTOaVjHzFfwY4cQsaaqNzbBEm6hnII2g==}
     engines: {node: '>=26'}
     peerDependencies:
       kysely: '>=0.28'
@@ -2993,6 +3006,17 @@ snapshots:
       react: 19.3.1
 
   '@sharadox/interface-web-library@0.5.10-development.75(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+    dependencies:
+      '@sharadox/icon-web-library': 0.9.1-development.94(react@19.3.1)
+      '@sharadox/pointer-web-library': 0.5.1-development.65(react@19.3.1)
+      '@sharadox/time-web-library': 0.5.1-development.68(react@19.3.1)
+      '@sharadox/web-library': 0.12.1-development.75
+      next: 16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2)
+    optionalDependencies:
+      kysely: 0.28.21
+      react: 19.3.1
+
+  '@sharadox/interface-web-library@0.5.11-development.80(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
       '@sharadox/icon-web-library': 0.9.1-development.94(react@19.3.1)
       '@sharadox/pointer-web-library': 0.5.1-development.65(react@19.3.1)
