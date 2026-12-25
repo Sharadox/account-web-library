@@ -113,3 +113,76 @@ test("when a Role prohibits changing Communication settings, every switch is dis
   expect(switches.length).toBeGreaterThan(0);
   for (const control of switches) expect(isProhibited(control)).toBe(true);
 });
+
+test("grouped by category, one card each with its title and what it is about; the account's own under Your Account, the rest under Other Communications", async () => {
+  const more = [
+    ...communications,
+    { identifier: "quotation-sent", required: false, application: true, contacts: contacts(true) },
+    { identifier: "payment-received", required: false, application: true, contacts: contacts(true) },
+    { identifier: "newsletter", required: false, application: null, contacts: contacts(true) },
+  ];
+  await act(async () =>
+    render(
+      list({
+        communications: Promise.resolve({ items: more, nextCursor: null }),
+        words: {
+          "authentication-code": "Authentication Codes",
+          "inactivity-warning": "Inactivity Warnings",
+          "quotation-sent": "Your Quotation",
+          "payment-received": "Payment Received",
+        },
+        groups: [
+          {
+            title: "Your Work",
+            description: "Quotations and payments for the work we do for you.",
+            identifiers: ["payment-received", "quotation-sent", "never-sent"],
+          },
+        ],
+        descriptions: { "quotation-sent": "When we send you a quotation to read and accept." },
+      }),
+    ),
+  );
+  const cards = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  expect(cards).toEqual(["Your Work", "Your Account", "Other Communications"]);
+  expect(screen.getByText("Quotations and payments for the work we do for you.")).toBeTruthy();
+  const work = screen.getByRole("list", { name: "Your Work" });
+  // In the group's order, each its own row: its name, one line saying what it is, its switches.
+  expect(
+    within(work)
+      .getAllByRole("group")
+      .map((group) => group.getAttribute("aria-label")),
+  ).toEqual(["Payment Received", "Your Quotation"]);
+  const quotation = within(work).getByRole("group", { name: "Your Quotation" });
+  expect(within(quotation).getByText("When we send you a quotation to read and accept.")).toBeTruthy();
+  expect(within(quotation).getAllByRole("switch")).toHaveLength(3);
+  // The account's own Communications come with their lines, from the library.
+  const account = screen.getByRole("list", { name: "Your Account" });
+  expect(
+    within(account)
+      .getAllByRole("group")
+      .map((group) => group.getAttribute("aria-label")),
+  ).toEqual(["Authentication Codes", "Inactivity Warnings"]);
+  expect(
+    within(account).getByText("The codes that let you sign in. They are always sent, so you can always sign in."),
+  ).toBeTruthy();
+  const other = screen.getByRole("list", { name: "Other Communications" });
+  expect(
+    within(other)
+      .getAllByRole("group")
+      .map((group) => group.getAttribute("aria-label")),
+  ).toEqual(["newsletter", "order-shipped"]);
+});
+
+test("the cards and lines in Portuguese too; a category with nothing in it shows no card", async () => {
+  await act(async () =>
+    render(
+      list({
+        locale: "pt",
+        communications: Promise.resolve({ items: [communications[1]!], nextCursor: null }),
+        groups: [{ title: "O Seu Trabalho", description: "Orçamentos.", identifiers: ["quotation-sent"] }],
+      }),
+    ),
+  );
+  expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["A Sua Conta"]);
+  expect(screen.getByText("Avisos antes de eliminarmos uma Conta que não é usada há muito tempo.")).toBeTruthy();
+});

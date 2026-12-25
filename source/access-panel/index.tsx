@@ -65,30 +65,33 @@ function AccessView({
     const typeLabel = say(text.type, locale);
     return (
       <article key={access?.id ?? index} className={styles.item} aria-busy={busy || undefined}>
-        <Card
-          action={
-            <WayButton
-              way={{ action: "access", way: "delete" }}
-              look="secondary"
-              icon="trash"
-              disabled={!access || busy}
-              onClick={() => void remove(access!.id)}
-            >
-              {say(common.delete, locale)}
-            </WayButton>
-          }
-        >
-          {access && (access.current || busy) && (
-            <div className={styles.marks}>
-              {access.current && <span className={styles.current}>{say(text.current, locale)}</span>}
-              {busy && <PendingMark label={say(common.deleting, locale)} />}
-            </div>
-          )}
+        <Card>
           <EditablePanel
             way={{ action: "access-type", way: "write" }}
             locale={locale}
             label={typeLabel}
-            view={access ? say(ACCOUNT_WORDS.accessType[access.type], locale) : <SkeletonValue width="12ch" />}
+            view={
+              access ? (
+                <>
+                  {say(ACCOUNT_WORDS.accessType[access.type], locale)}
+                  {access.current && <span className={styles.current}>{say(text.current, locale)}</span>}
+                  {busy && <PendingMark label={say(common.deleting, locale)} />}
+                </>
+              ) : (
+                <SkeletonValue width="12ch" />
+              )
+            }
+            extra={
+              <WayButton
+                way={{ action: "access", way: "delete" }}
+                look="secondary"
+                icon="trash"
+                disabled={!access || busy}
+                onClick={() => void remove(access!.id)}
+              >
+                {say(common.delete, locale)}
+              </WayButton>
+            }
             ready={access !== undefined && !busy}
             preview={(form) => say(ACCOUNT_WORDS.accessType[String(form.get("type")) as AccessType], locale)}
             fields={(saved) => (
@@ -99,46 +102,48 @@ function AccessView({
                 options={ACCESS_TYPES.map((value) => ({ value, label: say(ACCOUNT_WORDS.accessType[value], locale) }))}
               />
             )}
+            note={
+              <dl className={styles.details}>
+                {row(say(text.createdAt, locale), access ? formatAccountTime(access.createdAt, locale) : skeleton)}
+                {row(
+                  say(text.expiresAt, locale),
+                  access ? (
+                    access.expiresAt ? (
+                      formatAccountTime(access.expiresAt, locale)
+                    ) : (
+                      say(text.noExpiration, locale)
+                    )
+                  ) : (
+                    <SkeletonValue width="16ch" />
+                  ),
+                )}
+                {access?.applicationIdentifier &&
+                  row(say(text.application, locale), identifierWord(words, access.applicationIdentifier))}
+                {row(
+                  say(text.actions, locale),
+                  access ? (
+                    access.actions.length === 0 ? (
+                      say(text.everything, locale)
+                    ) : (
+                      <ul className={styles.actions}>
+                        {access.actions.map(({ applicationIdentifier, actionIdentifier, way }) => (
+                          <li key={`${applicationIdentifier}.${actionIdentifier}:${way}`}>
+                            {`${identifierWord(words, actionIdentifier, applicationIdentifier)} · ${say(ACCOUNT_WORDS.way[way], locale)}`}
+                          </li>
+                        ))}
+                      </ul>
+                    )
+                  ) : (
+                    <SkeletonValue width="24ch" />
+                  ),
+                )}
+              </dl>
+            }
             onSave={async (form) => {
               const refusal = await setAccessType(access!.id, String(form.get("type")) as AccessType);
               return refusal && explainRefusal(refusal, locale);
             }}
           />
-          <dl className={styles.details}>
-            {row(say(text.createdAt, locale), access ? formatAccountTime(access.createdAt, locale) : skeleton)}
-            {row(
-              say(text.expiresAt, locale),
-              access ? (
-                access.expiresAt ? (
-                  formatAccountTime(access.expiresAt, locale)
-                ) : (
-                  say(text.noExpiration, locale)
-                )
-              ) : (
-                <SkeletonValue width="16ch" />
-              ),
-            )}
-            {access?.applicationIdentifier &&
-              row(say(text.application, locale), identifierWord(words, access.applicationIdentifier))}
-            {row(
-              say(text.actions, locale),
-              access ? (
-                access.actions.length === 0 ? (
-                  say(text.everything, locale)
-                ) : (
-                  <ul className={styles.actions}>
-                    {access.actions.map(({ applicationIdentifier, actionIdentifier, way }) => (
-                      <li key={`${applicationIdentifier}.${actionIdentifier}:${way}`}>
-                        {`${identifierWord(words, actionIdentifier, applicationIdentifier)} · ${say(ACCOUNT_WORDS.way[way], locale)}`}
-                      </li>
-                    ))}
-                  </ul>
-                )
-              ) : (
-                <SkeletonValue width="24ch" />
-              ),
-            )}
-          </dl>
         </Card>
       </article>
     );

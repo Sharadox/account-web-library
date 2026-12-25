@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.10
+
+Access cards: Edit and Delete in one group of actions, centered on the card. Communications grouped by category, one card each, every Communication its own row with one line saying what it is. Download My Data is the interface's primary Button. Interface 0.5.11.
+
 ## 0.31.9
 
 Signing out or switching accounts from the bar on another site of the domain (RemoteAccountBar) reads that site's page again (router.refresh), so nothing drawn for the account before stays on screen or in the pages the browser keeps.

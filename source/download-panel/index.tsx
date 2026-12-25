@@ -1,19 +1,22 @@
 "use client";
 import { useState, type MouseEvent } from "react";
-import { Icon } from "@sharadox/icon-web-library/icon";
+import { Button } from "@sharadox/interface-web-library/button";
+import type { ButtonLinkProperties } from "@sharadox/interface-web-library/button/type";
 import { Card } from "@sharadox/interface-web-library/card";
 import { useToast } from "@sharadox/interface-web-library/toast";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import styles from "./index.module.scss";
 import type { DownloadPanelProperties } from "@sharadox/account-web-library/download-panel/type";
 
 /** The file name a response gives in its Content-Disposition, if any. */
 const fileName = (response: Response) =>
   /filename="?([^";]+)"?/.exec(response.headers.get("content-disposition") ?? "")?.[1];
 
+/** A plain link: the file is a download, never a page next/link could open (its `download` attribute is kept). */
+const FileLink = ({ children, ...link }: ButtonLinkProperties) => <a {...link}>{children}</a>;
+
 /**
- * Downloading everything kept about the account, in one JSON file. The link fetches the file itself, with a loader
- * on it until the browser has the file (without JavaScript, it is a plain download link); a failure shows a toast.
+ * Downloading everything kept about the account, in one JSON file, through the interface's primary `Button` (a link
+ * drawn like every other button). The link fetches the file itself, with a loader on it until the browser has the file (without JavaScript, it is a plain download link); a failure shows a toast.
  *
  * @example
  * <DownloadPanel locale="en" href="/en/settings/export" />
@@ -46,16 +49,19 @@ export function DownloadPanel({ locale, href }: DownloadPanelProperties) {
     <Card
       description={say(words.downloadText, locale)}
       action={
-        <a
+        <Button
           href={href}
+          link={FileLink}
           download
-          className={styles.link}
+          icon="download"
+          arrow={false}
+          pending={pending}
+          pendingLabel={say(words.preparing, locale)}
           aria-busy={pending || undefined}
           onClick={(event) => void download(event)}
         >
-          {pending ? <span className={styles.spinner} aria-hidden="true" /> : <Icon name="download" />}
-          {say(pending ? words.preparing : words.download, locale)}
-        </a>
+          {say(words.download, locale)}
+        </Button>
       }
     />
   );
