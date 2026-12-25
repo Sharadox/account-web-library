@@ -513,6 +513,10 @@ export const ACCOUNT_WORDS = {
   },
   testData: {
     title: { en: "Test Data", pt: "Dados de Teste" },
+    sectionText: {
+      en: "For testers only: start again from the accounts and data this test copy began with.",
+      pt: "Só para quem testa: recomeçar a partir das contas e dados com que esta cópia de teste começou.",
+    },
     text: {
       en: "Development only: deletes every account and everything made since, then puts the test accounts, their Bans and every default back. Everyone is signed out.",
       pt: "Só em desenvolvimento: elimina todas as contas e tudo o que foi feito desde então, e repõe as contas de teste, os seus Banimentos e todos os valores predefinidos. Todos terminam sessão.",
