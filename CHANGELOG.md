@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.21
+
+Client pieces no longer carry the database into the browser: their constants come from browser-safe modules (role-identifier, access-type-list, punishment-review-limit, account-application-identifier), and a test fails if a client module reaches kysely or the database library.
+
 ## 0.31.20
 
 The Avatar's button is the Sign In button's box (the interface's secondary Button): the account icon without a picture, the picture inside its outline with one, active while the menu is open; the bell's icon is 14 px; AccountAvatar takes empty.

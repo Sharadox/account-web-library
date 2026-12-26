@@ -10,7 +10,7 @@ import { useToast } from "@sharadox/interface-web-library/toast";
 import { WayButton } from "@sharadox/account-web-library/way-button";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
-import { ACCESS_TYPES, isAccessType } from "@sharadox/account-web-library/access-type";
+import { ACCESS_TYPES, isAccessType } from "@sharadox/account-web-library/access-type-list";
 import styles from "./index.module.scss";
 import type { Way } from "@sharadox/account-web-library/way/type";
 import type {
