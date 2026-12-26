@@ -34,6 +34,7 @@ test("migrates a database still in index (before 0016) from a connection that lo
     "account/0016-account-schema",
     "account/0017-sub-application",
     "account/0018-role-identifier-global",
+    "account/0019-passkey-and-account-key",
   ]);
   const { rows } = await sql<{ path: string }>`select current_setting('search_path') as path`.execute(memory.database);
   expect(rows).toEqual([{ path: "account" }]);

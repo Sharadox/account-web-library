@@ -1088,6 +1088,124 @@ const roleIdentifierGlobalMigration = `
       create unique index role_identifier_key on role (lower(identifier));
 `;
 
+/** The ways a passkey's authenticator may be reached (WebAuthn's transports), one presence table each (0019). */
+const PASSKEY_TRANSPORT_TABLES = ["ble", "cable", "hybrid", "internal", "nfc", "smart_card", "usb"] as const;
+
+/**
+ * 0019: passkeys and the account's keys (the workspace plan 2026-12-26-privacy-encryption, "Data model"). A passkey
+ * is a second type of Device, beside the Authenticator Application, and every Device is now exactly one of the two
+ * (checked at commit). A passkey keeps its WebAuthn credential (identifier, COSE public key, signature counter), its
+ * transports (one presence table each: a fixed classification, never a text column of type values) and whether its
+ * authenticator gives the PRF extension (`passkey_prf`). An account's keys are one record per generation (the newest
+ * is current): its public keys and its private keys encrypted end to end under the account key, which the server
+ * keeps only wrapped, by the recovery phrase (`account_key_recovery_wrap`) and by each passkey giving PRF
+ * (`account_key_passkey_wrap`, a passkey of the same account). An Access may keep a device share
+ * (`access_device_share`, encrypted with the server's key) and, for an artificial-intelligence Access, its own
+ * public keys (`access_key`). WebAuthn challenges are kept by their hash for single use (`passkey_challenge`), a
+ * registration's naming its account (`passkey_challenge_account`). Everything goes with what it belongs to.
+ */
+const passkeyAndAccountKeyMigration = `
+      do $$
+      begin
+        if exists (select 1 from device_authentication_method device
+          where (select count(*) from authenticator_application part
+            where part.device_authentication_method_id = device.id) <> 1) then
+          raise exception 'a device authentication method has no single type' using errcode = '23514';
+        end if;
+      end $$;
+      create table passkey (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        device_authentication_method_id uuid not null unique
+          references device_authentication_method (id) on delete cascade,
+        credential_identifier text not null unique,
+        public_key bytea not null,
+        sign_count bigint not null check (sign_count >= 0)
+      );
+      select audit_columns('passkey');
+      create function passkey_deleted() returns trigger
+      language plpgsql set search_path = account as $$
+      begin
+        delete from device_authentication_method where id = old.device_authentication_method_id;
+        return null;
+      end $$;
+      create trigger passkey_deleted after delete on passkey
+        for each row execute function passkey_deleted();
+      ${createTypeCheck("device_authentication_method", ["authenticator_application", "passkey"], "exactly-one", {
+        name: "device_authentication_method_device_type",
+      })}
+      ${createTypeTable("passkey_prf", "passkey")}
+      ${PASSKEY_TRANSPORT_TABLES.map((transport) => createTypeTable(`passkey_transport_${transport}`, "passkey")).join("")}
+
+      create table account_key (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_id uuid not null references account (id) on delete cascade,
+        generation integer not null check (generation >= 1),
+        encryption_public_key text not null,
+        signing_public_key text not null,
+        private_key_ciphertext text not null,
+        constraint account_key_generation_key unique (account_id, generation)
+      );
+      select audit_columns('account_key');
+      create table account_key_passkey_wrap (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_key_id uuid not null references account_key (id) on delete cascade,
+        passkey_id uuid not null unique references passkey (id) on delete cascade,
+        salt text not null,
+        wrapped_key text not null
+      );
+      create index account_key_passkey_wrap_account_key on account_key_passkey_wrap (account_key_id);
+      select audit_columns('account_key_passkey_wrap');
+      create function account_key_passkey_wrap_same_account() returns trigger
+      language plpgsql set search_path = account as $$
+      begin
+        if not exists (select 1 from account_key
+          join authentication_method method on method.account_id = account_key.account_id
+          join device_authentication_method device on device.authentication_method_id = method.id
+          join passkey on passkey.device_authentication_method_id = device.id
+          where account_key.id = new.account_key_id and passkey.id = new.passkey_id) then
+          raise exception 'a passkey wrap is of a passkey of the account key''s own account' using errcode = '23514';
+        end if;
+        return new;
+      end $$;
+      create trigger account_key_passkey_wrap_same_account before insert or update on account_key_passkey_wrap
+        for each row execute function account_key_passkey_wrap_same_account();
+      create table account_key_recovery_wrap (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        account_key_id uuid not null unique references account_key (id) on delete cascade,
+        wrapped_key text not null
+      );
+      select audit_columns('account_key_recovery_wrap');
+
+      create table access_device_share (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        access_id uuid not null unique references access (id) on delete cascade,
+        share_ciphertext text not null
+      );
+      select audit_columns('access_device_share');
+      create table access_key (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        access_id uuid not null unique references access (id) on delete cascade,
+        encryption_public_key text not null,
+        signing_public_key text not null
+      );
+      select audit_columns('access_key');
+
+      create table passkey_challenge (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        challenge_hash text not null unique,
+        expires_at timestamptz not null
+      );
+      create index passkey_challenge_expiry on passkey_challenge (expires_at);
+      select audit_columns('passkey_challenge');
+      create table passkey_challenge_account (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        passkey_challenge_id uuid not null unique references passkey_challenge (id) on delete cascade,
+        account_id uuid not null references account (id) on delete cascade
+      );
+      create index passkey_challenge_account_account on passkey_challenge_account (account_id);
+      select audit_columns('passkey_challenge_account');
+`;
+
 /**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
@@ -2435,6 +2553,11 @@ export const accountMigrations: Migration[] = [
     // Role identifiers unique across Applications, and the Index Role a type of Role: see roleIdentifierGlobalMigration.
     name: "0018-role-identifier-global",
     sql: roleIdentifierGlobalMigration,
+  },
+  {
+    // Passkeys (a Device type) and the account's end-to-end keys: see passkeyAndAccountKeyMigration.
+    name: "0019-passkey-and-account-key",
+    sql: passkeyAndAccountKeyMigration,
   },
 ];
 

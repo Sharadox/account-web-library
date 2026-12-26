@@ -63,6 +63,8 @@
     "@sharadox/qr-code-web-library": "^0.1.12",
     "@sharadox/scroll-web-library": "^0.7.4",
     "@sharadox/web-library": "^0.12.1",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "kysely": "^0.28.21",
     "zod": "^4.6.7"
   },

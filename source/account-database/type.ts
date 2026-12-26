@@ -100,6 +100,81 @@ export interface AuthenticatorApplicationTable extends Audit {
   last_used_step: ColumnType<number, number | undefined, number>;
 }
 
+/**
+ * A passkey: a Device that is a WebAuthn credential (since 0019; a Device is exactly one of `authenticator_application`
+ * and `passkey`). Its transports are presence tables (`passkey_transport_<transport>`), and `passkey_prf` says its
+ * authenticator gives the PRF extension.
+ */
+export interface PasskeyTable extends Audit {
+  id: Id;
+  device_authentication_method_id: string;
+  /** The credential's id, base64url, as the authenticator gave it. */
+  credential_identifier: string;
+  /** The credential's COSE public key. */
+  public_key: Uint8Array;
+  /** The authenticator's signature counter as last seen (0: the authenticator keeps none). */
+  sign_count: ColumnType<string | number, number | bigint, number | bigint>;
+}
+
+/**
+ * One generation of an account's end-to-end keys (the newest is current): the public keys (X25519 for encryption,
+ * Ed25519 for signing, base64url) and the private keys, encrypted in the account's client under the account key
+ * (`e2e1.…`). The server never sees the account key or the private keys.
+ */
+export interface AccountKeyTable extends Audit {
+  id: Id;
+  account_id: string;
+  generation: number;
+  encryption_public_key: string;
+  signing_public_key: string;
+  private_key_ciphertext: string;
+}
+
+/** The account key wrapped by a passkey's PRF output (HKDF with `salt`), one per passkey of the same account. */
+export interface AccountKeyPasskeyWrapTable extends Audit {
+  id: Id;
+  account_key_id: string;
+  passkey_id: string;
+  salt: string;
+  wrapped_key: string;
+}
+
+/** The account key wrapped by the recovery phrase: a row means the phrase is set up. */
+export interface AccountKeyRecoveryWrapTable extends Audit {
+  id: Id;
+  account_key_id: string;
+  wrapped_key: string;
+}
+
+/** An Access's device share (half of what opens the account key on that device), encrypted with the server's key. */
+export interface AccessDeviceShareTable extends Audit {
+  id: Id;
+  access_id: string;
+  share_ciphertext: string;
+}
+
+/** An artificial-intelligence Access's own public keys (base64url), which folders are shared to. */
+export interface AccessKeyTable extends Audit {
+  id: Id;
+  access_id: string;
+  encryption_public_key: string;
+  signing_public_key: string;
+}
+
+/** A WebAuthn challenge, by its hash, used once within 5 minutes; a registration's names its account. */
+export interface PasskeyChallengeTable extends Audit {
+  id: Id;
+  challenge_hash: string;
+  expires_at: Date;
+}
+
+/** The account a registration's challenge is for (presence: an authentication's names none). */
+export interface PasskeyChallengeAccountTable extends Audit {
+  id: Id;
+  passkey_challenge_id: string;
+  account_id: string;
+}
+
 /** An Authentication Code sent to a Contact, stored only as an HMAC. */
 export interface AuthenticationCodeTable extends Audit {
   id: Id;
@@ -517,6 +592,22 @@ export interface AccountDatabase {
   account_language: AccountLanguageTable;
   sub_application: SubApplicationTable;
   role_index: RoleIndexTable;
+  passkey: PasskeyTable;
+  passkey_prf: TypeRowTable<"passkey_id">;
+  passkey_transport_ble: TypeRowTable<"passkey_id">;
+  passkey_transport_cable: TypeRowTable<"passkey_id">;
+  passkey_transport_hybrid: TypeRowTable<"passkey_id">;
+  passkey_transport_internal: TypeRowTable<"passkey_id">;
+  passkey_transport_nfc: TypeRowTable<"passkey_id">;
+  passkey_transport_smart_card: TypeRowTable<"passkey_id">;
+  passkey_transport_usb: TypeRowTable<"passkey_id">;
+  passkey_challenge: PasskeyChallengeTable;
+  passkey_challenge_account: PasskeyChallengeAccountTable;
+  account_key: AccountKeyTable;
+  account_key_passkey_wrap: AccountKeyPasskeyWrapTable;
+  account_key_recovery_wrap: AccountKeyRecoveryWrapTable;
+  access_device_share: AccessDeviceShareTable;
+  access_key: AccessKeyTable;
 }
 
 /** The account tables and protection-web-library's, as one server database has them. */
