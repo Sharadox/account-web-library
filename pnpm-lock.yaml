@@ -21,8 +21,8 @@ importers:
         specifier: ^0.9.1
         version: 0.9.1(react@19.3.1)
       '@sharadox/interface-web-library':
-        specifier: 0.6.5-development.123
-        version: 0.6.5-development.123(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: ^0.6.5
+        version: 0.6.5(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/internationalization-web-library':
         specifier: ^0.5.2
         version: 0.5.2(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
@@ -849,21 +849,8 @@ packages:
       react:
         optional: true
 
-  '@sharadox/interface-web-library@0.6.4':
-    resolution: {integrity: sha512-Yo5DgxBC8ALEwTvMfEE9Uz9KFncjxyrCtYJgOiY6+ci+XTRlA3BlPtRSQu7ZEsKpPiBK3Lc2X2MRHyMkWQvI4g==}
-    engines: {node: '>=26'}
-    peerDependencies:
-      kysely: '>=0.28'
-      next: '>=16'
-      react: '>=19'
-    peerDependenciesMeta:
-      kysely:
-        optional: true
-      react:
-        optional: true
-
-  '@sharadox/interface-web-library@0.6.5-development.123':
-    resolution: {integrity: sha512-NlLIOj4VQ6mNwlthAoTRK/AHxugTMWSJiAn9SnQ4qSWlGSPcDiC/UPPGhxwo+54qlN7AyPCngC3SDuw8XBGBCQ==}
+  '@sharadox/interface-web-library@0.6.5':
+    resolution: {integrity: sha512-SeleS31vD+uoS6CcJwy67jIgcd1Ulf5qWr/3w/eUiSxqi3X2CWHtFDFoEgb6JdHiYfdM0QEfVWiDPnp15a6bGQ==}
     engines: {node: '>=26'}
     peerDependencies:
       kysely: '>=0.28'
@@ -2987,7 +2974,7 @@ snapshots:
       '@aws-sdk/client-s3': 3.1194.0
       '@aws-sdk/s3-request-presigner': 3.1194.0
       '@sharadox/database-web-library': 0.8.1(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
-      '@sharadox/interface-web-library': 0.6.4(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+      '@sharadox/interface-web-library': 0.6.5(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/web-library': 0.12.1
       '@vercel/oidc-aws-credentials-provider': 3.3.25
       kysely: 0.28.21
@@ -3004,18 +2991,7 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@sharadox/interface-web-library@0.6.4(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
-    dependencies:
-      '@sharadox/icon-web-library': 0.9.1(react@19.3.1)
-      '@sharadox/pointer-web-library': 0.5.1(react@19.3.1)
-      '@sharadox/time-web-library': 0.5.1(react@19.3.1)
-      '@sharadox/web-library': 0.12.1
-      next: 16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2)
-    optionalDependencies:
-      kysely: 0.28.21
-      react: 19.3.1
-
-  '@sharadox/interface-web-library@0.6.5-development.123(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/interface-web-library@0.6.5(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
       '@sharadox/icon-web-library': 0.9.1(react@19.3.1)
       '@sharadox/pointer-web-library': 0.5.1(react@19.3.1)
@@ -3055,7 +3031,7 @@ snapshots:
 
   '@sharadox/qr-code-web-library@0.1.12(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
-      '@sharadox/interface-web-library': 0.6.4(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+      '@sharadox/interface-web-library': 0.6.5(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/web-library': 0.12.1
       jsqr: 1.4.0
       qrcode: 1.5.4
