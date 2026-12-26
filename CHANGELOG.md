@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.18
+
+After signing in, creating or adding an account, a return to another site of the domain (an application, the main site) is a plain navigation from the start, never the client router's cross-origin fetch that CORS refused: goToReturnAddress, and ReturnAddressJump for the already-signed-in jump.
+
 ## 0.31.17
 
 Documentation: a domain's other applications live at application.<domain> (Luis Pires Decor's platform moved to application.luispiresdecor.com).

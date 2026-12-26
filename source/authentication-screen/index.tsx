@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { goToReturnAddress } from "@sharadox/account-web-library/return-address-go";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import { Icon } from "@sharadox/icon-web-library/icon";
@@ -313,8 +314,7 @@ export function AuthenticationScreen({
 
   const leave = (done: string) => {
     notify(done, "success");
-    router.replace(returnAddress);
-    router.refresh();
+    goToReturnAddress(returnAddress, router);
   };
 
   const finish = async (ticket: string) => {
