@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/account-web-library",
-  "version": "0.31.19",
+  "version": "0.31.20",
   "description": "Passwordless accounts for web applications: Authentication Codes, Authenticator Applications, Accesses, Applications with Authorization Groups, Penalties and Sign In with an Application.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
@@ -57,7 +57,7 @@
     "@sharadox/email-web-library": "^0.10.1",
     "@sharadox/file-web-library": "^0.1.15",
     "@sharadox/icon-web-library": "^0.9.1",
-    "@sharadox/interface-web-library": "^0.6.4",
+    "@sharadox/interface-web-library": "0.6.5-development.123",
     "@sharadox/internationalization-web-library": "^0.5.2",
     "@sharadox/protection-web-library": "^0.2.2",
     "@sharadox/qr-code-web-library": "^0.1.12",

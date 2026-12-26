@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AccountAvatar, CROSSFADE_MILLISECONDS, initials } from "@sharadox/account-web-library/account-avatar";
 import { setAvatarPreview } from "@sharadox/account-web-library/avatar-preview";
@@ -69,4 +69,10 @@ test("a picture that fails to load still takes its turn (the old one doesn't wai
   rerender(<AccountAvatar name="Ana Silva" avatarUrl="/picture/broken.webp" />);
   await act(async () => void fireEvent.error(container.querySelector("img")!));
   expect(container.querySelector("img")!.getAttribute("data-avatar-layer")).toBe("shown");
+});
+
+test("without a picture it shows what `empty` gives in place of the initials", () => {
+  render(<AccountAvatar name="Ana Silva" avatarUrl={null} empty={<svg data-testid="account-icon" />} />);
+  expect(screen.getByTestId("account-icon")).toBeTruthy();
+  expect(screen.queryByText("AS")).toBeNull();
 });

@@ -14,7 +14,8 @@
   border-radius: 50%;
   background: none;
   color: inherit;
-  font-size: 24px;
+  // Its icon at 14 px, the size of the bar's words and of every icon beside it (the button keeps its size).
+  font-size: 14px;
   cursor: pointer;
   transition: background-color 0.2s;
   @include focus;

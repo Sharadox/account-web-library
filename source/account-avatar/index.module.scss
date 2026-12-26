@@ -39,3 +39,8 @@ $crossfade: 250ms;
   letter-spacing: 0.02em;
   user-select: none;
 }
+/* What shows without a picture in place of the initials (the account icon), centered as given. */
+:where(.empty) {
+  display: grid;
+  place-items: center;
+}

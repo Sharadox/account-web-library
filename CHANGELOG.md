@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.20
+
+The Avatar's button is the Sign In button's box (the interface's secondary Button): the account icon without a picture, the picture inside its outline with one, active while the menu is open; the bell's icon is 14 px; AccountAvatar takes empty.
+
 ## 0.31.19
 
 A plain navigation already on its way to a return address isn't started again: the sign-in page, drawn again once signed in, no longer cancels the first navigation to the application.
