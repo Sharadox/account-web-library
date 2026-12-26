@@ -3,23 +3,23 @@
 .root {
   position: relative;
 }
+/* The Avatar's button: the Sign In button's box (the interface's secondary Button, square at the bar's button height,
+   its corners the corner style's), the picture filling the inside of its outline with the same corners. */
 .button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-  transition: box-shadow 0.3s;
-  &:hover,
-  &:focus-visible,
-  &[aria-expanded="true"] {
-    outline: 0;
-    box-shadow: 0 0 0 2px $accent;
+  width: var(--interface-button-height, 40px);
+  min-width: var(--interface-button-height, 40px);
+  height: var(--interface-button-height, 40px);
+  padding: 1px;
+  > span {
+    width: 100%;
+    height: 100%;
   }
+}
+.picture,
+.picture > * {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--interface-button-radius, 8px) - 1px);
 }
 .panel {
   position: absolute;

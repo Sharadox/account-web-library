@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense, use, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { Icon } from "@sharadox/icon-web-library/icon";
+import { Button } from "@sharadox/interface-web-library/button";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { CHOOSE_ACCOUNT } from "@sharadox/account-web-library/account-area";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
@@ -97,17 +98,26 @@ function Menu({
 
   return (
     <div ref={root} className={styles.root}>
-      <button
+      {/* The Sign In button's box (the interface's secondary Button, outlined), so the bar keeps one look: the account
+          icon without a picture, the picture inside the outline with one, active while the menu is open. */}
+      <Button
         ref={button}
-        type="button"
+        look="secondary"
         className={styles.button}
         aria-expanded={open}
         aria-controls={panel}
         aria-label={`${say(text.open, locale)}: ${current.name}`}
         onClick={() => setOpen(!open)}
       >
-        <AccountAvatar name={current.name} avatarUrl={current.avatarUrl} size={AVATAR_SIZE} preview />
-      </button>
+        <AccountAvatar
+          name={current.name}
+          avatarUrl={current.avatarUrl}
+          size={AVATAR_SIZE}
+          className={styles.picture}
+          empty={<Icon name="user" />}
+          preview
+        />
+      </Button>
       {open && (
         <div id={panel} className={styles.panel}>
           <div className={styles.who}>
