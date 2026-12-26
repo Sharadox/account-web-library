@@ -1,0 +1,13 @@
+@use "style/account" as *;
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}

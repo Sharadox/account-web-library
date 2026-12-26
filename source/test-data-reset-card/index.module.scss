@@ -1,0 +1,13 @@
+@use "style/account" as *;
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}

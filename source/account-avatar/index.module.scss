@@ -1,0 +1,41 @@
+@use "style/account" as *;
+
+/** The crossfade's length (`CROSSFADE_MILLISECONDS` is the same). */
+$crossfade: 250ms;
+
+:where(.avatar) {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  overflow: hidden;
+}
+:where(.layer) {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  transition: opacity $crossfade ease;
+
+  &[data-avatar-layer="waiting"],
+  &[data-avatar-layer="leaving"] {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+:where(.initials) {
+  display: grid;
+  place-items: center;
+  border: 1px solid $accent;
+  background: $surface;
+  color: $text;
+  font-size: calc(var(--size) * 0.38);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  user-select: none;
+}

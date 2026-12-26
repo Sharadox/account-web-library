@@ -1,5 +1,741 @@
 # @sharadox/account-web-library
 
-Passwordless accounts for web applications: one-time codes, two-factor, roles, bans and OpenID Connect for people and agents.
+Passwordless Accounts, Authentication and Authorization for web applications, built on open standards with no
+authentication framework, in Postgres (Kysely):
 
-Built from `template-web-library`: TypeScript in `source/`, one thing per folder, imports by package name, versions from 0.1.0, released by tagging `v<version>` on `index`.
+- **Accounts:** a Name, one Identifier (`luis-pires`, unique without regard to case) and Contacts (Emails).
+- **Authentication:** Authentication Codes sent to Emails, and Authenticator Applications (TOTP). Every
+  Authentication Method is as good as another: with Required ones, each of them is asked for; with none, any one.
+- **Accesses:** what a signed-in browser, a key or an Application holds; one token each, stored only as a hash, valid
+  in exactly one Application. A Sign In's Access never expires unless the person asks for 30 days.
+- **Authorization:** Applications define Actions (nouns, each done in some of four ways: `create`, `read`, `write`,
+  `delete`, each way requiring a recent Authentication or not) and Roles (the Index Role is every account's); a Role
+  links to ways as a Permission or a Prohibition. An Access may do a way when one of its account's Roles permits it
+  and none prohibits it (a Prohibition always wins).
+- **Punishments:** Applications define Punishments, each giving Roles while issued (`ban` gives the `ban` Role, which
+  prohibits nearly everything), and publish Rules carrying them for a duration or permanently; issued Punishments
+  have up to two Punishment Reviews.
+- **Audit:** every row records when it was made and last changed, and by which Application Account (`asActor`).
+- **Sign In with an Application:** OAuth 2.0 authorization codes with PKCE, a token endpoint and introspection.
+- **Avatars** in any S3 bucket (or memory, for tests), every upload checked in code; Communications (in each Application and to each Email); Application Accounts.
+- **Inactivity:** an account with no activity for 2 years is deleted, after warnings 6, 3 and 1 months before.
+- **Languages:** each Application declares the languages it speaks; each account keeps one (set at Create Account,
+  changeable on the Account page), and every Email to it uses that language. English is the default everywhere.
+
+The database stores no display text: things are named by identifiers, unique without regard to case; the words come
+from the library (`ACCOUNT_WORDS`, `accountIdentifierWords`) and the Application (`IdentifierWords`). Every type value is
+a table of its own and every flag a table whose row means yes, so a new type is a new row or table, never a column.
+
+One deployment per company. Everything company-specific is configuration.
+
+## Install
+
+```sh
+pnpm add @sharadox/account-web-library
+```
+
+It needs `@sharadox/database-web-library` (migrations) and `@sharadox/protection-web-library` (rate limits and proof
+of work) tables in the same database.
+
+## Configuration
+
+Every server function takes an `AccountServer` (`/account-server/type`):
+
+```ts
+import {
+  amazonS3FileStorageFromEnvironment,
+  fileStorageBranch,
+} from "@sharadox/account-web-library/amazon-s3-file-storage";
+import { createEmailChannel } from "@sharadox/account-web-library/email-channel";
+
+const server: AccountServer = {
+  database, // Kysely<AccountServerDatabase>, already migrated by the deploy (migrateAccountSystem)
+  // `from` is the application's own sender, for example communications@web.<domain>; nothing is hardcoded
+  emailChannel: createEmailChannel({ sender, from, design, siteAddress: "https://account.example.com", logos }),
+  fileStorage: amazonS3FileStorageFromEnvironment(),
+  secret: process.env.ACCOUNT_SECRET!, // 32 characters or more; every key is derived from it
+  // languages: the ones it speaks besides English (BCP 47), which accounts may choose
+  application: { identifier: "luis-pires-decor", branch: fileStorageBranch(), languages: ["pt"] },
+  limits: {}, // any of DEFAULT_ACCOUNT_LIMITS
+};
+
+await migrateAccountSystem(database); // at deploy, in the build, before the new code serves anyone
+await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when the server starts
+```
+
+- `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
+  (`account/0016-account-schema`): the protection migrations, then the account ones, each library in one
+  transaction behind an advisory lock, on one connection that looks first where the migration records are now
+  (`findAccountSystemSchema`), and is left looking in `account` (where it looked before, when a migration fails). A
+  deploy step: run it from the build (with the database's direct, unpooled address), so a failed migration fails the
+  deploy and the server never migrates.
+- `/account-system-migration-check`: `checkAccountSystemMigrations(database)` → `{ pending, unknown }`, reading only
+  (no lock, no table made), from wherever the records are whatever the session's search path: what this code would
+  apply, and what the database applied that this code doesn't know (a newer branch's). For deployments that must not migrate a shared database (feature previews).
+
+- `/account-prepare`: `prepareAccountSystem(server, { owner: { name, identifier, email } | null, rules: {
+identifier, punishments }[], previewAccounts?, subApplications? })` → `{ ownerAccountId, applicationId }` or null (no owner yet). It
+  never migrates (the deploy runs `migrateAccountSystem` first; on tables behind the code it fails); it makes the owner's account, the site's Application
+  (`setUpAccountApplication`) and its public Rules (one left out is deleted), the test accounts for previews only
+  on development branches (on `index`, production, only the owner exists; each made with the Index Roles), and the
+  sub-Applications it hosts the sign-in of (`setUpSubApplication`, each `SubApplicationSetUp`), so a test data reset's
+  seed brings their Roles and test accounts back too. Running it again changes nothing.
+- `/prepared-account`: `findOrCreatePreparedAccount(database, { account: { name, identifier, email }, what,
+applicationIdentifier? })` → the account's id, made when missing (with the Index Roles of `applicationIdentifier` and
+  its sub-Applications); throws naming `what` when it can't be made. For setting Applications up, never for sign-ups.
+
+### Sub-Applications: one sign-in for every application of a domain
+
+A domain's applications (the account site `account.<domain>`, an application `application.<domain>` (a platform), a shop…) are each an
+Application; every one but the account site's is a **sub-Application** of it (table `sub_application`, migration
+`0017-sub-application`: one parent each, one level deep, going with either Application).
+
+- **Sign-in:** a person's sign-in Access (`human`) of the parent works for a sub-Application's Actions (`may`), so one
+  sign-in on the account site works on every application of the domain. An artificial-intelligence or Application
+  Access works only in its own Application: an agent gets an Access in the sub-Application itself.
+- **Roles:** what a person may do in a sub-Application is decided by their Roles there. Every account has its Index
+  Role (`setUpSubApplication` gives it to every account; a sign-up on the parent gives the parent's and its
+  sub-Applications', `createAccount`). The parent's Ban Punishment gives the sub-Application's Ban Role too (a
+  Punishment may give Roles of its Application and of its sub-Applications), so a banned account can't use it.
+- **One bell:** an Application's bell lists and counts the Communications of its parent and of every sub-Application of
+  either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
+- **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
+- `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
+languages?, previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+  sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
+actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
+  permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
+  languages; and, off `index`, the preview accounts (`{ name, identifier, email, roles }`, made when missing) with
+  their Roles. Set up again unchanged, it only reads what is there (a few statements, however many Actions and
+  Roles it declares) and writes only what differs. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
+  throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban`, a preview account
+  given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
+  `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
+- `/verified-email-read`: `readVerifiedEmails(database, accountId)` → the account's Emails, each proven by a code,
+  lowercase, in order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
+  clients) to the account.
+
+- `TestDataResetCard({ locale, href, dependentHrefs?, signInHref })` (`/test-data-reset-card`): Reset Test Data for
+  testers on a development deployment (the site shows it there alone): asks first, then POSTs to the site's reset route
+  with a loader and goes to sign in. `dependentHrefs`, the reset routes of the sites built on these accounts on the same
+  branch (the platform's), are each posted to from the browser before the site's route and again after it (`credentials:
+"include"`, a simple request, so Vercel's login cookie passes; each answers this origin with CORS), as `sharadox
+test-data-reset` does; the first refusal stops it, as `dependent-site` when one of them refused or couldn't be reached.
+- `/account-system-reset`: `resetAccountSystem(server)` → `{ reset: true, files, objects }` or `{ reset: false, reason:
+"branch-protected" | "file-storage" }`. For testers on a development database, to start again from the seed: every
+  file's object first (confirmed gone) and any object left under the server's branch prefix, then, in one
+  transaction, every row of the schema `account` but `KEPT_TABLES` (the migrations' records and defaults, and the
+  spending caps' counts). Never on `index`; the site checks its database is the development one, then runs
+  `prepareAccountSystem` (and its test accounts' states) again.
+
+- `DEFAULT_ACCOUNT_LIMITS`: `perContact`, `perAddress`, `global` (token buckets for code sending),
+  `verificationsPerAddress`, `applicationRequestsPerAddress`, `dailyEmails` (2000), `difficulty` (proof of work, 14).
+  `accountLimits(server)` merges them; `accountTables(server)` types the database.
+- **File storage:** the variables `FILE_STORAGE_AMAZON_S3_BUCKET`, `FILE_STORAGE_AMAZON_S3_REGION`,
+  `FILE_STORAGE_AMAZON_S3_ROLE` (the role a Vercel deployment takes through its OIDC identity); the branch comes from
+  `FILE_STORAGE_BRANCH`, else Vercel's `VERCEL_GIT_COMMIT_REF`, and must be a branch name (`fileStorageBranch()`). The
+  bucket is the Application, so object keys have no Application in them: `<branch>/<area>/<thing>/<UUIDv7>.<extension>`
+  (`fileKey`, `fileKeyPrefix(branch)`), for example `development/account/avatar/0193….webp`. The role needs
+  `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` on `<branch>/*` and `s3:ListBucket` with the condition
+  `s3:prefix = <branch>/*` (without it a missing object answers 403 and deletions can't be confirmed); whatever calls
+  `deleteBranchFiles` needs `ListBucket` and `DeleteObject` on the deleted branch's prefix.
+- **Emails:** `createEmailChannel({ sender, from, design, siteAddress, logos? })`. `siteAddress` is the account site;
+  the inactivity warning links to its `COMMUNICATION_DISABLE_PATH` route, and carries the same link as RFC 8058's
+  one-click unsubscribe (`List-Unsubscribe`, `List-Unsubscribe-Post: List-Unsubscribe=One-Click`), so the route's POST
+  must accept the ticket from the query.
+
+## Storage
+
+`migrateAccount(database)` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`; their type tables and checks are built with database-web-library's schema helpers, `createTypeTable` and `createTypeCheck`, which, like `auditMigration` and `typeCountMigration`, write the account system's own SQL word for word for the schema `account`):
+`0001-account-model` to `0007-role-and-way` (each with a carry test). Every id is a UUIDv7; foreign keys
+cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
+`account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),
+`contact_authentication_method`, `device_authentication_method`, `authenticator_application`, `authentication_code`,
+`access` (with its one `application_id`), exactly one of `access_human`, `access_artificial_intelligence` and
+`access_application` (its type, checked at commit, switchable), `access_expiry` (a row: when it expires), `access_authentication` (a row:
+its last Authentication), `access_action_<way>` (its specific Authorizations), `application`, `application_address`,
+`application_secret`, `language` (rows by BCP 47 identifier in lowercase, `en` and `pt` to start with; English can't go), `application_language` (the languages an Application speaks, each once), `action`, `action_<way>` (the ways it is done: `create`, `read`,
+`write`, `delete`; at least one, checked at commit), `authentication_required_action_<way>` (a row: that way requires
+an Authentication), `role`, `role_action_<way>` with exactly one of `role_action_<way>_permission` and
+`role_action_<way>_prohibition` (checked at commit), `account_role` (given by hand), `punishment`, `punishment_role`,
+`rule`, `rule_punishment`, `rule_punishment_duration` (a row: how long; none: permanent), `issued_punishment`,
+`issued_punishment_end` (a row: when it ends; none: permanent), `issued_punishment_identifier`,
+`issued_punishment_contact`, `punishment_review`, `punishment_review_decision` with exactly one outcome table
+(`punishment_review_decision_upheld`),
+`authorization_code`, `application_account` (an account in each Application it uses: made by its first Role, Access or code of Sign In
+with…; deleting it takes them, and its bell and switches there, with it), `communication` (`authentication-code`,
+`contact-added`, `inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`), at least one of
+`communication_application` (the bell) and `communication_contact` (Emails) per Communication (every Communication on
+both, Authentication Codes only to Contacts), `application_communication` (the bell, per Application Account),
+`application_communication_read`, `application_communication_disabled`, `contact_communication_disabled`,
+`required_communication` (`authentication-code` only), exactly one `account_language` per account (English from its
+creation until it chooses another, checked at commit), `account_activity`, `inactivity_warning_six_months`, `inactivity_warning_three_months`,
+`inactivity_warning_one_month` (each warning once), `branch`, `file` with exactly one type (`file_png`, `file_jpeg`,
+`file_gif`, `file_webp`, `file_avif`, `file_svg`) and exactly one use (`file_account_avatar`), `account_avatar`.
+Migration `0013-type-table` made every fixed classification a table per value, carrying every row over; `0015-language-record`
+made languages records again (rows of `language`, linked by `account_language` and `application_language`), carrying
+0013's rows over, so any language is one more row, never a migration.
+
+Things are named by an `identifier` column, never by display text: unique without regard to case in their scope
+(`lower(identifier)` unique indexes; code compares with `identifierIs` and upserts with `identifierConflict` from
+`/identifier-match`). The library's own identifiers are kebab-case (`/system-identifier-check` `isSystemIdentifier`);
+the ones an account defines for its Applications (Applications, Actions, Roles, Punishments, Rules) take any form, 1
+to 100 characters without spaces at either end (`/defined-identifier-check` `isDefinedIdentifier`). No null means a
+fact: an optional fact is a table of its own. Each value of a type is a table of its own (never a table of type
+identifiers and a type id column), checked at commit by `type_count_check` (`exactly-one`, `at-least-one`,
+`at-most-one`). Communications and branches are rows of identifiers (`/identifier-row`
+`identifierRowId(database, table, identifier)` adds one the first time it is used; `findIdentifierRowId` only looks);
+the only nullable columns are the audit columns `created_by`, `last_updated_at` and `last_updated_by`. Files:
+`/file-type` `FILE_TYPES`, `FILE_USES`, `ACCOUNT_FILE_AREA`. Inactivity: `/inactivity-warning-stage` `INACTIVITY_WARNING_STAGES`. Languages
+are BCP 47 rows of `language` (`/language` `DEFAULT_LANGUAGE` `"en"`, `languageIdentifier` (the stored form, `pt-PT` →
+`pt-pt`), `canonicalLanguage`, `isLanguageIdentifier`, `languageFallbacks` (`pt-PT` → `pt` → `en`), `resolveLanguage(languages,
+requested)`, `formattingLocale` (`pt` → `pt-PT`, `en` → `en-US`, where a region can't be avoided)). Every table, function
+and migration table (the protection library's too) lives in the account system's own Postgres schema, `account`
+(`/account-system-schema` `ACCOUNT_SCHEMA`): a domain's applications share one database, each in its own schema
+(`index` the main site's), so give the site's connections `createDatabase({ ...readDatabaseConfiguration(), schema:
+ACCOUNT_SCHEMA })` (database-web-library 0.5). Migration `0005-index-schema` moved everything out of `public` into
+`index`; `0016-account-schema` moves the account system's tables (with their indexes, constraints, triggers and rows)
+and functions on to `account` (anything else in `index` stays), pins the functions' search path to `account`, grants
+`backup_reader` (when there is one) `account`, and, once `index` is left empty, drops it and starts new sessions in
+`account`. `findAccountSystemSchema(database)` says where the migration records are now (`account`, `index` before
+0016, `public` in a new database).
+
+Every table (the migration and protection libraries' own too, since `0008-audit-everywhere`) has `created_at` (default now), `created_by`,
+`last_updated_at` and `last_updated_by`, kept by its `audit` trigger: the "by" columns are the Application Account in the
+transaction-local setting `account.actor` (`index.actor` before 0016), null for a system job and set null when that Application Account goes; an
+update that changes nothing else is no change (the names are past tense since `0010-audit-column-rename`). `last_updated_at` and `last_updated_by` stay empty until
+the row's first update, whatever an insert says; every update sets them, and never changes `created_at` or `created_by`. A time that must follow a row's creation does: an
+`issued_punishment_end` ends after its issued Punishment's `created_at`, an `access_expiry` after its Access's. `/actor`: `asActor(database, { accountId, applicationId }, (database,
+applicationAccountId) => work)` runs `work` in a transaction acting as the account's Application Account there (throws
+when it has none); `readActor(database)`. Server code acting for a person runs inside it. It sets the actor of every
+schema whose rows name Application Accounts too (any `<schema>` audited with database-web-library's
+`auditMigration({ schema, actorTable: "account.application_account" })`, whose trigger reads `<schema>.actor`), in the
+same statement: code writing in `account` and a platform's schema in one transaction never sets an actor by hand.
+
+The database itself keeps the rules: every account has exactly one Identifier and at least one Email Authentication
+Method (deferred checks, so a transaction can swap them); removing a Contact or a Device removes its Authentication
+Method; links stay within one account and one Application (an Access is authorized only for its own Application's
+Actions; a Role, a Punishment and a Rule link only their own Application's); an issued Punishment keeps its Identifier
+and Contacts from being deleted; an issued Punishment has at most two reviews; a file row can't go before its object (deleted first and confirmed),
+and a file's branch, area, thing and type can't go before the file; a required Communication can't be turned off
+(making one required turns it back on for everyone). Types:
+`AccountDatabase`, `AccountServerDatabase` at `/account-database/type`.
+
+## Authentication
+
+One flow for signing in, creating an account and authenticating before an Action. The state travels in a sealed
+(encrypted) ticket that lasts 30 minutes, so nothing on the page shows whether an account exists: an unknown
+Identifier gets a made-up Email that goes through the same proof of work, limits and code box, and never proves.
+Every step takes a single-use proof-of-work `solution` and is refused with `proof` without a valid one
+(`/proof-of-work-check` `checkProofOfWork(server, { solution })`); rate limits and BotID stay as they are.
+
+1. `issueChallenge(server)` → a proof-of-work challenge for the browser (`@sharadox/protection-web-library`), valid
+   `CHALLENGE_LIFETIME_SECONDS` (300; `/challenge-lifetime`, with `CHALLENGE_RENEWAL_SECONDS` 240, browser-safe).
+2. `startAuthentication(server, { identification: { type: "identifier", value } | { type: "email", address }, solution
+})` → `{ status: "started", view }` or `refused` (`proof`, `identifier`, `address`).
+   `startActionAuthentication(server, { access, solution })` → `{ status: "started", view }` or refused (`proof`) for
+   an Action that requires Authentication.
+3. A view is `{ ticket, step: "methods" | "create-account" | "complete", rule: "all" | "any", methods }`; each method
+   `{ reference, type: "email" | "authenticator-application", hint, required, proven, sentAt?, expiresAt?, resendAt? }`.
+4. `requestAuthenticationCode(server, { ticket, reference, language?, clientAddress, solution })` (`language`: the
+   page's, used only for an Email without an account; an account's Email gets its account's language) → `{ status: "sent",
+view, expiresAt, resendAt, deliver }` (call `deliver()` after answering) or refused (`ticket`, `method`,
+   `too-soon`, `proof`, `rate-limit` with `retryAfterSeconds`, `unavailable`).
+5. `proveAuthenticationMethod(server, { ticket, reference, code, clientAddress, solution })` → `{ status: "proven",
+view }` or refused (`proof`, `ticket`, `method`, `incorrect`, `none`, `rate-limit`).
+6. `completeAuthentication(server, { ticket, solution, deleteAfterThirtyDays? })` → `{ status: "signed-in", accountId,
+accessId, token, expiresAt }` (a new Access for the server's Application, its token for a `__Host-` cookie;
+   `expiresAt` null: it never expires, or 30 days after creation with `deleteAfterThirtyDays`, `/sign-in-expiry`
+   `signInExpiry`, `SIGN_IN_TEMPORARY_DAYS`), `{ status: "authenticated", accessId }` (an Action's Authentication: the
+   Access is marked authenticated for 10 minutes) or refused (`proof`, `ticket`, `incomplete`, `create-account`). A
+   Sign In is activity.
+7. An Email with no account: `authenticationIdentifierAvailability(server, { ticket, value, solution })`, then
+   `createAccountFromAuthentication(server, { ticket, name, identifier, solution, deleteAfterThirtyDays?, language? })`
+   → `{ status: "created", accountId, accessId, token, expiresAt }` (`language`: the page's, kept as the account's
+   when the Application speaks it). Nothing is saved before.
+
+Codes: 6 digits, 10 minutes (`AUTHENTICATION_CODE_LIFETIME_SECONDS`), a new one after 60 seconds
+(`AUTHENTICATION_CODE_RESEND_SECONDS`), 5 tries (`AUTHENTICATION_CODE_ATTEMPTS`), all from `/authentication-code-timing`
+(safe in the browser). Every code comes in one email: "Account · Authentication Code".
+
+The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthentication`,
+`AUTHENTICATION_LIFETIME_SECONDS`; `/authentication-choice` `authenticationChoices`, `authenticationView`, `decoyKey`; `/proof-of-work-check`
+`checkProofOfWork`;
+`/authentication-code` `createAuthenticationCode(database, { contactId, secret })`,
+`verifyAuthenticationCode(database, { contactId, code, secret })`; `/authentication-code-send`
+`sendAuthenticationCode(server, { contactId, address, language?, clientAddress, solution })` (in `contactLanguage`), `checkCodeSend`,
+`limitCodeSend`; `/verification-limit` `limitVerification(server, { clientAddress })`; `/sealed-ticket`
+`sealTicket(data, { secret, purpose, lifetimeSeconds })`, `openTicket(ticket, { secret, purpose })` (AES-256-GCM).
+
+## Accesses and Authorization
+
+- `/access-token`: `createAccessToken()` → `{ token, hash }`, `hashAccessToken(token)`.
+- `/access-type`: every Access has exactly one type, a table each (`access_human`, `access_artificial_intelligence`,
+  `access_application`; the database refuses a commit leaving zero or two): `human` (a person signed in: every Sign
+  In, on the site or with an Application, makes one), `artificial-intelligence` (a key given to an artificial
+  intelligence agent) or `application` (a key a program's code uses, acting as the account). The type only identifies
+  the Access: Roles and its specific Authorizations decide what it may do. `ACCESS_TYPES`, `isAccessType(value)`,
+  `accessTypeTable(type)`, `accessTypeOf(accessIdColumn)` (an SQL expression); types `AccessType`, `AccessTypeTable`.
+  Words: `ACCOUNT_WORDS.accessType[type]`. Create Access makes any of the three (the creator must choose: no default).
+- `/access-type-set`: `setAccessType(database, { accountId, accessId, type })` → `{ set: true }` |
+  `{ set: false, reason: "access" | "access-type" }` switches any Access of the account, a sign-in's included (the
+  Action `access-type`, way `write`, which requires a recent Authentication (migration `0014-access-type-authentication`):
+  the Index Role permits it, the Ban Role prohibits it).
+- `/access-create`: `createAccess(database, { type, accountId, applicationId, expiresAt?, authorizations?: { actionId,
+way }[], authenticatedAt? })` → `{ accessId, token }` (valid in that one Application only; no `expiresAt`: never
+  expires; with `authorizations`, only those ways, all of that Application's Actions; a `type` that isn't one throws).
+- `/access-read`: `readAccess(database, { token, applicationIdentifier })` → `Access` (`id`, `accountId`, `expiresAt`,
+  `authenticatedAt`, `authorizations`, `applicationId`, `type`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
+  Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `type` and its `actions`: `{
+applicationIdentifier, actionIdentifier, way }`).
+  `/access-delete`: `deleteAccess(database, { accountId, accessId })`, `deleteAllAccesses(database, { accountId })`.
+- `/access-authentication`: `AUTHENTICATION_FRESHNESS_SECONDS` (600), `markAccessAuthenticated(database, { accessId })`,
+  `isRecentlyAuthenticated(access)`.
+- `/authorization-check`: `may(database, { access, applicationIdentifier, actionIdentifier, way, now? })` → `{
+allowed: true }` or `{ allowed: false, reason }`, in this order: `action` (no such Action in that way); `authorization`
+  (another Application's Access, but a person's sign-in of the parent of a sub-Application, or the way isn't among its
+  specific Authorizations); `prohibition` (one of the
+  account's Roles there, given by hand or by an issued Punishment in force, prohibits it, whatever another permits);
+  `authorization` (none permits it); `authentication` (the way requires an Authentication in the last 10 minutes).
+  `mayEach(database, { access, applicationIdentifier, ways: [{ actionIdentifier, way }], now? })` answers several at once,
+  each as `may` would, in order, with one read of the Actions and one of the Roles' links per way asked and one of the
+  account's Roles (type `AuthorizationQuestions`).
+- `/application`: `createApplication(database, { ownerAccountId, identifier })`, `listOwnedApplications(database, {
+accountId })`, `deleteApplication(server, { actorAccountId, applicationId })` (its files first, confirmed; refused
+  `file-storage` when an object stays). `/application-ownership`
+  `ownedApplication`. `/application-address`: `addApplicationAddress`, `removeApplicationAddress`,
+  `listApplicationAddresses`. `/application-secret`: `createApplicationSecret` (shown once), `removeApplicationSecret`,
+  `verifyApplicationSecret`.
+- `/way`: `WAYS` (`create`, `read`, `write`, `delete`), `isWay`, `wayTables(way)` (the table and column names of a
+  way); type `Way`.
+- `/action`: `defineAction(database, { actorAccountId, applicationId, identifier, ways: { read?: {
+requiresAuthentication }, … } })` (a noun; at least one way; defining again sets the ways exactly; refusals `owner`,
+  `defined-identifier-invalid`, `way-invalid`), `setActionWays(database, actionId, ways)`, `deleteAction`, `listActions`
+  → `{ id, identifier, ways: { way, requiresAuthentication }[] }[]`.
+- **Role identifiers are unique across every Application** (`0018-role-identifier-global`, owner's decision
+  2026-12-21, so a Role can be tagged anywhere, `@manager`, without saying whose it is): the server's Application has
+  `index` and `ban`, a sub-Application `<rolePrefix>-index` and `<rolePrefix>-ban`, an Application an account creates
+  `<identifier>-index` (`indexRoleIdentifier`). An Index Role is a type of Role (`role_index`: one per Application),
+  never told by its identifier. 0018 kept an identifier repeated between Applications for the first one and prefixed
+  the others' with their Application's identifier (`setUpSubApplication` renames a sub-Application's to its
+  `rolePrefix`).
+- `/role`: `INDEX_ROLE` (`index`, the server's Application's), `createRole` (`defined-identifier-taken` when any
+  Application's Role has the identifier), `deleteRole` (never the Index Role), `findIndexRole(database, applicationId)`,
+  `findOrCreateIndexRole(database, { applicationId, identifier })`, `setRoleAction({ …, roleIdentifier,
+actionIdentifier, way, effect: "permission" | "prohibition" })` (the link and its one type together),
+  `deleteRoleAction`, `addAccountRole({ …, roleIdentifier, accountId })`, `removeAccountRole` (each `{ actorAccountId,
+applicationId, … }`), `listAccountRoles(database, { accountId, includeIndex? })`, `listApplicationRoles` → `{ id,
+identifier, index, actions: { actionIdentifier, way, effect }[], memberCount }[]` (`index`: it is the Index Role), `findActionWayId`, `setRoleWay`,
+  `findOrCreateRole(database, { applicationId, identifier })` (for code setting an Application up).
+- `/account-role`: `accountRoles(database, { accountId, applicationId, now? })`: the Roles an account has in an
+  Application, given by hand and by its issued Punishments in force.
+- `/account-application`: `ACCOUNT_ACTIONS` (the account system's own Actions, nouns with their ways, as `account`
+  `{ read, delete }`), `BAN_EXCEPTIONS` (the ways the Ban Role doesn't prohibit: `account-punishment:read`,
+  `punishment-review:create`, `sign-in:delete`, `account:delete`, `account-export:read`, `communication-setting:read` and
+  `:write`; migration 0011 removes the last three from an existing Ban Role), `OBSOLETE_ACCOUNT_ACTIONS` (deleted when found),
+  `setUpAccountApplication(server, { ownerAccountId })` (idempotent: the account system's own Application, its Actions
+  and ways, the Index Role permitting every way and given to every account, the Ban Role prohibiting every way but
+  `BAN_EXCEPTIONS`, the Ban Punishment giving it, and its languages), `serverApplicationId(server)`. Migration 0007
+  turned the earlier Actions into these (`account-read` → `account:read`, `sign-out` → `sign-in:delete`, …); an
+  Action an Application defined itself kept its identifier with the `write` way.
+- `/application-language`: `listApplicationLanguages(database, { applicationId })` (English first, always),
+  `setApplicationLanguages(database, { applicationId, languages })` → `{ set: true, languages }` or refused
+  `language-invalid` (replaces the declared ones). `/language-list`: `listLanguages(database)` (every language the
+  account system has, English first), `findLanguage(database, requested)` (its row, else its base language's).
+  `/language-add`: `addLanguage(database, { identifier })` → `{ added: true, identifier }` | refused `language-invalid`:
+  one more row (no display text: its name comes from the site's translations, so only code adds one;
+  `setUpAccountApplication` adds every language the server's Application declares).
+- `/system-identifier-check` `isSystemIdentifier(text)` (lowercase words joined by `-`); `/defined-identifier-check`
+  `isDefinedIdentifier(text)`; `/identifier-match` `identifierIs(column, value)`, `identifierConflict(scope?)`;
+  `/branch-check` `isBranchName(text)`; `/uuid-check` `isUuid(text)`; `/return-address-check` `isReturnAddress(address)` (browser-safe).
+
+## Sign In with an Application
+
+- `/authorization-code`: `issueAuthorizationCode(database, { accountId, applicationIdentifier, returnAddress, codeChallenge,
+codeChallengeMethod: "S256" })` → a single-use code for 60 seconds (`AUTHORIZATION_CODE_LIFETIME_SECONDS`), only to
+  a registered return address; `exchangeAuthorizationCode(server, { applicationIdentifier, code, codeVerifier,
+applicationSecret?, clientAddress })` → a never-expiring Access of that Application (`{ exchanged: true, token,
+accessId }`).
+- `/application-token-endpoint`: `handleApplicationTokenRequest(server, request, { clientAddress })` → the OAuth token
+  response `{ access_token, token_type: "Bearer" }` (no `expires_in`: it doesn't expire; `grant_type=authorization_code`,
+  client secret by Basic or form, PKCE always).
+- `/access-introspection`: `handleAccessIntrospection(server, request, { clientAddress })` → RFC 7662 (`active`,
+  `sub`, `exp`, `client_id`), for the Application's own secret and only that Application's Accesses.
+- `/application-credential` `readApplicationCredential(headers, form)`; `/application-request-limit`
+  `limitApplicationRequest(server, { clientAddress })`; `/oauth-response` `oauthResponse(body, status?, headers?)`
+  (no-store); `/code-challenge` `codeChallenge(verifier)`, `verifiesChallenge(verifier, challenge)`.
+
+## The account
+
+- `/account-name`: `checkAccountName(name)` (1–50 characters, `ACCOUNT_NAME_MAXIMUM_LENGTH`). `/account-name-set`:
+  `setAccountName(database, { accountId, name })`.
+- `/identifier`: `checkIdentifier(value)`, `identifierKey(value)`, `IDENTIFIER_MAXIMUM_LENGTH` (letters, digits, single
+  `-`, `_` or `.` between them, 1–50). `/identifier-availability`: `identifierStatus`, `identifierAvailability(database,
+{ value, accountId?, contactIds? })` → `{ available: true }` or `{ available: false, reason: "invalid" | "taken" |
+"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-set` `setAccountIdentifier(database, { accountId,
+value })` (any time, a Ban too: every issued Punishment on the old Identifier moves to the new one, and the old one
+  goes).
+- `/account-create`: `createAccount(database, { name, identifier, contactId, applicationIdentifier? })`.
+  `/account-read`: `readAccount(database, { accountId })` → Name, Identifier, Emails.
+- `/email-address` `normalizeEmail(address)`; `/email-hint` `hintEmail(address)` (`a•••@g•••.com`);
+  `/email-contact` `findEmailContact`, `findOrCreateEmailContact`; `/contact-link` `linkContact(database, { accountId,
+contactId, required? })`.
+- `/contact-add`: `requestContactAdd(server, { accountId, address, clientAddress, solution })`,
+  `confirmContactAdd(server, { accountId, contactId, code, required?, clientAddress })` (the code and the account's
+  other Emails' "contact-added" notice, a required Communication, go in the account's language).
+- `/account-language`: `serverLanguages(server)`, `supportedLanguage(server, requested?)` (the requested one when the
+  server's Application speaks it, else `"en"`), `readAccountLanguage(server, { accountId })` → `{ chosen, language }`,
+  `accountLanguage(server, { accountId })`, `setAccountLanguage(server, { accountId, language })` → `{ changed: true }`
+  or refused `language-unsupported`, `contactLanguage(server, { contactId, requested? })`. `/contact-remove`: `removeContact(database, { accountId, contactId })`
+  (never the last Email).
+- `/authentication-method`: `listAuthenticationMethods(database, { accountId })`. `/authentication-method-require`:
+  `setAuthenticationMethodRequired(database, { accountId, authenticationMethodId, required })`.
+- `/authenticator-application-set-up`: `startAuthenticatorApplication(server, { accountId, issuer })` → `{ ticket, uri,
+secret }` (the secret lives only in the sealed ticket until confirmed), `confirmAuthenticatorApplication(server, {
+accountId, ticket, code, required? })`. `/authenticator-application-verify` `verifyAuthenticatorApplication`;
+  `/authenticator-application-delete` `removeAuthenticatorApplication` (Email methods go with their Email, through `removeContact`).
+  `/authenticator-application-add`: `addAuthenticatorApplication(transaction, { rootSecret, accountId, secret,
+lastUsedStep?, required? })`, the rows both of the above write.
+- Agents signing in on development as test accounts, without a mailbox: `/test-authenticator-secret`
+  `readTestAuthenticatorSecrets(text)` reads `<identifier>:<base 32 secret>` entries separated by commas (an
+  environment variable; malformed throws without repeating a secret), and `testAuthenticatorCode(text, identifier,
+now?)` makes an account's current code inside the process, for a browser test to type (never print it; a code works
+  once). `/test-authenticator-prepare` `prepareTestAuthenticators(server, secrets)` → `{ status: "prepared", added,
+kept, missing }` gives each seeded account an Authenticator Application (not Required) with its secret, idempotent,
+  after the seed; refused `branch-protected` on `index`.
+- `/avatar-set`: `setAvatar(server, { accountId, bytes, contentType, fileName?, maximumBytes?, maximumWidth?,
+maximumHeight?, maximumPixels? })` (stored exactly as uploaded, after `checkUpload`; the site passes the file's
+  `name` and `type`), `removeAvatar(server, { accountId })` → `{ removed: true } | { removed: false, reason?:
+"file-storage" }`. `/avatar-read`: `readAvatar(server, { accountId })`, `readAvatarObject(server, { fileId })`.
+- `/upload-check`: `checkUpload(bytes, { declaredType, fileName?, maximumBytes?, maximumWidth?, maximumHeight?,
+maximumPixels? })` → `{ accepted: true, contentType, extension, width, height }` or refused (`empty`, `size`, `type`,
+  `mismatch`, `extension`, `unsafe` and the SVG reasons, `polyglot`, `corrupt`, `dimensions`): the one check every upload
+  goes through. The real type comes from the bytes and must match the declared type and the name's extension; size
+  (`UPLOAD_MAXIMUM_BYTES` 5 MiB) and dimensions (`UPLOAD_MAXIMUM_SIDE` 4096, `UPLOAD_MAXIMUM_PIXELS`) are limited;
+  the image is decoded in full (sharp) to prove it valid; files that are also another format (data after the image's
+  end, zip, PDF, RAR, 7z, HTML or PHP signatures) are refused; SVGs with scripts, event handlers, external references,
+  `foreignObject`, entities or a DOCTYPE, `javascript:` or `data:` addresses are refused. No paid scanner. Pieces:
+  `/image-type` `sniffImageType`, `/image-end` `findImageEnd`, `/foreign-signature` `findForeignSignature`,
+  `/svg-check` `checkSvg`.
+- **The file modules live in `@sharadox/file-web-library`** (since 0.27.0): `/amazon-s3-file-storage`, `/branch-check`,
+  `/file-key`, `/file-storage/type`, `/foreign-signature`, `/image-end`, `/image-type`, `/memory-file-storage`,
+  `/svg-check`, `/test-image` and `/upload-check` re-export it under the same names, so these imports keep working;
+  new code imports from file-web-library, whose README has the full API (HEIC and PDF checks, presigned uploads).
+- `/file-record`: `insertFile(database, { applicationId, branch, area, thing, contentType, extension, byteSize })` →
+  `{ fileId, key }` (its type and use become rows of their tables), `readFiles(database, { fileIds } | { branch } | { applicationId })` →
+  `StoredFile[]` with their keys, `deleteBranchRow(database, branch)`.
+- `/file-delete`: `removeFiles(server, { fileIds })` → objects deleted and confirmed gone first, then the rows that
+  point to them and the `file` rows (refused `file-storage` when an object stays). `/file-sweep`:
+  `sweepOrphanFiles(server, { now? })` deletes objects under the server's branch's account area (`<branch>/account/`, `ACCOUNT_FILE_AREA`) with no `file` row, older than a day.
+  `/branch-file-delete`: `deleteBranchFiles(server, { branch })` → for a deleted branch, its file rows through
+  `removeFiles`, then any objects left under its prefix, then the branch's row (refuses `index`, `development` and the server's own branch:
+  `branch-invalid`, `branch-protected`, `file-storage`).
+- `/account-export`: `exportAccount(database, { accountId, now?, contributions? })` → everything the account holds, as JSON (with
+  `lastActiveOn` and `language`, English until another is chosen), and `contributions`: what other Applications keep
+  about it (each `AccountExportContribution`, `{ applicationIdentifier, read: ({ accountId, now }) => data }`, given
+  back as `{ applicationIdentifier, data }` in order; one that fails fails the download).
+- `/account-delete`: `deleteAccount(server, { accountId })`: every Application the account owns goes too
+  (`deleteApplication`, other accounts' Avatars in it included), then its Avatar, then the account; external files
+  first and confirmed (refused `account`, `file-storage`). Deleting the owner of the site's own Application deletes
+  that Application.
+- `/account-activity`: `recordActivity(database, { accountId, now? })` (at most one write per account per day; Sign Ins
+  and the first use of an Access each day), `readLastActiveDay`, `activityDay(now)`. `/account-inactivity`:
+  `handleInactiveAccounts(server, { now? })`, `INACTIVITY_WARNING_COMMUNICATION` (`inactivity-warning`): 2
+  years without activity deletes the account (Application owners too); warnings by email at each
+  `INACTIVITY_WARNING_STAGES` (6, 3 and 1 months before, a table each), each sent once (a long gap sends only the most urgent), in
+  the account's language, not sent when the account turned them off.
+- `/communication-disable-link`: `COMMUNICATION_DISABLE_PATH` (`/communication-disabling`),
+  `sealCommunicationDisable(server, { accountId, identifier })` (a sealed ticket, 60 days),
+  `communicationDisableLink(siteAddress, ticket)`, `disableCommunicationFromLink(server, { ticket })` → `{ disabled:
+true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-identifier-invalid" }`, with no Sign
+  In; each Email's link turns the Communication off for that Email only. The site's route shows a confirm button on GET (mail scanners open links) and calls it on POST (ticket from
+  the query or the form, so a one-click POST works too).
+- `/communication`: `communicate(server, { accountId, content, exceptContactIds?, now? })` → `{ application, contacts }`
+  (each enabled Email first, each with its own turning-off link unless required, then the bell in the server's own
+  Application), `createApplicationCommunication(database, { accountId, applicationId, identifier })`,
+  `listApplicationCommunications(database, { accountId, applicationId })` (each with its `applicationIdentifier`; the
+  bell of the Application, its parent and their sub-Applications together), `countUnreadApplicationCommunications`
+  (the same bell), `markApplicationCommunicationRead`,
+  `deleteApplicationCommunication`. `/communication-disabled`: `disableCommunication` and `enableCommunication`
+  (`{ accountId, identifier, type: "application", applicationId } | { …, type: "contact", contactId }`),
+  `listCommunicationSettings(database, { accountId, applicationId })` → `{ identifier, required, application:
+boolean | null, contacts: { contactId, address, enabled }[] | null }[]`, `isCommunicationEnabled`,
+  `isCommunicationRequired`, `AUTHENTICATION_CODE_COMMUNICATION` (the only required one), `CONTACT_ADDED_COMMUNICATION`,
+  `PUNISHMENT_ISSUED_COMMUNICATION`, `PUNISHMENT_REVIEW_DECIDED_COMMUNICATION`.
+- `/application-account`: `listApplicationAccounts(server, { accountId })` → `{ applicationId, identifier, createdAt,
+hosting, owned }[]`, `deleteApplicationAccount(server, { accountId, applicationId })` (its files first, then its
+  Roles, Accesses, codes, bell and switches in that Application; never its issued Punishments; the hosting
+  Application's goes only with Delete Account).
+- `/application-language`: `readApplicationLanguages` and `setOwnedApplicationLanguages` (owner only), besides
+  `listApplicationLanguages` and `setApplicationLanguages`. `/punishment-issue`, `/punishment-lift` and `/punishment-review-decide` take the
+  server and answer `deliver`, which tells the account.
+- `/account-maintenance`: `runAccountMaintenance(server, { now? })` daily, idempotent: inactive accounts (each
+  warned in its language), expired codes, Accesses, authorization codes, ended issued Punishments,
+  rate limits, used challenges, orphan objects. The report: `authenticationCodes`, `accesses`, `authorizationCodes`,
+  `issuedPunishments`, `contacts`, `identifiers`, `rateLimitBuckets`, `usedChallenges`, `inactiveAccountsDeleted`,
+  `inactivityWarnings`, `inactivityWarningsFailed`, `orphanObjects`.
+
+## Punishments
+
+- `/punishment`: `createPunishment`, `deletePunishment` (its issued Punishments go too), `addPunishmentRole`,
+  `removePunishmentRole` (each `{ actorAccountId, applicationId, … }`), `listPunishments(database, { applicationId })`
+  → `{ id, identifier, roleIdentifiers }[]`. A Punishment has no type: what it does is the Roles it gives while issued
+  and in force.
+- `/rule`: `defineRule(database, { actorAccountId, applicationId, identifier, punishments?: { identifier, seconds }[] })`
+  (each the Application's own Punishment, once; `seconds`: how long once issued; null: permanent; with `punishments`
+  the Rule carries exactly those), `setRulePunishment({ …, ruleIdentifier, punishmentIdentifier, seconds })`,
+  `deleteRulePunishment`, `deleteRule`, `listRules` → `{ id, identifier, punishments }[]`. Refusals: `owner`,
+  `defined-identifier-invalid`, `duration-invalid`, `punishment-invalid`, `none`.
+- `/punishment-issue`: `issuePunishment(server, { actorAccountId, ruleId, accountId, now? })` → `{ issued: true,
+punishments: { issuedPunishmentId, punishmentIdentifier, endsAt }[], deliver }` (every Punishment the Rule carries) or
+  refused (`owner`, `none`, `punishment`: the Rule carries none). Each holds the account's Identifier and Emails, so a
+  new account can't take them back; changing the Identifier moves them all to the new one.
+- `/punishment-lift`: `liftPunishment(server, { actorAccountId, issuedPunishmentId })` (deleted, with its reviews).
+- `/punishment-list`: `activeIssuedPunishments(database, { accountId, applicationId?, now? })` → `{ issuedPunishmentId,
+applicationIdentifier, punishmentIdentifier, ruleIdentifier, roleIdentifiers, createdAt, endsAt, reviewCount }[]`;
+  `listIssuedPunishments(database, { actorAccountId, applicationId })` (owner only). `BAN_ROLE` and `BAN_PUNISHMENT`
+  (both `ban`, `/account-application`) are only what the server's Application is set up with: nothing treats them
+  apart; what an account under a Ban may do is decided by `may`, like any Role's Prohibitions.
+- `/way-answer-list`: `listWayAnswers(database, { access, applicationIdentifier, now? })` → `{ actionIdentifier, way,
+allowed, reason? }[]`: what `may` answers for every way of every Action of the Application, in a few queries (the
+  same checks, in `listActions` order). For screens that disable what the account may not do, and the API operation that
+  tells programs (the `authorization` Action's `read` way, among `BAN_EXCEPTIONS`).
+- `/punishment-review`: `requestPunishmentReview(database, { accountId, issuedPunishmentId, statement })`
+  (`PUNISHMENT_REVIEW_LIMIT` 2, `PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH`), `listPunishmentReviews(database, {
+actorAccountId })`. `/punishment-review-decide`: `decidePunishmentReview(database, { actorAccountId,
+punishmentReviewId, outcome: "upheld" | "lifted" })` (lifted: the issued Punishment is deleted).
+- `/punishment-description`: `describePunishments(punishments, locale, name?)` ("Ban for 7 days", "Permanent Ban"),
+  `punishmentWord(words, identifier, locale, applicationIdentifier?)`.
+
+## Paging
+
+Every list is read a page at a time, never whole: `listAccesses`, `listApplicationAccounts`, `listAuthenticationMethods`
+(`type: "email" | "authenticator-application"` for one type), `listApplicationCommunications`,
+`listCommunicationSettings`, `listAccountRoles`, `listOwnedApplications`, `listActions`, `listApplicationRoles`,
+`listRoleMembers` (new: a Role's accounts given by hand, owner only), `listPunishments`, `listRules`,
+`listIssuedPunishments`, `listPunishmentReviews` and `listApplicationAddresses` take `{ cursor?, limit? }` beside their
+input and return `Page<Item>` (`/page/type`): `{ items, nextCursor }`, `nextCursor` null after the last page. A page holds
+100 items (`PAGE_SIZE`) unless `limit` asks for fewer; a `limit` outside 1–100 or a cursor that isn't the list's throws
+`PageInputError` (`reason: "limit" | "cursor"`; check a caller's cursor first with `isCursor`). The cursor is opaque
+(base64url of the last item's order keys); each list keeps its order (newest first, or by identifier), with the
+UUIDv7 id last so it never ties, and times exactly as Postgres keeps them. `/page` also has `readPage(query, keys,
+input)` for any Kysely query and `readEveryPage(read)` for what truly needs a whole list (an export, the methods that
+confirm it's you). Not paged: an Application's languages (never more than the system knows), and the small lists
+inside one item (a Role's links to ways, a Rule's Punishments, an Access's Actions, a Communication's Emails).
+`countUnreadApplicationCommunications(database, { accountId, applicationId })` gives the bell's badge whatever page
+it shows.
+
+On screen every list shows its first page and loads the next as its end scrolls near: `usePagedList(page, readPage,
+identify)` (`/paged-list`) → `{ items, loading, complete, sentinel }` (`complete`: every page there) (a refreshed first page keeps the pages after it), with
+`PageSentinel` (`/page-sentinel`, an IntersectionObserver mark) at the list's end and a skeleton shaped like the list's
+cards while a page is on its way. Each list component takes its first page as a `Promise<Page<Item>>` and a server
+action for the next: `readAccessPage`, `readApplicationAccountPage`, `readEmailPage`,
+`readAuthenticatorApplicationPage`, `readCommunicationPage`, `readCommunicationSettingPage`, `readAccountRolePage`,
+`readRulePage`, `readPunishmentReviewPage`, `readApplicationPage`; an Application's parts take `readActionPage`,
+`readRolePage`, `readRoleMemberPage`, `readPunishmentPage`, `readRulePage`, `readIssuedPunishmentPage`,
+`readReturnAddressPage` (`{ applicationId, cursor }`), and the parts that choose from another list (a Role's ways, a
+Punishment's Roles, a Rule's Punishments) choose from what is loaded of it.
+
+## Building blocks
+
+`/one-time-code` (`createOneTimeCode`, `hashOneTimeCode`, `matchesOneTimeCode`), `/totp` (`createTotpSecret`,
+`totpCode`, `verifyTotp`, `totpUri`), `/base-32`, `/secret-derive` (`deriveSecret`, HKDF-SHA-256),
+`/secret-encrypt` (`encryptSecret`, `decryptSecret`), `/file-key`,
+`/file-storage/type` (`put`, `get`, `copy`, `remove`, `list(prefix)` → `{ key, lastModified, byteSize }[]`,
+`createUploadAddress`, `createReadAddress`), `/memory-file-storage`
+(`createMemoryFileStorage({ now? })`), `/amazon-s3-file-storage` (`createAmazonS3FileStorage({ bucket, region?,
+roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/email-channel` (`createEmailChannel({
+sender, from, design, siteAddress, logos? })` → `ContactChannel { send, communicate }`; Communications: `contact-added`,
+`inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`).
+
+For unit tests only (never a deployment): `/test-database` `createTestAccountDatabase()`, `/test-server`
+`createTestServer()` → `{ server, codes, communications, close }` (Application `example` on `development`), `/test-account`
+`createTestAccount(database, identifier)`, `/test-application` `createTestApplication(database, ownerAccountId)`,
+`/test-application` `createTestAction(database, { applicationId, identifier, ways?, requiring? })`, `/test-rule`
+`createTestRule(database, { applicationId, identifier, punishment?, seconds? })` (the Punishment and its same-named Role
+made when missing), `issueTestPunishment`, `/test-file`
+`createTestFile(server, { applicationId, branch?, accountId? })`, `/test-image` `createTestImage(format)`,
+`/test-solution` `createTestSolution(server)`, `/test-authentication` `signInByEmail({ server, codes }, address)`.
+Preview accounts go through `prepareAccountSystem`'s `previewAccounts`, made on development branches only, and a
+sub-Application's through `setUpSubApplication`'s `previewAccounts`, with their Roles there.
+
+## Screens (React, for every company's site)
+
+The account's interface, rendered by the site's thin routes: a company brings only its look (`AccountTheme`), its
+words for its own identifiers and its server actions (passed as props; each answers `ScreenAnswer` from
+`/screen-action/type`, `null` once done or `{ reason, retryAfterSeconds? }`). The generic screen helpers live in
+`@sharadox/interface-web-library` (`screen-action`, `optimistic-list`, `page`, `paged-list`, `page-sentinel`,
+`editable-field`, `identifier-words`), so every application uses them; this library's modules of the same names
+re-export them, `useScreenAction(locale)` and `EditablePanel({ locale, way?, … })` with the account system's words and
+its `WayButton`, so nothing that imports them from here changes. The rules every screen follows:
+
+- **Speed:** nothing awaits all the data. Data props are unawaited Promises (`Promise<T>`), each read inside its own
+  `Suspense`; the fallback is the real card without the data (labels and buttons at once, a value skeleton the size
+  of each value, everything disabled). Dates are ISO strings.
+- **Instant changes:** a change shows at once with a loader on the thing, and goes back if the server refuses;
+  every result is a toast (`useScreenAction`), so the site wraps the screens in the interface's
+  `ToastProvider`.
+- **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`), Title Case for labels,
+  buttons and headings. Rules, Actions, Roles, Punishments and Communications are
+  identifiers: their words come from the Application as an `IdentifierWords` dictionary (`/identifier-words/type`:
+  `"<application identifier>.<identifier>"` or `"<identifier>"` → words, matched without regard to case;
+  `identifierWord(words, identifier, applicationIdentifier?)`; `accountIdentifierWords(locale, applicationIdentifier?)`
+  gives the account system's own Actions, ways, Roles, Communications and the Ban Punishment in English and Portuguese).
+
+### Authentication: `/<locale>/authentication` (on `account.<domain>`)
+
+- `AuthenticationScreen({ locale, returnAddress, rulesHref?, challenge, start, startAction?, requestCode, prove,
+complete, identifierAvailability, createAccount })`: the one place for every Authentication. Signed out: "Identifier" or
+  "Email" to pick, then the field. Then the Authentication Methods of the view (`rule` "all": every one, each its own
+  card; "any": the same, every one at once, any one of them enough: nothing to open first): an Email card sends its code only on Send Code, then the code goes
+  in a dialog of 6 boxes with its expiry (10 minutes) and the wait before a new code (60 seconds) counted down; an
+  Authenticator Application takes a code without sending. Step "create-account": Name and Identifier (availability
+  checked live), stored only once both are valid. Step "complete": `complete`, then back to `returnAddress`
+  (`goToReturnAddress`). Sign In
+  and Create Account show an unchecked "Delete this Access after 30 days" box, sent as `deleteAfterThirtyDays`. With
+  `startAction` (an Action's Authentication, `startActionAuthentication`): it starts in the browser (it needs a
+  solution), no pick buttons and no box; refused, the card says why with Try Again. Keep `startAction` the same
+  function between renders. The actions mirror the server
+  functions with ISO dates (`AuthenticationScreenActions` at `/authentication-screen/type`); the token never
+  reaches the browser (the site sets the cookie in `complete`/`createAccount`; a null `expiresAt` takes the longest
+  cookie lifetime browsers keep, 400 days). Every action takes its own `solution`.
+  `authenticationScreenView(view)` (`/authentication-screen-view`, server) converts an `AuthenticationView`. Proof of
+  work is solved in the background from page load (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
+  `SOLUTIONS_READY` 3 kept ready, each renewed after `CHALLENGE_RENEWAL_SECONDS`), so the `challenge` action must
+  return a new `issueChallenge(server)` on every call.
+- `goToReturnAddress(address, router, place?)` (`/return-address-go`, browser): goes to a return address after
+  signing in, creating or adding an account: this site's own path through the client router (`replace`, then
+  `refresh`), another site of the domain (an application, the main site) as a plain navigation from the start
+  (`location.replace`), never the router, whose first try fetches that site's page data across origins and is refused
+  by CORS. `ReturnAddressJump({ address })` (`/return-address-jump`, client) does it at once for someone already
+  signed in who opens the sign-in page: render it in place of a `redirect()` (inside a `Suspense`, the browser's router
+  would follow the redirect across origins).
+- `CodeDialog({ locale, open, onClose, title, text, onSubmit, expiresAt?, resendAt?, onResend? })`, `useCountdown(until)`
+  and `formatClock(seconds)` (`/account-countdown`).
+
+### Account Settings: `/<locale>` (on `account.<domain>`)
+
+- Layout: `accountAreas({ locale })` (Profile at `/<locale>`; Authentication `/authentication-methods`,
+  Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
+  under it; each area has a `description` saying what it is, shown under its title),
+  `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
+  `accountAuthenticationPath(locale, returnAddress?)`, `accountAddPath(locale, returnAddress?)` (Add Account:
+  `?add`, `ADD_ACCOUNT`, which signs in another account while one already is), `CHOOSE_ACCOUNT`; `AccountShell({ locale, areas })` (in a
+  layout: the areas across the top, a sticky side menu that glides to each section and marks the one being read) and
+  `AccountSection({ id, title, description, hideTitle?, read? })` (`description` is required: every section says what
+  it is, in plain words, from `ACCOUNT_WORDS.sectionText`; `read`: the way that reads its content; a notice takes its
+  place when the account may not). A titled `IdentifierList` needs its `description` too. The words of every area and
+  section are `ACCOUNT_WORDS.areaText` and `ACCOUNT_WORDS.sectionText`; a unit test runs interface-web-library's
+  `checkHeadingDescriptions` over the source so no titled card, section or list goes without one.
+- **Profile:** `AvatarCard({ locale, account: Promise<{ name, avatarUrl }>, changeAvatar(form /* "avatar" file */),
+removeAvatar() })` (PNG, JPEG, GIF, WebP, AVIF or SVG, shown as uploaded; the site's `changeAvatar` passes the file's
+  `name` as `fileName` and its `type` as `contentType` to `setAvatar`); `NameCard({ locale, name: Promise<string>,
+changeName(name) })`; `IdentifierCard({ locale, identifier: Promise<string>, identifierAvailability(value),
+setAccountIdentifier(value) })` (copy button, live availability); `LanguageCard({ locale, language: Promise<{ language,
+languages }>, changeLanguage(language) })` (the account's one language for everything sent to it, chosen among
+  the current Application's; `languageName(identifier, locale)`); `RoleList({ locale, roles:
+Promise<Page<AccountRole>>, readAccountRolePage, words })` (the account's Roles in each Application; never the Index one).
+- **Authentication:** `EmailList({ locale, emails: Promise<Page<ListedEmail>>, readEmailPage, challenge, requestEmail({ address, solution
+}) → { status: "sent", contactId, expiresAt, resendAt } | refusal, confirmEmail({ contactId, code, required }),
+removeEmail(contactId), setRequired({ authenticationMethodId, required }) })` (the last Email's Remove is disabled, with the tip "You Must Keep at Least One Contact Authentication Method");
+  `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<Page<{ authenticationMethodId, required,
+createdAt }>>, readAuthenticatorApplicationPage, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
+confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticatorApplication(id), setRequired })`
+  (QR code from `QrCode({ value, label })`, `/qr-code`, which re-exports `@sharadox/qr-code-web-library/qr-code`, the key with a copy button). Each method one card with a
+  Required switch and Remove.
+- **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
+deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, creation date, expiration, "Current", Sign Out of All; the details are one grid of labels and values per card, so no
+  pair reflows on its own, and on a phone every label sits above its value); `AccessCreatePanel({ locale,
+actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ type, applicationIdentifier,
+authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`
+  (its type first, any of the three with no default (refused here, `access-type`, until one is chosen), then the Access's one Application, then its specific Authorizations (Action · way) or none, no expiration or a date and time; the token shown once with
+  a copy button).
+- **Communications:** `CommunicationInbox({ locale, communications: Promise<Page<{ id, identifier, createdAt, readAt }>>, readCommunicationPage,
+words, markRead(ids), deleteCommunication(id) })`; `CommunicationList({ locale, communications:
+Promise<Page<CommunicationView>>, readCommunicationSettingPage, words, setCommunication({ identifier, enabled, type: "application" } | { …, type:
+"contact", contactId }), groups?: { title, description, identifiers }[], descriptions?: IdentifierWords })` (grouped by
+  category, one card each: the site's `groups` in order, then the account's own under Your Account, then Other
+  Communications for the rest; each Communication its own row with its name, one line saying what it is
+  (`descriptions`, the account's own built in: `ACCOUNT_WORDS.communicationDescription`) and its switches: one for the
+  Application and one per Email, for the types each goes on; Authentication Codes locked on; the site passes
+  `listCommunicationSettings`). Each card is a grid: a header row names the columns once (In This Application, then
+  each Email: "Email" with its address on one line below, cut with an ellipsis, and the full address in a tip that
+  names the column), each row holds a switch per column named after the Communication and the column ("Quotation Sent:
+  ana@example.com"); on a phone two compact switches with short words (Application, Email), and with several Emails a
+  select (Email Shown) chooses which column shows. A category with nothing in it shows no card (a site leaves
+  out of `communications` what an account can't get, as a client the team's).
+- **Application Accounts:** `ApplicationAccountList({ locale, applicationAccounts: Promise<Page<ListedApplicationAccount>>, readApplicationAccountPage,
+deleteApplicationAccount(applicationId) })` (Delete asks first; none for the hosting Application).
+- **Applications:** `ApplicationList({ locale, applications: Promise<Page<ApplicationDetail>>, readApplicationPage, words, createApplication(identifier),
+deleteApplication(applicationId), …ApplicationActions })` (`/application-list/type`: Actions with their ways
+  and each way's Authentication, Roles with a Permission, a Prohibition or neither per Action · way and the accounts
+  given them, Punishments with the Roles they give, Rules with their Punishments and durations, the Punishments it
+  issued (issue by Identifier and Rule, lift), its languages, return addresses, the secret shown once), built from
+  `ApplicationDetailPanel`, `ApplicationActionList`, `ApplicationRoleList`,
+  `RoleActionList`, `RoleMemberList`, `ApplicationPunishmentList`, `ApplicationRuleList`,
+  `ApplicationIssuedPunishmentList`, `ApplicationLanguageList`, `ApplicationAddressList`,
+  `ApplicationSecretCard`, `IdentifierList` (`/identifier-list`) and `useOptimisticList(base, identify)` (`/optimistic-list`).
+  Add is never silent: a value the list's check refuses stays with the refusal on its field and as a notification
+  (one already listed where the server would change nothing or redefine it: Actions and Rules "taken", return
+  addresses, languages and Role accounts `listed`), and the server's refusal (a Role, Punishment or Application
+  identifier taken) brings the form back as typed with it on the field: `IdentifierList`'s `onAdd` may answer the
+  refusal's words, which `useListAdd(locale)` (`/list-add`) gives:
+  `listAdd((send) => list.add(item, send), () => createRole(…), ACCOUNT_WORDS.common.added)` → `Promise<words | null>`;
+  `PunishmentReviewList({ locale, punishmentReviews: Promise<Page<PunishmentReviewView>>, readPunishmentReviewPage, words, decidePunishmentReview({
+punishmentReviewId, outcome: "upheld" | "lifted" }) })`.
+- **Data:** `DownloadPanel({ locale, href })` (the interface's primary `Button`, a plain download link); `AccountDeleteCard({ locale, identifier: Promise<string>,
+deleteAccount() })` (the Identifier typed to confirm; the Applications it owns go too).
+- **Punishments:** `AccountPunishmentList({ locale, punishments: Promise<AccountPunishmentView[]>, words,
+requestPunishmentReview({ issuedPunishmentId, statement }) })`: the account's Punishments in force, each with its Rule,
+  the Punishment, a countdown to its end (or Permanent) and "Ask for a Punishment Review" (two at most).
+- **What the account may do:** `WayRefusalProvider({ locale, answers: Promise<WayAnswer[] | null>, children })` (the
+  page computes `listWayAnswers` on the server) gives every control below it what the account may not do:
+  `WayButton` (`Button` with `way: { action, way }`, and an optional `reason` of its own to be disabled, said in its tip), `WaySwitch`, `WayTip` (any control and its refusal) and
+  `useWayRefusal(way)` → `{ disabled, refusal? }` disable themselves up front with a tip saying why (a Prohibition,
+  or no Permission; a way that asks for a recent Authentication stays enabled); `WayGate({ way, children })` and
+  `AccountSection`'s `read` put a short notice where content the account may not read would be. Every list and card
+  passes its ways (`IdentifierList`'s `addWay`, `deleteWay`; `EditablePanel`'s `way`). The server still refuses
+  every operation with `may`; this is a courtesy.
+- Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size?, preview? })` (a new picture crossfades in over the old, 250 ms, at once with reduced motion; `preview`: the account in use's own, showing a picture just chosen, `setAvatarPreview` / `useAvatarPreview` in `/avatar-preview`, everywhere at the same moment), `formatAccountTime(iso,
+locale)`, `AccountTheme({ theme })`.
+
+### Navigation, Rules, Sign In with an Application
+
+- An account under a Ban (or any Prohibition) uses the same pages and navigation as any other: a section it may not
+  read shows a notice, a control it may not use is disabled with a tip. The Punishments area (`/<locale>/punishments`)
+  is where every account sees its Punishments and asks for Punishment Reviews.
+- `AccountButton({ locale, href, signedIn: Promise<boolean>, returnHere? })`: "Sign In" ("Iniciar Sessão"), before the site's main action button,
+  only when signed out; with `returnHere`, its link carries this page's whole address (path and query) as `return`
+  (`usePageAddress()`, `/page-address`; `withReturn(href, here)`), so signing in comes back here. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
+addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
+  Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts (only with more than one account signed in)
+  and the account's Roles (never the Index one); forms post `account` (empty: every account). `AccountMenuWaiting({ locale })`
+  is its waiting circle alone.
+  `CommunicationBell({ locale, unread: Promise<number>, words, load, markRead(ids?), deleteCommunication(id),
+inboxHref })`: one bell from the start, so opened while `unread` is still on its way it stays open as the count
+  comes in.
+- **On the domain's other sites** (the company's main site, one sign-in for the whole domain):
+  `RemoteAccountButton({ locale, address })` and `RemoteAccountBar({ locale, address, words })` (`/remote-account`)
+  are the same Sign In button, bell and Avatar menu, read from the account site at `address` (its origin on the same
+  branch) with the browser's cookies, and every change sent to it: `REMOTE_ACCOUNT_PATH` lists its session routes
+  (`/api/session/read`, `/account/switch`, `/sign-out`, `/communication/list`, `/read`, `/delete`; changes are POSTs
+  of JSON as plain text, so no preflight). The account site answers them with `answerSession(request, origins,
+answer)` (`/session-answer`): CORS with credentials only for the exact `origins` (the domain's sites on the same
+  environment), changes only from them, 403 otherwise, never cached. Signing out or switching accounts there reads the
+  site's page again (`router.refresh()`, dropping the pages the browser keeps), so nothing drawn for the account before
+  stays on screen.
+  Rendered on the server (and while hydrating) they ask nothing and wait on nothing: the Avatar's waiting circle, no
+  bell, no button, and the render ends (a per-request page's response never stays open); the browser reads the
+  session right after hydration, with the same first markup (no mismatch).
+- `RuleList({ locale, applicationIdentifier, rules: Promise<Page<{ id, identifier, punishments }>>, readRulePage, words })`: the public
+  Rules of an Application with their Punishments (`describePunishments(punishments, locale)`,
+  `/punishment-description`: "No Punishment" / "Sem Punição", or each joined by " · ").
+- `AuthorizationScreen({ locale, request: Promise<{ applicationIdentifier, returnHost, account: { name, identifier,
+avatarUrl } }>, words, proceed(), cancel(), addAccountHref })`: Sign In with an Application, which account and what
+  Application, Continue or Cancel (`{ status: "leave", address }` sends the page there).
+
+## License
+
+Licença Sharadox de Código Aberto (Sharadox Open Source License), versão 0.2.0. See [LICENSE.md](LICENSE.md): the
+[Portuguese text](source/license/portuguese.md) is the binding one, the [English translation](source/license/english.md)
+is for convenience. Versions up to 0.5.2 were published under version 0.1.0 of the same license.

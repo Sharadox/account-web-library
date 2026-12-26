@@ -1,0 +1,25 @@
+@use "style/account" as *;
+
+:where(.ways) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:where(.legend) {
+  margin-bottom: 8px;
+  padding: 0;
+  color: $soft;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+}
+:where(.way) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
