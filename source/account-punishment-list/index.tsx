@@ -12,7 +12,7 @@ import { punishmentWord } from "@sharadox/account-web-library/punishment-descrip
 import {
   PUNISHMENT_REVIEW_LIMIT,
   PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH,
-} from "@sharadox/account-web-library/punishment-review";
+} from "@sharadox/account-web-library/punishment-review-limit";
 import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import { WayButton } from "@sharadox/account-web-library/way-button";
 import styles from "./index.module.scss";

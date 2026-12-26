@@ -1,18 +1,8 @@
 import { sql, type RawBuilder } from "kysely";
 import type { AccessType, AccessTypeTable } from "@sharadox/account-web-library/access-type/type";
+import { ACCESS_TYPES, isAccessType } from "@sharadox/account-web-library/access-type-list";
 
-/** Every type of Access, in this order everywhere (each a table of its own: `access_human`…). */
-export const ACCESS_TYPES: readonly AccessType[] = ["human", "artificial-intelligence", "application"];
-
-/**
- * Whether a value is a type of Access.
- *
- * @example
- * if (!isAccessType(form.get("type"))) return { status: "refused", reason: "type" };
- */
-export function isAccessType(value: unknown): value is AccessType {
-  return ACCESS_TYPES.includes(value as AccessType);
-}
+export { ACCESS_TYPES, isAccessType };
 
 /**
  * The table holding the Accesses of a type: `access_` and the type in snake case.

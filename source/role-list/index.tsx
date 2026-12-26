@@ -3,7 +3,7 @@ import { Suspense, use } from "react";
 import { Card } from "@sharadox/interface-web-library/card";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { INDEX_ROLE } from "@sharadox/account-web-library/role";
+import { INDEX_ROLE } from "@sharadox/account-web-library/role-identifier";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type { RoleListProperties } from "@sharadox/account-web-library/role-list/type";

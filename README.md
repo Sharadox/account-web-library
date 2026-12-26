@@ -267,6 +267,21 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
 `limitCodeSend`; `/verification-limit` `limitVerification(server, { clientAddress })`; `/sealed-ticket`
 `sealTicket(data, { secret, purpose, lifetimeSeconds })`, `openTicket(ticket, { secret, purpose })` (AES-256-GCM).
 
+## Browser-safe modules
+
+Nothing a client component imports reaches the database: a test (`source/client-import`) walks every `"use client"`
+module's imports and fails if one reaches kysely, `@sharadox/database-web-library` or a driver. The constants client
+pieces need live in modules of their own, which the database modules re-export:
+
+- `/role-identifier`: `INDEX_ROLE` (also from `/role`).
+- `/access-type-list`: `ACCESS_TYPES`, `isAccessType(value)` (also from `/access-type`).
+- `/punishment-review-limit`: `PUNISHMENT_REVIEW_LIMIT` (2), `PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH` (2000)
+  (also from `/punishment-review`).
+- `/account-application-identifier`: `BAN_ROLE`, `BAN_PUNISHMENT`, `ACCOUNT_ACTIONS`, `BAN_EXCEPTIONS`,
+  `OBSOLETE_ACCOUNT_ACTIONS` (also from `/account-application`).
+
+Import these from a client component, or from anything a browser bundle reaches.
+
 ## Accesses and Authorization
 
 - `/access-token`: `createAccessToken()` → `{ token, hash }`, `hashAccessToken(token)`.

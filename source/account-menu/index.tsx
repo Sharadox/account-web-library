@@ -9,7 +9,7 @@ import { CHOOSE_ACCOUNT } from "@sharadox/account-web-library/account-area";
 import { AccountAvatar } from "@sharadox/account-web-library/account-avatar";
 import { setAvatarPreview } from "@sharadox/account-web-library/avatar-preview";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { INDEX_ROLE } from "@sharadox/account-web-library/role";
+import { INDEX_ROLE } from "@sharadox/account-web-library/role-identifier";
 import { identifierWord } from "@sharadox/account-web-library/identifier-words";
 import styles from "./index.module.scss";
 import type {

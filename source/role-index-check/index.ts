@@ -1,4 +1,4 @@
-import { INDEX_ROLE } from "@sharadox/account-web-library/role";
+import { INDEX_ROLE } from "@sharadox/account-web-library/role-identifier";
 
 /**
  * Whether a Role a screen shows is its Application's Index Role: as the server says (`index`, from
