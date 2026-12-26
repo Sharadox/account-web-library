@@ -531,7 +531,7 @@ test("Create Account: the same box, and its answer goes with the new Account's A
   });
 });
 
-test("every step sends its own solution, each counted once, prepared from the page's load", async () => {
+test("every step sends its own solution, each counted once, prepared from the person's first touch, never while the page loads", async () => {
   const properties = actions();
   let count = 0;
   const challenge = vi.fn(async () => ({
@@ -542,6 +542,8 @@ test("every step sends its own solution, each counted once, prepared from the pa
     signature: "signed",
   }));
   render(authentication({ ...properties, challenge }));
+  expect(challenge).not.toHaveBeenCalled();
+  act(() => void fireEvent.pointerDown(document.body));
   expect(challenge).toHaveBeenCalledTimes(3);
   await byEmail();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Code" })));
