@@ -615,7 +615,9 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   reaches the browser (the site sets the cookie in `complete`/`createAccount`; a null `expiresAt` takes the longest
   cookie lifetime browsers keep, 400 days). Every action takes its own `solution`.
   `authenticationScreenView(view)` (`/authentication-screen-view`, server) converts an `AuthenticationView`. Proof of
-  work is solved in the background from page load (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
+  work is solved in the background from the person's first touch, click, key or focus on the page, or the first step
+  asking for a solution, never while the page only loads (each challenge is a server action, which wakes the form's
+  bot check, and the work keeps the processor busy) (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
   `SOLUTIONS_READY` 3 kept ready, each renewed after `CHALLENGE_RENEWAL_SECONDS`), so the `challenge` action must
   return a new `issueChallenge(server)` on every call.
 - `goToReturnAddress(address, router, place?)` (`/return-address-go`, browser): goes to a return address after

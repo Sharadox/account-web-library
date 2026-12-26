@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.31.22
+
+useSolutions starts its proof-of-work only at the person's first touch, click, key or focus (or the first step asking), never while the page loads: no challenge server action (which woke BotID's script) and no hashing during load, so the sign-in page is fast on phones.
+
 ## 0.31.21
 
 Client pieces no longer carry the database into the browser: their constants come from browser-safe modules (role-identifier, access-type-list, punishment-review-limit, account-application-identifier), and a test fails if a client module reaches kysely or the database library.
