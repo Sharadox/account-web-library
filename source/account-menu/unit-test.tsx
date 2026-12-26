@@ -162,3 +162,23 @@ test("a picture just chosen shows at once on the account in use's Avatar (never 
   render(<AccountAvatar name="Ana Silva" avatarUrl={null} preview />);
   expect(screen.getByText("AS")).toBeTruthy();
 });
+
+test("the Avatar's button is the bar's secondary button: the account icon without a picture, the picture inside it with one", async () => {
+  await act(async () => void menu());
+  const trigger = screen.getByRole("button", { name: "Account Menu: Ana Silva" });
+  // The interface's Button (its words' box), outlined like the Sign In button it replaces.
+  expect(trigger.querySelector("[data-button-label]")).toBeTruthy();
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  // No picture: the account icon, never the initials.
+  expect(trigger.querySelector("svg")).toBeTruthy();
+  expect(trigger.textContent).not.toContain("AS");
+  expect(trigger.querySelector("img")).toBeNull();
+  fireEvent.click(trigger);
+  // Open, it says so (and the interface draws it active).
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  cleanup();
+  await act(async () => void menu({ signedIn: { current: { ...ana, avatarUrl: "/avatar/a.svg" }, others: [] } }));
+  const withPicture = screen.getByRole("button", { name: "Account Menu: Ana Silva" });
+  expect(withPicture.querySelector("img")!.getAttribute("src")).toContain("a.svg");
+  expect(withPicture.querySelector("[data-button-label]")).toBeTruthy();
+});

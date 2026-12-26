@@ -32,7 +32,8 @@ interface Layer {
 }
 
 /**
- * An account's picture in a circle, or its initials in a ring of the accent when it has none. Decorative: the name is
+ * An account's picture in a circle, or its initials in a ring of the accent when it has none (or `empty`, what is
+ * given in their place: the bar's Avatar button shows the account icon). Decorative: the name is
  * always written or said next to it. A new picture crossfades in over the old one (250 ms, once it has loaded; at
  * once with reduced motion), so every place showing it changes smoothly and together. With `preview` (the account in
  * use's own Avatar), a picture just chosen (`setAvatarPreview`) shows here at once, before the page has it.
@@ -40,7 +41,14 @@ interface Layer {
  * @example
  * <AccountAvatar name={account.name} avatarUrl={account.avatarUrl} />
  */
-export function AccountAvatar({ name, avatarUrl, size = 36, className, preview = false }: AccountAvatarProperties) {
+export function AccountAvatar({
+  name,
+  avatarUrl,
+  size = 36,
+  className,
+  preview = false,
+  empty,
+}: AccountAvatarProperties) {
   const previewed = useAvatarPreview(avatarUrl);
   const url = preview ? previewed : avatarUrl;
   const [layers, setLayers] = useState<Layer[]>([{ key: 0, url, ready: true }]);
@@ -82,9 +90,13 @@ export function AccountAvatar({ name, avatarUrl, size = 36, className, preview =
             onError={() => loaded(layer.key)}
             unoptimized
           />
-        ) : (
+        ) : empty === undefined ? (
           <span key={layer.key} className={classNames(styles.layer, styles.initials)} data-avatar-layer={state(layer)}>
             {initials(name)}
+          </span>
+        ) : (
+          <span key={layer.key} className={classNames(styles.layer, styles.empty)} data-avatar-layer={state(layer)}>
+            {empty}
           </span>
         ),
       )}

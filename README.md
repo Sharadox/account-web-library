@@ -696,7 +696,7 @@ requestPunishmentReview({ issuedPunishmentId, statement }) })`: the account's Pu
   `AccountSection`'s `read` put a short notice where content the account may not read would be. Every list and card
   passes its ways (`IdentifierList`'s `addWay`, `deleteWay`; `EditablePanel`'s `way`). The server still refuses
   every operation with `may`; this is a courtesy.
-- Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size?, preview? })` (a new picture crossfades in over the old, 250 ms, at once with reduced motion; `preview`: the account in use's own, showing a picture just chosen, `setAvatarPreview` / `useAvatarPreview` in `/avatar-preview`, everywhere at the same moment), `formatAccountTime(iso,
+- Pieces: `EditablePanel` (`/editable-field`), `AccountAvatar({ name, avatarUrl, size?, preview?, empty? })` (`empty`: what shows without a picture in place of the initials; a new picture crossfades in over the old, 250 ms, at once with reduced motion; `preview`: the account in use's own, showing a picture just chosen, `setAvatarPreview` / `useAvatarPreview` in `/avatar-preview`, everywhere at the same moment), `formatAccountTime(iso,
 locale)`, `AccountTheme({ theme })`.
 
 ### Navigation, Rules, Sign In with an Application
@@ -707,7 +707,7 @@ locale)`, `AccountTheme({ theme })`.
 - `AccountButton({ locale, href, signedIn: Promise<boolean>, returnHere? })`: "Sign In" ("Iniciar Sessão"), before the site's main action button,
   only when signed out; with `returnHere`, its link carries this page's whole address (path and query) as `return`
   (`usePageAddress()`, `/page-address`; `withReturn(href, here)`), so signing in comes back here. `AccountMenu({ locale, accounts: Promise<SignedInAccounts | null>, words, settingsHref,
-addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, opening
+addAccountHref, switchAccount(form), signOut(form) })`: the Avatar to the right of the main action button, in the Sign In button's box (the interface's secondary Button at the bar's `--interface-button-height`, its outline kept around the picture, the account icon without one, active while open; the bell's and its icons 14 px), opening
   Account Settings, the other accounts of this browser to switch to, Add Account, Sign Out, Sign Out of All Accounts (only with more than one account signed in)
   and the account's Roles (never the Index one); forms post `account` (empty: every account). `AccountMenuWaiting({ locale })`
   is its waiting circle alone.
