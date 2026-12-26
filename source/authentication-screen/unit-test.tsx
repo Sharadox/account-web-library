@@ -590,3 +590,30 @@ test("while completing, the screen says to wait a moment", async () => {
   await act(async () => resolve({ status: "signed-in" }));
   expect(screen.getByText("Signed in.")).toBeTruthy();
 });
+
+// The router would fetch the other site's page data across origins first (refused by CORS), then load it anyway.
+test("done, a return to another site of the domain (the application) is a plain navigation, never the router", async () => {
+  const replace = vi.fn();
+  vi.stubGlobal("location", { href: "https://account.example.com/en/authentication", replace });
+  const complete = vi.fn(async () => ({ status: "authenticated" as const }));
+  await act(async () =>
+    render(
+      authentication({
+        returnAddress: "https://application.example.com/en/job",
+        complete,
+        startAction: async () => ({ status: "started", view: view({ methods: [authenticator] }) }),
+        prove: vi.fn(async () => ({
+          status: "proven" as const,
+          view: view({ step: "complete", methods: [{ ...authenticator, proven: true }] }),
+        })),
+      }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Enter Code" }));
+  await act(async () => paste("123456"));
+  expect(screen.getByText("Authenticated.")).toBeTruthy();
+  expect(replace).toHaveBeenCalledWith("https://application.example.com/en/job");
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(router.refresh).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});

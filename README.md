@@ -590,7 +590,8 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   card; "any": the same, every one at once, any one of them enough: nothing to open first): an Email card sends its code only on Send Code, then the code goes
   in a dialog of 6 boxes with its expiry (10 minutes) and the wait before a new code (60 seconds) counted down; an
   Authenticator Application takes a code without sending. Step "create-account": Name and Identifier (availability
-  checked live), stored only once both are valid. Step "complete": `complete`, then back to `returnAddress`. Sign In
+  checked live), stored only once both are valid. Step "complete": `complete`, then back to `returnAddress`
+  (`goToReturnAddress`). Sign In
   and Create Account show an unchecked "Delete this Access after 30 days" box, sent as `deleteAfterThirtyDays`. With
   `startAction` (an Action's Authentication, `startActionAuthentication`): it starts in the browser (it needs a
   solution), no pick buttons and no box; refused, the card says why with Try Again. Keep `startAction` the same
@@ -602,6 +603,13 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   work is solved in the background from page load (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
   `SOLUTIONS_READY` 3 kept ready, each renewed after `CHALLENGE_RENEWAL_SECONDS`), so the `challenge` action must
   return a new `issueChallenge(server)` on every call.
+- `goToReturnAddress(address, router, place?)` (`/return-address-go`, browser): goes to a return address after
+  signing in, creating or adding an account: this site's own path through the client router (`replace`, then
+  `refresh`), another site of the domain (an application, the main site) as a plain navigation from the start
+  (`location.replace`), never the router, whose first try fetches that site's page data across origins and is refused
+  by CORS. `ReturnAddressJump({ address })` (`/return-address-jump`, client) does it at once for someone already
+  signed in who opens the sign-in page: render it in place of a `redirect()` (inside a `Suspense`, the browser's router
+  would follow the redirect across origins).
 - `CodeDialog({ locale, open, onClose, title, text, onSubmit, expiresAt?, resendAt?, onResend? })`, `useCountdown(until)`
   and `formatClock(seconds)` (`/account-countdown`).
 
