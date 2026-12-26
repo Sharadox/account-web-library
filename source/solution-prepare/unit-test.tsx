@@ -35,9 +35,37 @@ const take = async () => {
   return solution!;
 };
 
-test("several solutions are ready from the start; each counts once, and another starts at once", async () => {
+const touch = (type = "pointerdown") => act(() => void document.dispatchEvent(new Event(type, { bubbles: true })));
+
+test.each(["pointerdown", "keydown", "focusin", "touchstart", "click"])(
+  "nothing is asked for while the page loads; several solutions get ready from the first %s, once",
+  async (type) => {
+    const challenge = counting();
+    render(<Preparer challenge={challenge as never} />);
+    await act(async () => vi.advanceTimersByTime(60_000));
+    // The page loads alone: no challenge (whose server action wakes the bot check) and no work on the processor.
+    expect(challenge).not.toHaveBeenCalled();
+    touch(type);
+    expect(challenge).toHaveBeenCalledTimes(3);
+    touch(type);
+    touch("keydown");
+    expect(challenge).toHaveBeenCalledTimes(3);
+  },
+);
+
+test("a step that asks before anyone touched the page starts the work itself", async () => {
   const challenge = counting();
   render(<Preparer challenge={challenge as never} />);
+  expect((await take()).challenge.id).toBe("1");
+  expect(challenge).toHaveBeenCalledTimes(4);
+  touch();
+  expect(challenge).toHaveBeenCalledTimes(4);
+});
+
+test("several solutions are ready once started; each counts once, and another starts at once", async () => {
+  const challenge = counting();
+  render(<Preparer challenge={challenge as never} />);
+  touch();
   expect(SOLUTIONS_READY).toBe(3);
   expect(challenge).toHaveBeenCalledTimes(3);
   expect(await take()).toEqual({ challenge: expect.objectContaining({ id: "1" }), nonce: "nonce-salt-1" });
@@ -50,6 +78,7 @@ test("several solutions are ready from the start; each counts once, and another 
 test("a prepared solution is replaced before its challenge runs out, and nothing goes on once the page is left", async () => {
   const challenge = counting();
   const { unmount } = render(<Preparer challenge={challenge as never} ready={1} />);
+  touch();
   await act(async () => {});
   expect(challenge).toHaveBeenCalledOnce();
   await act(async () => vi.advanceTimersByTime(CHALLENGE_RENEWAL_SECONDS * 1000));
@@ -67,6 +96,7 @@ test("a solution taken before its challenge arrives is never renewed", async () 
   const arrivals: ((challenge: object) => void)[] = [];
   const challenge = vi.fn(() => new Promise((done) => arrivals.push(done)));
   render(<Preparer challenge={challenge as never} ready={1} />);
+  touch();
   let taken: ReturnType<typeof next> | undefined;
   act(() => {
     taken = next();
@@ -92,4 +122,12 @@ test("a challenge that fails fails only the step that uses it, and never trouble
   });
   expect(failure).toEqual(new Error("offline"));
   unmount();
+});
+
+test("once the page is left, a touch starts nothing", async () => {
+  const challenge = counting();
+  const { unmount } = render(<Preparer challenge={challenge as never} />);
+  unmount();
+  touch();
+  expect(challenge).not.toHaveBeenCalled();
 });
