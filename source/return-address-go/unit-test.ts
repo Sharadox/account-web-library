@@ -38,3 +38,14 @@ test("in the browser, the window's location is used", () => {
   expect(replace).toHaveBeenCalledWith("https://development.application.example.com/en/job");
   vi.unstubAllGlobals();
 });
+
+// Signing in sets the session's cookie, so the sign-in page is drawn again signed in and jumps too: a second plain
+// navigation to the same address would cancel the first one already on its way (a request aborted).
+test("a plain navigation already on its way to that address isn't started again", () => {
+  const { router, place } = setUp();
+  goToReturnAddress("https://development.application.example.com/en/job", router, place);
+  goToReturnAddress("https://development.application.example.com/en/job", router, place);
+  expect(place.replace).toHaveBeenCalledTimes(1);
+  goToReturnAddress("https://development.example.com/en", router, place);
+  expect(place.replace).toHaveBeenCalledTimes(2);
+});
