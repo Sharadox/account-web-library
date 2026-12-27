@@ -9,32 +9,32 @@ importers:
   .:
     dependencies:
       '@sharadox/database-web-library':
-        specifier: 0.9.0-development.69
-        version: 0.9.0-development.69(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
+        specifier: ^0.9.0
+        version: 0.9.0(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
       '@sharadox/email-web-library':
         specifier: ^0.10.1
         version: 0.10.1
       '@sharadox/end-to-end-encryption-web-library':
-        specifier: 0.3.0-development.17
-        version: 0.3.0-development.17
+        specifier: ^0.3.0
+        version: 0.3.0
       '@sharadox/field-encryption-web-library':
-        specifier: 0.1.2-development.11
-        version: 0.1.2-development.11(kysely@0.28.21)
+        specifier: ^0.1.2
+        version: 0.1.2(kysely@0.28.21)
       '@sharadox/file-web-library':
         specifier: ^0.1.15
         version: 0.1.15(@electric-sql/pglite@0.5.16)(@types/node@26.6.6)(eslint@9.39.5)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/icon-web-library':
-        specifier: ^0.9.1
-        version: 0.9.1(react@19.3.1)
+        specifier: ^0.10.0
+        version: 0.10.0(react@19.3.1)
       '@sharadox/interface-web-library':
-        specifier: 0.7.1-development.134
-        version: 0.7.1-development.134(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: ^0.7.1
+        version: 0.7.1(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/internationalization-web-library':
-        specifier: ^0.5.2
-        version: 0.5.2(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
+        specifier: ^0.6.0
+        version: 0.6.0(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/protection-web-library':
-        specifier: ^0.2.2
-        version: 0.2.2(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
+        specifier: ^0.2.3
+        version: 0.2.3(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
       '@sharadox/qr-code-web-library':
         specifier: ^0.1.12
         version: 0.1.12(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
@@ -42,8 +42,8 @@ importers:
         specifier: ^0.7.4
         version: 0.7.4(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)
       '@sharadox/web-library':
-        specifier: ^0.12.1
-        version: 0.12.1
+        specifier: ^0.14.0
+        version: 0.14.0
       '@simplewebauthn/browser':
         specifier: ^14.2.0
         version: 14.2.0
@@ -897,8 +897,8 @@ packages:
       eslint:
         optional: true
 
-  '@sharadox/database-web-library@0.9.0-development.69':
-    resolution: {integrity: sha512-WjSZY++ifgb2rO3FJsc854h/8QTcJrtKPwuLPMmIJrUNF0kFzDsL587AugA0LKqjFOjbSNldKRcW6vJHQdB+yA==}
+  '@sharadox/database-web-library@0.9.0':
+    resolution: {integrity: sha512-da/FL8z3FOaPu1MYH1lyGshUm/rHtBnCkeE2V4vKpR1VMTnCDDUgEyknGy9OO9y8ImrxB3p+Y+MZn/Eo+ECsBg==}
     engines: {node: '>=26'}
     peerDependencies:
       '@electric-sql/pglite': ^0.5.16
@@ -913,8 +913,8 @@ packages:
     resolution: {integrity: sha512-b34Ma05TsGPjt0fuF1sZrrSIu4IKGo6ZWt10lxHgijTJXGx5gqu7gJrhbBVdvcbaxUExFtiBOACI1/gylEQRsQ==}
     engines: {node: '>=26'}
 
-  '@sharadox/end-to-end-encryption-web-library@0.3.0-development.17':
-    resolution: {integrity: sha512-6fB1COpi1ByEMtHqGFQk8KEarjZ+dX0xXBZP04zbOezkfBIAfSew/W9Rl7ecTCP/eBLKmlx6H03D47JOJ/uENw==}
+  '@sharadox/end-to-end-encryption-web-library@0.3.0':
+    resolution: {integrity: sha512-ElBrLMkhuDkk4s8i+U9HJdOtk5fGQtEdmSJ273+EDs0gZOlimr92sBf9ADXCTupAZ7niW0s3n6RT7Ms2ZZD2zw==}
     engines: {node: '>=26'}
     hasBin: true
 
@@ -929,8 +929,8 @@ packages:
       eslint-config-next:
         optional: true
 
-  '@sharadox/field-encryption-web-library@0.1.2-development.11':
-    resolution: {integrity: sha512-ANKPEpAsHzyNVjnrSl9HATZN9qTuW81KhcYoaD7T67v6rJUlsJB+Ps2ujQQU8sfF9Iw5ENnWWwJ7Dff/MYSvOg==}
+  '@sharadox/field-encryption-web-library@0.1.2':
+    resolution: {integrity: sha512-mIP2OgjidcyWm6e7aOInmzkd4CXyfLGJk9DfevQQm4raytjiLzpTblgq8obz3oQX7vlfIq3x8RPCASYk218I7A==}
     engines: {node: '>=26'}
     peerDependencies:
       kysely: ^0.28.21
@@ -947,8 +947,8 @@ packages:
       react:
         optional: true
 
-  '@sharadox/icon-web-library@0.10.0-development.99':
-    resolution: {integrity: sha512-m9FrIiqI6APbJg4KSWIX7Z+JP2daI4QGjkDnW2FCsxBUhXyP0kOoRWe9pBdQH0p6WUsBsdKqIUqvjwdjLVMx3w==}
+  '@sharadox/icon-web-library@0.10.0':
+    resolution: {integrity: sha512-H31kEPfrqn/pg/OqRFpCI3j5vMHQJXpQFO1pehwjawf+bokL4i1AvrUOGKrenxYKOhDEiJvTSEBufV9VRkn7bw==}
     engines: {node: '>=26'}
     peerDependencies:
       react: '>=19'
@@ -978,8 +978,8 @@ packages:
       react:
         optional: true
 
-  '@sharadox/interface-web-library@0.7.1-development.134':
-    resolution: {integrity: sha512-M9VHDsgn3fE1Qb9grFDP5aEbJFsm+p01i8qzdqOq+JLhFr2C18kuVQzIhuYwiXSm3SObXstdmkagyOv6TDrmsQ==}
+  '@sharadox/interface-web-library@0.7.1':
+    resolution: {integrity: sha512-G4b01ibed/56myxuMmQvhYdVQVKno6u59rJS+NSLqgybDd30I+HzGuyp32grS3RrfIx/q+Fo7+64HsCycCnHxg==}
     engines: {node: '>=26'}
     peerDependencies:
       kysely: '>=0.28'
@@ -991,8 +991,8 @@ packages:
       react:
         optional: true
 
-  '@sharadox/internationalization-web-library@0.5.2':
-    resolution: {integrity: sha512-WOryKY05MqCXAW/HFVL84WGrvorwaJZRLrHTicgTULsEOkWs2CFYOLT5ZkfKpCYEQ1DWk6vyAFjneEzvaPSoZQ==}
+  '@sharadox/internationalization-web-library@0.6.0':
+    resolution: {integrity: sha512-sh418R9hZgSC4L2KDTEd6WdxG/9I2gyGN6tQAc9A01rfvoTX1NkRdCyoacPhTS8CieKxw8uu6RXWAp86Gc3v8w==}
     engines: {node: '>=26'}
     peerDependencies:
       next: '>=16'
@@ -1015,8 +1015,8 @@ packages:
     resolution: {integrity: sha512-LD/ItCg1SgBTP0m4b5p3BqLDwoIwj6TZigXDav4JZJW9+scfUPb1lpj9cZrSKyhXVxiWXSN0nXgvXoMsuKuOsQ==}
     engines: {node: '>=26'}
 
-  '@sharadox/protection-web-library@0.2.2':
-    resolution: {integrity: sha512-Rl7oBYpKKrVbo9qqukTP4X5rQpJVHQIsHoRUWa6vQp4m1jgVLPVf9ST/xXvG/yJk1OswGFKgw8p71LA3bgCk/Q==}
+  '@sharadox/protection-web-library@0.2.3':
+    resolution: {integrity: sha512-FTAmMLc+VC0wYv6UmRyx1sieKQ8TArB2QY/aVGkHCVUQrbMtQcj5aUhTdCGqMg/8Isdhwza/SY59ISB1DM+0Fg==}
     engines: {node: '>=26'}
 
   '@sharadox/qr-code-web-library@0.1.12':
@@ -1070,6 +1070,10 @@ packages:
 
   '@sharadox/web-library@0.12.1':
     resolution: {integrity: sha512-RogkNUiR4hgkU/AGVyH5cVTG/BrNdzXSiVk92COAxRN//EIwnFWTWzCIekw8KV+IQyr5qZscoljxUc4EnmAqOg==}
+    engines: {node: '>=26'}
+
+  '@sharadox/web-library@0.14.0':
+    resolution: {integrity: sha512-Dt3tKz2h2clzODJeKw6nxoAcSc1QyuYKnW953fPMvUDrJ/8r0AZxYO/D4Val+4MEuOoZE6gw/KMHNXdsuN4KXA==}
     engines: {node: '>=26'}
 
   '@shikijs/engine-oniguruma@3.23.0':
@@ -3233,12 +3237,12 @@ snapshots:
       '@electric-sql/pglite': 0.5.16
       eslint: 9.39.5
 
-  '@sharadox/database-web-library@0.9.0-development.69(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
+  '@sharadox/database-web-library@0.9.0(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
     dependencies:
       '@aws-sdk/client-s3': 3.1194.0
       '@aws-sdk/credential-providers': 3.1177.0
       '@neondatabase/serverless': 1.2.1
-      '@sharadox/web-library': 0.12.1
+      '@sharadox/web-library': 0.14.0
       kysely: 0.28.21
       uuid: 14.0.3
       zod: 4.6.7
@@ -3253,10 +3257,10 @@ snapshots:
       '@vercel/oidc-aws-credentials-provider': 3.3.25
       nodemailer: 10.6.1
 
-  '@sharadox/end-to-end-encryption-web-library@0.3.0-development.17':
+  '@sharadox/end-to-end-encryption-web-library@0.3.0':
     dependencies:
       '@scure/bip39': 2.5.0
-      '@sharadox/web-library': 0.12.1
+      '@sharadox/web-library': 0.14.0
 
   '@sharadox/es-lint-configuration-web-library@0.1.4(eslint@9.39.5)(typescript@6.0.3)':
     dependencies:
@@ -3270,7 +3274,7 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  '@sharadox/field-encryption-web-library@0.1.2-development.11(kysely@0.28.21)':
+  '@sharadox/field-encryption-web-library@0.1.2(kysely@0.28.21)':
     dependencies:
       kysely: 0.28.21
 
@@ -3292,7 +3296,7 @@ snapshots:
       - '@types/node'
       - eslint
 
-  '@sharadox/icon-web-library@0.10.0-development.99(react@19.3.1)':
+  '@sharadox/icon-web-library@0.10.0(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
@@ -3311,20 +3315,20 @@ snapshots:
       kysely: 0.28.21
       react: 19.3.1
 
-  '@sharadox/interface-web-library@0.7.1-development.134(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/interface-web-library@0.7.1(kysely@0.28.21)(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
-      '@sharadox/icon-web-library': 0.10.0-development.99(react@19.3.1)
+      '@sharadox/icon-web-library': 0.10.0(react@19.3.1)
       '@sharadox/pointer-web-library': 0.5.1(react@19.3.1)
       '@sharadox/time-web-library': 0.5.1(react@19.3.1)
-      '@sharadox/web-library': 0.12.1
+      '@sharadox/web-library': 0.14.0
       next: 16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2)
     optionalDependencies:
       kysely: 0.28.21
       react: 19.3.1
 
-  '@sharadox/internationalization-web-library@0.5.2(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
+  '@sharadox/internationalization-web-library@0.6.0(next@16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)':
     dependencies:
-      '@sharadox/web-library': 0.12.1
+      '@sharadox/web-library': 0.14.0
       next: 16.4.5(@babel/core@7.29.13)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2)
       react: 19.3.1
 
@@ -3340,10 +3344,10 @@ snapshots:
 
   '@sharadox/prettier-configuration-web-library@0.1.3': {}
 
-  '@sharadox/protection-web-library@0.2.2(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
+  '@sharadox/protection-web-library@0.2.3(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
     dependencies:
-      '@sharadox/database-web-library': 0.8.1(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
-      '@sharadox/web-library': 0.12.1
+      '@sharadox/database-web-library': 0.9.0(@electric-sql/pglite@0.5.16)(eslint@9.39.5)
+      '@sharadox/web-library': 0.14.0
       kysely: 0.28.21
     transitivePeerDependencies:
       - '@electric-sql/pglite'
@@ -3398,6 +3402,8 @@ snapshots:
   '@sharadox/web-library@0.11.1': {}
 
   '@sharadox/web-library@0.12.1': {}
+
+  '@sharadox/web-library@0.14.0': {}
 
   '@shikijs/engine-oniguruma@3.23.0':
     dependencies:
