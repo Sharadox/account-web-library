@@ -14,6 +14,9 @@ importers:
       '@sharadox/email-web-library':
         specifier: ^0.10.1
         version: 0.10.1
+      '@sharadox/end-to-end-encryption-web-library':
+        specifier: 0.1.2-development.11
+        version: 0.1.2-development.11
       '@sharadox/field-encryption-web-library':
         specifier: 0.1.2-development.11
         version: 0.1.2-development.11(kysely@0.28.21)
@@ -627,6 +630,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
+    engines: {node: '>= 20.19.0'}
+
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
@@ -875,6 +882,9 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
+  '@scure/bip39@2.5.0':
+    resolution: {integrity: sha512-xkr8ksnPEvrofXL/xO/hPejbGKQgWY7+trEyCOdV7ZcY+mZFbTHCgZEcEaRg73gU8UXXl1NxAlNRKwalsksLnA==}
+
   '@sharadox/database-web-library@0.8.1':
     resolution: {integrity: sha512-3Mx4E1dIevAaF3N0KdUJeL0jGUxp6oUQhvFEfBvgQ+ejiBKf4nXAQPB+LBubWWPR6yaK1xBVjNwbUhYU9kMZug==}
     engines: {node: '>=26'}
@@ -902,6 +912,11 @@ packages:
   '@sharadox/email-web-library@0.10.1':
     resolution: {integrity: sha512-b34Ma05TsGPjt0fuF1sZrrSIu4IKGo6ZWt10lxHgijTJXGx5gqu7gJrhbBVdvcbaxUExFtiBOACI1/gylEQRsQ==}
     engines: {node: '>=26'}
+
+  '@sharadox/end-to-end-encryption-web-library@0.1.2-development.11':
+    resolution: {integrity: sha512-GVtd1cQZcvTg8KU1goJWjhPLWm3kbTOvyShvt2W4oP3NFhEqHyZS4ieXbBTDoTtoJ0v5QVsJabv3+cg+8RKYeg==}
+    engines: {node: '>=26'}
+    hasBin: true
 
   '@sharadox/es-lint-configuration-web-library@0.1.4':
     resolution: {integrity: sha512-Twi0G0HsLFwYcqF/2oeZpIZn94f4Qs2he7Q1Y7BUbmlPXSRsaLj1KrXjcVVIpOT0bxwgiKOYaqcvx+xzYSMlpQ==}
@@ -2948,6 +2963,8 @@ snapshots:
   '@next/swc-win32-x64-msvc@16.4.5':
     optional: true
 
+  '@noble/hashes@2.5.0': {}
+
   '@oxc-project/types@0.156.0': {}
 
   '@parcel/watcher-android-arm64@2.6.0':
@@ -3177,6 +3194,10 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
+  '@scure/bip39@2.5.0':
+    dependencies:
+      '@noble/hashes': 2.5.0
+
   '@sharadox/database-web-library@0.8.1(@electric-sql/pglite@0.5.16)(eslint@9.39.5)':
     dependencies:
       '@aws-sdk/client-s3': 3.1194.0
@@ -3209,6 +3230,11 @@ snapshots:
       '@sharadox/web-library': 0.12.1
       '@vercel/oidc-aws-credentials-provider': 3.3.25
       nodemailer: 10.6.1
+
+  '@sharadox/end-to-end-encryption-web-library@0.1.2-development.11':
+    dependencies:
+      '@scure/bip39': 2.5.0
+      '@sharadox/web-library': 0.12.1
 
   '@sharadox/es-lint-configuration-web-library@0.1.4(eslint@9.39.5)(typescript@6.0.3)':
     dependencies:

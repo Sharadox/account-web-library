@@ -9,11 +9,12 @@ import {
   isAccountSection,
 } from "@sharadox/account-web-library/account-area";
 
-test("Account Settings: seven areas at the root of the account site (/<locale>), each one page with its sections to jump to", () => {
+test("Account Settings: eight areas at the root of the account site (/<locale>), each one page with its sections to jump to", () => {
   const areas = accountAreas({ locale: "en" });
   expect(areas.map(({ label }) => label)).toEqual([
     "Profile",
     "Authentication",
+    "Encryption",
     "Access",
     "Communications",
     "Applications",
@@ -34,14 +35,17 @@ test("Account Settings: seven areas at the root of the account site (/<locale>),
     ],
   });
   expect(areas[1]!.href).toBe("/en/authentication-methods");
-  expect(areas[1]!.sections.map(({ key }) => key)).toEqual(["emails", "authenticator-applications"]);
-  expect(areas[2]!.sections.map(({ key }) => key)).toEqual(["accesses", "create-access"]);
-  expect(areas[3]!.sections.map(({ key }) => key)).toEqual(["inbox", "communications"]);
-  expect(areas[4]!.sections.map(({ key }) => key)).toEqual(["applications", "punishment-reviews"]);
+  expect(areas[1]!.sections.map(({ key }) => key)).toEqual(["emails", "passkeys", "authenticator-applications"]);
+  // The keys of end-to-end encryption, the passkeys that open the data, and what is stored and how.
+  expect(areas[2]!.href).toBe("/en/encryption");
+  expect(areas[2]!.sections.map(({ key }) => key)).toEqual(["encryption-keys", "encryption-passkeys", "stored-data"]);
+  expect(areas[3]!.sections.map(({ key }) => key)).toEqual(["accesses", "create-access"]);
+  expect(areas[4]!.sections.map(({ key }) => key)).toEqual(["inbox", "communications"]);
+  expect(areas[5]!.sections.map(({ key }) => key)).toEqual(["applications", "punishment-reviews"]);
   // Everyone has the Punishments area (whatever their Roles prohibit, it is where a Punishment Review is asked for).
-  expect(areas[5]!.href).toBe("/en/punishments");
-  expect(areas[5]!.sections.map(({ key }) => key)).toEqual(["punishments"]);
-  expect(areas[6]!.sections.map(({ key }) => key)).toEqual(["download", "delete"]);
+  expect(areas[6]!.href).toBe("/en/punishments");
+  expect(areas[6]!.sections.map(({ key }) => key)).toEqual(["punishments"]);
+  expect(areas[7]!.sections.map(({ key }) => key)).toEqual(["download", "delete"]);
   expect(accountAreas({ locale: "pt" })[0]!.label).toBe("Perfil");
 });
 
@@ -80,7 +84,7 @@ test("Add Account: the Authentication page, saying another account is being adde
 test("every area says what it is, under its title, in both languages", () => {
   for (const locale of ["en", "pt"] as const)
     for (const area of accountAreas({ locale })) expect(area.description.length).toBeGreaterThan(20);
-  expect(accountAreas({ locale: "en" })[6]!.description).toBe(
+  expect(accountAreas({ locale: "en" })[7]!.description).toBe(
     "Get a copy of everything we keep about you, or delete your Account for good.",
   );
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
+import { ACCOUNT_WORDS, explainRefusal, say, sayNamed } from "@sharadox/account-web-library/account-words";
 
 test("every phrase is in both languages, never empty", () => {
   const walk = (node: object): void => {
@@ -146,4 +146,51 @@ test("every section and every area of Account Settings has its words saying what
   expect(Object.keys(ACCOUNT_WORDS.areaText)).toEqual(
     Object.keys(ACCOUNT_WORDS.area).filter((key) => key !== "main" && key !== "sections"),
   );
+});
+
+test("passkeys and encryption: the words, in Title Case, and the refusals they bring", () => {
+  expect(ACCOUNT_WORDS.account.passkey).toEqual({ en: "Passkey", pt: "Chave de Acesso" });
+  expect(ACCOUNT_WORDS.authentication.byPasskey).toEqual({
+    en: "Sign In With a Passkey",
+    pt: "Entrar com uma Chave de Acesso",
+  });
+  expect(ACCOUNT_WORDS.area.encryption).toEqual({ en: "Encryption", pt: "Encriptação" });
+  expect(ACCOUNT_WORDS.encryption.setUpEncryption.en).toBe("Set Up Encryption");
+  expect(ACCOUNT_WORDS.encryption.unlockWithPasskey.en).toBe("Unlock With a Passkey");
+  expect(ACCOUNT_WORDS.encryption.useRecoveryPhrase.en).toBe("Use Your Recovery Phrase");
+  expect(ACCOUNT_WORDS.encryption.newRecoveryPhrase.en).toBe("Make a New Recovery Phrase");
+  expect(ACCOUNT_WORDS.encryption.lock.en).toBe("Lock This Device");
+  expect(ACCOUNT_WORDS.stored.endToEnd.en).toBe("End-to-End Encrypted");
+  expect(ACCOUNT_WORDS.stored.server.en).toBe("Encrypted on Our Servers");
+  expect(ACCOUNT_WORDS.stored.none.en).toBe("Not Encrypted");
+  expect(ACCOUNT_WORDS.stored.notYet.en).toBe("Not Encrypted Yet");
+  expect(explainRefusal({ reason: "passkey" }, "en")).toBe("Passkeys can't be used here.");
+  expect(explainRefusal({ reason: "passkey-known" }, "en")).toBe("That passkey is already on your Account.");
+  expect(explainRefusal({ reason: "passkey-canceled" }, "pt")).toBe(
+    "A sua chave de acesso não respondeu. Tente novamente, ou use outra forma.",
+  );
+  expect(explainRefusal({ reason: "phrase" }, "en")).toBe("That recovery phrase doesn't open your data.");
+});
+
+test("the words naming the Application fill in its name, in every language", () => {
+  expect(sayNamed(ACCOUNT_WORDS.encryption.warning, "en", "Sharadox")).toBe(
+    "Keep these 24 words somewhere safe. They and your passkeys are the only ways to open your data. If you lose them all, your data is gone for good: Sharadox can't recover it, and nobody else can.",
+  );
+  expect(sayNamed(ACCOUNT_WORDS.encryption.understand, "en", "Sharadox")).toBe(
+    "I Understand That Sharadox Can't Recover My Data",
+  );
+  expect(sayNamed(ACCOUNT_WORDS.encryption.understand, "pt", "Luis Pires Decor")).toBe(
+    "Compreendo Que Luis Pires Decor Não Pode Recuperar os Meus Dados",
+  );
+});
+
+test("the locked screen of a product: its words, in Title Case where they name, and the plain warning", () => {
+  const { unlock } = ACCOUNT_WORDS;
+  expect(unlock.title).toEqual({ en: "Your Data Is Locked", pt: "Os Seus Dados Estão Bloqueados" });
+  expect(unlock.keepUnlocked).toEqual({ en: "Keep This Device Unlocked", pt: "Manter Este Dispositivo Desbloqueado" });
+  expect(unlock.notSetUpTitle.en).toBe("Encryption Isn't Set Up Yet");
+  expect(unlock.lossWarning.en).toBe(
+    "If you lose every passkey and your recovery phrase, your data is lost for good: nobody can open it again, not even us.",
+  );
+  for (const words of Object.values(unlock)) expect(Object.keys(words).sort()).toEqual(["en", "pt"]);
 });

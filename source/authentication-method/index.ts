@@ -7,8 +7,8 @@ import { readPage } from "@sharadox/account-web-library/page";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
- * An account's Authentication Methods, oldest first: its Emails (Contacts) and its Authenticator Applications
- * (Devices), each with whether it is Required.
+ * An account's Authentication Methods, oldest first: its Emails (Contacts), its Authenticator Applications and its
+ * passkeys (Devices, each passkey with whether it gives PRF), each with whether it is Required; `type` lists one type.
  * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
@@ -33,6 +33,18 @@ export async function listAuthenticationMethods(
     .leftJoin("account_contact", "account_contact.id", "contact_authentication_method.account_contact_id")
     .leftJoin("email", "email.contact_id", "account_contact.contact_id")
     .leftJoin(
+      "device_authentication_method",
+      "device_authentication_method.authentication_method_id",
+      "authentication_method.id",
+    )
+    .leftJoin(
+      "authenticator_application",
+      "authenticator_application.device_authentication_method_id",
+      "device_authentication_method.id",
+    )
+    .leftJoin("passkey", "passkey.device_authentication_method_id", "device_authentication_method.id")
+    .leftJoin("passkey_prf", "passkey_prf.passkey_id", "passkey.id")
+    .leftJoin(
       "required_authentication_method",
       "required_authentication_method.authentication_method_id",
       "authentication_method.id",
@@ -43,9 +55,13 @@ export async function listAuthenticationMethods(
       "authentication_method.created_at",
       "email.contact_id",
       "email.address_ciphertext",
+      "passkey.id as passkey_id",
+      "passkey_prf.id as prf",
     ])
     .where("authentication_method.account_id", "=", accountId);
-  if (type !== undefined) query = query.where("email.address_ciphertext", type === "email" ? "is not" : "is", null);
+  if (type === "email") query = query.where("email.address_ciphertext", "is not", null);
+  else if (type === "authenticator-application") query = query.where("authenticator_application.id", "is not", null);
+  else if (type === "passkey") query = query.where("passkey.id", "is not", null);
   const { items: rows, nextCursor } = await readPage(
     query,
     [
@@ -55,18 +71,27 @@ export async function listAuthenticationMethods(
     page,
   );
   const items = await Promise.all(
-    rows.map(async (row): Promise<AuthenticationMethod> =>
-      row.contact_id !== null && row.address_ciphertext !== null
-        ? {
-            id: row.id,
-            type: "email",
-            contactId: row.contact_id,
-            address: await decryptEmailAddress(keyring, row.address_ciphertext),
-            required: row.required,
-            createdAt: row.created_at,
-          }
-        : { id: row.id, type: "authenticator-application", required: row.required, createdAt: row.created_at },
-    ),
+    rows.map(async (row): Promise<AuthenticationMethod> => {
+      if (row.contact_id !== null && row.address_ciphertext !== null)
+        return {
+          id: row.id,
+          type: "email",
+          contactId: row.contact_id,
+          address: await decryptEmailAddress(keyring, row.address_ciphertext),
+          required: row.required,
+          createdAt: row.created_at,
+        };
+      if (row.passkey_id !== null)
+        return {
+          id: row.id,
+          type: "passkey",
+          passkeyId: row.passkey_id,
+          prf: row.prf !== null,
+          required: row.required,
+          createdAt: row.created_at,
+        };
+      return { id: row.id, type: "authenticator-application", required: row.required, createdAt: row.created_at };
+    }),
   );
   return { items, nextCursor };
 }

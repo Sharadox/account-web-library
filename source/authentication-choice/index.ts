@@ -39,11 +39,13 @@ export function decoyKey(server: AccountServer, identifier: string): string {
 /**
  * What the page offers for an Authentication, resolved on the server:
  * - by Email, before it is proven: that Email alone, to prove, whether or not an account has it;
+ * - by a passkey, before it is proven: one passkey method, any passkey of the relying party (it names the account);
  * - by an Identifier nobody has: one made-up Email, hinted like a real one and the same every time (sending to it
  *   answers like a real send and sends nothing; it never proves), so an Identifier's methods can't be learned and
  *   an unknown Identifier looks like a known one;
  * - once the account is known: its Required methods, all to prove (with the identifying Email when an Email
- *   identified it), or, with none Required, all its methods to prove any one. Hinted until signed in.
+ *   identified it, or the passkey when a passkey did), or, with none Required, all its methods to prove any one.
+ *   Hinted until signed in.
  *
  * @example
  * const { step, rule, choices } = await authenticationChoices(server, state);
@@ -84,6 +86,21 @@ export async function authenticationChoices(
         ],
       };
     }
+    if (identification.type === "passkey")
+      return {
+        step: "methods",
+        rule: "all",
+        choices: [
+          {
+            reference: reference("passkey"),
+            type: "passkey",
+            hint: "",
+            required: true,
+            proven: false,
+            subject: { type: "discoverable-passkey" },
+          },
+        ],
+      };
     const key = decoyKey(server, (identification as { value: string }).value);
     // The same work as for a real account, so the answer takes as long.
     await listAuthenticationMethods(server.database, {
@@ -114,10 +131,13 @@ export async function authenticationChoices(
   );
   const signedIn = state.purpose === "action";
   const identifying = identification.type === "email" ? identification.address : undefined;
+  const identifyingPasskey = identification.type === "passkey" ? identification.authenticationMethodId : undefined;
   const choices = methods.map((method) => {
-    const isIdentifying = method.type === "email" && method.address === identifying;
+    const isIdentifying =
+      (method.type === "email" && method.address === identifying) ||
+      (method.type === "passkey" && method.id === identifyingPasskey);
     return timed({
-      reference: reference(isIdentifying ? `email:${method.address}` : method.id),
+      reference: reference(isIdentifying && method.type === "email" ? `email:${method.address}` : method.id),
       type: method.type,
       hint: method.type === "email" ? (signedIn ? method.address : hintEmail(method.address)) : "",
       required: method.required || isIdentifying,

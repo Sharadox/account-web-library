@@ -30,7 +30,11 @@ export async function requestAuthenticationCode(
   const { choices } = await authenticationChoices(server, state);
   const choice = choices.find((candidate) => candidate.reference === reference);
   const { subject } = choice ?? {};
-  if (!subject || (subject.type === "method" && subject.method.type !== "email"))
+  if (
+    !subject ||
+    subject.type === "discoverable-passkey" ||
+    (subject.type === "method" && subject.method.type !== "email")
+  )
     return { status: "refused", reason: "method" };
   let sent;
   if (subject.type === "decoy") {

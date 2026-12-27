@@ -2,9 +2,19 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.35.0
+
+**Breaking:** migration 0020-field-encryption refuses to run without the field keyring (FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY, read with field-encryption-web-library's readFieldKeyring and passed as migrateAccountSystem(database, { keyring })), AccountServer.keyring is required, and every function reading or writing the encrypted columns takes the keyring (see the README's Field encryption section for the full list of changed signatures).
+
+Field encryption: account.name, identifier.value, email.address and punishment_review.statement are stored encrypted (0020-field-encryption, a code migration run with the server's field keyring; blind indexes for Identifier and Email lookups and uniqueness). AccountServer takes a keyring (readFieldKeyring: FIELD_ENCRYPTION_KEYS, FIELD_INDEX_KEY); migrateAccountSystem(database, { keyring }) refuses without one; every function reading or writing these columns takes the keyring. New: the four field modules, account-field-encrypt, account-field-decrypt (the tested way back), account-field-registry, test-plain-database, test-stored-value. ACCOUNT_STORED_DATA (the Encryption area's list) is now made from ACCOUNT_FIELD_REGISTRY and ACCOUNT_WORDS.fieldReason by the new registryStoredData (/registry-stored-data), so the Name, Identifier, Emails and Punishment Review statements show as Encrypted on Our Servers and every readable column has its reason; the stored-data words idsReason, timesReason, hashesReason, publicKeysReason, settingsReason and notYetReason are gone (replaced by fieldReason).
+
+## 0.34.0
+
+Passkey sign-in (Sign In With a Passkey without an Identifier, and passkeys among an account's methods), the Passkeys card, the Encryption area (keys, passkeys that open the data, the recovery phrase, what is stored and how), the key routes (answerKeyRoute, which hands `account/key/…` to answerAccountKey), passkeys and encryption in the data download, and the passkey and public-key limits in AccountLimits. For the domain's products, whose keys stay on the account site (products keep no root secret or database for them): answerAccountKey (the account site's `/api/account/key/[...path]`, which products call cross-origin with the browser's cookies), productOrigins (the products' exact origins on the same branch, for the allowed origins and the relying party), readCallerAccess, unlockAccountKey and lockAccountKey (in the browser, with end-to-end-encryption-web-library; the identity's identifier is the account id), the EncryptionUnlock screen, passkeyRelyingParty (the registrable domain, so one passkey works on every product) and accountSiteAddress. The Encryption area now uses end-to-end-encryption-web-library itself. AuthenticationScreenFallback takes `passkey` (and `onPasskey`, `passkeyPending`) so the sign-in page's fallback shows Sign In With a Passkey too and keeps its size.
+
 ## 0.33.0
 
-Field encryption: account.name, identifier.value, email.address and punishment_review.statement are stored encrypted (0020-field-encryption, a code migration run with the server's field keyring; blind indexes for Identifier and Email lookups and uniqueness). AccountServer takes a keyring (readFieldKeyring: FIELD_ENCRYPTION_KEYS, FIELD_INDEX_KEY); migrateAccountSystem(database, { keyring }) refuses without one; every function reading or writing these columns takes the keyring. New: the four field modules, account-field-encrypt, account-field-decrypt (the tested way back), account-field-registry, test-plain-database, test-stored-value.
+AuthenticationScreenFallback: the sign-in screen's first view as its Suspense fallback, the same size, so the page doesn't shift while the screen streams in (account.sharadox.com's desktop CLS 0.119).
 
 ## 0.32.0
 

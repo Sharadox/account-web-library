@@ -1,0 +1,22 @@
+@use "style/authentication-screen" as frame;
+
+.screen {
+  @include frame.screen;
+}
+.header {
+  @include frame.header;
+}
+.title {
+  @include frame.title;
+}
+.text,
+.label {
+  @include frame.text;
+}
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}

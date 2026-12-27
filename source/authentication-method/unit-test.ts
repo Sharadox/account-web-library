@@ -8,6 +8,8 @@ import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
+import { registerTestPasskey } from "@sharadox/account-web-library/test-passkey";
+import { createTestServer } from "@sharadox/account-web-library/test-server";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
 beforeEach(async () => (memory = await createTestAccountDatabase()));
@@ -73,4 +75,47 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
       })
     ).items,
   ).toEqual([methods[2]]);
+});
+
+test("lists passkeys as their own type, with whether they give PRF, and only Authenticator Applications as those", async () => {
+  const test_ = await createTestServer();
+  try {
+    const { database } = test_.server;
+    const ana = await createTestAccount(database, "ana");
+    const withPrf = await registerTestPasskey(test_.server, ana.accountId);
+    const withoutPrf = await registerTestPasskey(test_.server, ana.accountId, { prf: false });
+    const methods = (await listAuthenticationMethods(database, { keyring, accountId: ana.accountId })).items;
+    expect(methods.slice(1)).toEqual([
+      {
+        id: withPrf.authenticationMethodId,
+        type: "passkey",
+        passkeyId: withPrf.passkeyId,
+        prf: true,
+        required: false,
+        createdAt: expect.any(Date),
+      },
+      {
+        id: withoutPrf.authenticationMethodId,
+        type: "passkey",
+        passkeyId: withoutPrf.passkeyId,
+        prf: false,
+        required: false,
+        createdAt: expect.any(Date),
+      },
+    ]);
+    expect(
+      (await listAuthenticationMethods(database, { keyring, accountId: ana.accountId, type: "passkey" })).items,
+    ).toEqual(methods.slice(1));
+    expect(
+      (
+        await listAuthenticationMethods(database, {
+          keyring,
+          accountId: ana.accountId,
+          type: "authenticator-application",
+        })
+      ).items,
+    ).toEqual([]);
+  } finally {
+    await test_.close();
+  }
 });

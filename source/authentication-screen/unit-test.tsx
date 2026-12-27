@@ -13,6 +13,8 @@ import type {
 
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const passkeyBrowser = vi.hoisted(() => ({ authenticateWithPasskey: vi.fn() }));
+vi.mock("@sharadox/account-web-library/passkey-browser", () => passkeyBrowser);
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -618,4 +620,98 @@ test("done, a return to another site of the domain (the application) is a plain 
   expect(router.replace).not.toHaveBeenCalled();
   expect(router.refresh).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
+});
+
+const alerts = () =>
+  screen
+    .getAllByRole("alert")
+    .map((alert) => alert.textContent)
+    .join(" ");
+const passkeyMethod: AuthenticationScreenMethod = {
+  reference: "p1",
+  type: "passkey",
+  hint: "",
+  required: true,
+  proven: false,
+};
+const passkeyOptions = { challenge: "challenge", allowCredentials: [], userVerification: "required" as const };
+const passkeyAnswer = { id: "credential", rawId: "credential", type: "public-key", response: {} };
+
+test("Sign In With a Passkey: no Identifier, the device's answer proves it, the PRF output stays in the browser", async () => {
+  const prfOutput = new Uint8Array(32).fill(7);
+  passkeyBrowser.authenticateWithPasskey.mockReset().mockResolvedValue({ response: passkeyAnswer, prfOutput });
+  const start = vi.fn(async () => ({
+    status: "started" as const,
+    view: view({ methods: [passkeyMethod], passkeyOptions }),
+  }));
+  const prove = vi.fn(async () => ({
+    status: "proven" as const,
+    view: view({ step: "complete", methods: [{ ...passkeyMethod, proven: true }] }),
+    accountId: "account-1",
+  }));
+  const complete = vi.fn(async () => ({ status: "signed-in" as const }));
+  const onPasskeyUnlock = vi.fn();
+  render(authentication({ start, prove, complete, startPasskey: vi.fn(), onPasskeyUnlock }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign In With a Passkey" })));
+  expect(start).toHaveBeenCalledWith({ identification: { type: "passkey" }, solution });
+  expect(passkeyBrowser.authenticateWithPasskey).toHaveBeenCalledWith(passkeyOptions);
+  expect(prove).toHaveBeenCalledWith({ ticket: "t1", reference: "p1", response: passkeyAnswer, solution });
+  expect(JSON.stringify(prove.mock.calls)).not.toContain("7,7,7");
+  expect(onPasskeyUnlock).toHaveBeenCalledWith(prfOutput, "account-1");
+  expect(complete).toHaveBeenCalled();
+  expect(router.replace).toHaveBeenCalled();
+});
+
+test("without passkeys set up, there's no Sign In With a Passkey; a refused start says why", async () => {
+  render(authentication({}));
+  expect(screen.queryByRole("button", { name: "Sign In With a Passkey" })).toBeNull();
+  cleanup();
+  const start = vi.fn(async () => ({ status: "refused" as const, reason: "passkey" }));
+  render(authentication({ start, startPasskey: vi.fn() }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign In With a Passkey" })));
+  expect(alerts()).toContain("Passkeys can't be used here.");
+});
+
+test("a listed passkey: Use Passkey asks for its options, then the device; a cancel or a refusal says so", async () => {
+  passkeyBrowser.authenticateWithPasskey
+    .mockReset()
+    .mockRejectedValueOnce(new Error("NotAllowedError"))
+    .mockResolvedValue({ response: passkeyAnswer, prfOutput: null });
+  const start = vi.fn(async () => ({ status: "started" as const, view: view({ methods: [email, passkeyMethod] }) }));
+  const startPasskey = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "refused", reason: "rate-limit", retryAfterSeconds: 60 })
+    .mockResolvedValue({ status: "started", options: passkeyOptions });
+  const prove = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "refused", reason: "incorrect" })
+    .mockResolvedValue({ status: "proven", view: view({ methods: [email, { ...passkeyMethod, proven: true }] }) });
+  const onPasskeyUnlock = vi.fn();
+  render(authentication({ start, startPasskey, prove, onPasskeyUnlock }));
+  fireEvent.click(screen.getByRole("button", { name: "Identifier" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "ana" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
+  expect(screen.getByRole("heading", { name: "Passkey" })).toBeTruthy();
+  expect(screen.getByText("Your fingerprint, your face or your screen lock.")).toBeTruthy();
+  const use = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Use Passkey" })));
+  await use();
+  expect(alerts()).toContain("Too many tries. Wait 1 minute.");
+  await use();
+  expect(startPasskey).toHaveBeenLastCalledWith({ ticket: "t1", reference: "p1", solution });
+  expect(alerts()).toContain("Your passkey didn't answer.");
+  await use();
+  expect(alerts()).toContain("That code isn't right.");
+  await use();
+  expect(prove).toHaveBeenLastCalledWith({ ticket: "t1", reference: "p1", response: passkeyAnswer, solution });
+  expect(screen.getByText("Proven")).toBeTruthy();
+  expect(onPasskeyUnlock).not.toHaveBeenCalled();
+});
+
+test("a listed passkey can't be used when the site offers no passkeys", async () => {
+  const start = vi.fn(async () => ({ status: "started" as const, view: view({ methods: [passkeyMethod] }) }));
+  render(authentication({ start }));
+  fireEvent.click(screen.getByRole("button", { name: "Identifier" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Identifier" }), { target: { value: "ana" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
+  expect((screen.getByRole("button", { name: "Use Passkey" }) as HTMLButtonElement).disabled).toBe(true);
 });

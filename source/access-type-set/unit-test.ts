@@ -7,6 +7,8 @@ import { setAccessType } from "@sharadox/account-web-library/access-type-set";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
+import { readAccessKey, setAccessKey } from "@sharadox/account-web-library/access-key-set";
+import { TEST_ACCOUNT_KEY } from "@sharadox/account-web-library/test-account-key";
 
 let memory: MemoryDatabase<AccountServerDatabase>;
 beforeEach(async () => (memory = await createTestAccountDatabase()));
@@ -85,4 +87,24 @@ test("the database keeps exactly one type per Access: zero or two at commit are 
       .execute(),
   ).rejects.toThrow("access has 0 type rows (exactly-one)");
   expect(await rows()).toEqual({ human: [{ access_id: accessId }], artificialIntelligence: [], application: [] });
+});
+
+test("an artificial-intelligence Access that becomes another type loses its public keys; staying keeps them", async () => {
+  const ana = await createTestAccount(memory.database, "ana");
+  const applicationId = await createTestApplication(memory.database, ana.accountId, "shop");
+  const { accessId } = await createAccess(memory.database, {
+    type: "artificial-intelligence",
+    accountId: ana.accountId,
+    applicationId,
+  });
+  const { encryptionPublicKey, signingPublicKey } = TEST_ACCOUNT_KEY;
+  await setAccessKey(memory.database, { accessId, encryptionPublicKey, signingPublicKey });
+  const key = () => readAccessKey(memory.database, { accountId: ana.accountId, accessId });
+  await setAccessType(memory.database, { accountId: ana.accountId, accessId, type: "artificial-intelligence" });
+  expect(await key()).toEqual({ encryptionPublicKey, signingPublicKey });
+  expect(await setAccessType(memory.database, { accountId: ana.accountId, accessId, type: "human" })).toEqual({
+    set: true,
+  });
+  expect(await key()).toBeUndefined();
+  expect(await memory.database.selectFrom("access_key").select("id").execute()).toEqual([]);
 });
