@@ -615,11 +615,15 @@ signingPublicKey, privateKeyCiphertext, recoveryWrappedKey, passkeyWraps: { pass
   (replaces that passkey's wrap; marks it as giving PRF). `/account-key-passkey-wrap-delete`:
   `deleteAccountKeyPasskeyWrap(database, { accountId, passkeyId })`. `/account-key-recovery-set`:
   `setAccountKeyRecovery(database, { accountId, wrappedKey })` (the old phrase stops working).
-- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier, now? })` →
-  `{ allowed: true, publicKey: { accountId, generation, encryptionPublicKey, signingPublicKey } | null }` or
-  `{ allowed: false, retryAfterSeconds }` (`server.limits.publicKeyReadsPerAccount`, per caller; nobody and no keys
-  look the same). The Identifier is found by its blind index (`identifier.value_index`); `accountId` is the account
-  to share with.
+- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier } | { accountId, account, now? })`
+  → `{ allowed: true, publicKey: { accountId, identifier, generation, encryptionPublicKey, signingPublicKey,
+fingerprint } | null }` or `{ allowed: false, retryAfterSeconds }`: one account's current keys, by its Identifier
+  (without regard to case, through its blind index `identifier.value_index`) or by its id (`account`, a UUID), with
+  its Identifier (decrypted with the server's keyring) and the keys' fingerprint (end-to-end-encryption-web-library's
+  own `fingerprint`, as its folder client shows it). Never the account's Name: that is personal data, and the
+  Identifier is the handle people share. Both lookups share the caller's `server.limits.publicKeyReadsPerAccount`;
+  nobody, a malformed id and an account without keys look the same (null). `findAccountPublicKey(server, { identifier }
+| { account })` is the same lookup without the limit (the caller's own keys).
 - `/account-public-key-batch-read`: `readAccountPublicKeysById(database, accountIds)` →
   `Map<accountId, { accountId, generation, encryptionPublicKey, signingPublicKey }>` (`AccountPublicKeyById`): the
   current keys of many accounts in one query, the folder servers' `readPublicKeys` for the members a folder already
@@ -686,13 +690,16 @@ parentApplicationIdentifier, clientAddress, now? })`, mounted on the account sit
   Accesses; an Access narrowed to other Authorizations, or under a Role prohibiting it, gets nothing). CORS with
   credentials only for a listed origin; answers `private, no-store`. On the account site, `applicationIdentifier` and
   `parentApplicationIdentifier` are both its own Application.
-- **Sharing with someone, from a product's page:** resolve the Identifier the person typed to the account to share
-  with through the account site's `GET /api/account/public-key/read?identifier=<identifier>` on the same branch,
+- **Sharing with someone, from a product's page:** resolve the Identifier the person typed (or a member's account
+  id) to the account to share with through the account site's `GET /api/account/public-key/read?identifier=<identifier>`
+  (or `?account=<account id>`, a UUID, else 400; never both) on the same branch,
   with the browser's cookies (`fetch(url, { credentials: "include" })`: a simple request, no preflight; the product's
   origin is in `origins`, so it gets CORS; any other origin with the cookie is refused, 403). The answer is
-  `{ status: "done", result: { publicKey: { accountId, generation, encryptionPublicKey, signingPublicKey } | null } }`
-  (null: nobody has that Identifier or that account has no keys, alike), or 429 with `Retry-After` past the caller's
-  `publicKeyReadsPerAccount`. Show the keys' fingerprint, then share to `{ kind: "account", identifier: accountId }`.
+  `{ status: "done", result: { publicKey: { accountId, identifier, generation, encryptionPublicKey, signingPublicKey,
+fingerprint } | null } }` (null: nobody has it or that account has no keys, alike; never a Name), or 429 with
+  `Retry-After` past the caller's `publicKeyReadsPerAccount` (both lookups count). Show the Identifier and the
+  fingerprint, then share to `{ kind: "account", identifier: accountId }`. Without either parameter it answers the
+  caller's own keys, unlimited.
 - `/access-caller-read`: `readCallerAccess(request, { database, applicationIdentifier, parentApplicationIdentifier,
 cookieNames?, now? })` → `{ access: Access | null, cookie }`: a Bearer token of `applicationIdentifier`, else the
   session cookie's sign-ins of `parentApplicationIdentifier` (the account chosen in `current`, else the newest).

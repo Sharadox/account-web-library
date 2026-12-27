@@ -6,9 +6,8 @@ import { setAccessKey } from "@sharadox/account-web-library/access-key-set";
 import { createAccountKey } from "@sharadox/account-web-library/account-key-create";
 import { addAccountKeyPasskeyWrap } from "@sharadox/account-web-library/account-key-passkey-wrap-add";
 import { deleteAccountKeyPasskeyWrap } from "@sharadox/account-web-library/account-key-passkey-wrap-delete";
-import { readAccountKey } from "@sharadox/account-web-library/account-key-read";
 import { setAccountKeyRecovery } from "@sharadox/account-web-library/account-key-recovery-set";
-import { readAccountPublicKey } from "@sharadox/account-web-library/account-public-key-read";
+import { findAccountPublicKey, readAccountPublicKey } from "@sharadox/account-web-library/account-public-key-read";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { completeAuthentication } from "@sharadox/account-web-library/authentication-complete";
 import { proveAuthenticationMethod } from "@sharadox/account-web-library/authentication-prove";
@@ -46,6 +45,7 @@ interface Route {
 }
 
 const INPUT = refused("input");
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const texts = readRouteTexts;
 
 const PASSKEY_REASONS: Record<string, string> = { invalid: "passkey-invalid", known: "passkey-known" };
@@ -191,22 +191,19 @@ const ROUTES: Record<string, Route> = {
   "account/public-key/read": {
     way: key("read"),
     run: async ({ server, access, body, now }) => {
-      if (typeof body.identifier !== "string") {
-        const own = await readAccountKey(server.database, { accountId: access.accountId });
-        return done({
-          publicKey: own
-            ? {
-                accountId: access.accountId,
-                generation: own.generation,
-                encryptionPublicKey: own.encryptionPublicKey,
-                signingPublicKey: own.signingPublicKey,
-              }
-            : null,
-        });
-      }
+      const { identifier, account } = body;
+      // Without either, the caller's own keys (no limit).
+      if (identifier === undefined && account === undefined)
+        return done({ publicKey: await findAccountPublicKey(server, { account: access.accountId }) });
+      if (
+        identifier === undefined
+          ? typeof account !== "string" || !UUID.test(account)
+          : typeof identifier !== "string" || account !== undefined
+      )
+        return INPUT;
       const read = await readAccountPublicKey(server, {
         accountId: access.accountId,
-        identifier: body.identifier,
+        ...(typeof identifier === "string" ? { identifier } : { account: account as string }),
         now,
       });
       return read.allowed ? done({ publicKey: read.publicKey }) : refused("rate-limit", read.retryAfterSeconds);
