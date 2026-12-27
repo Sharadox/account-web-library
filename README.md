@@ -358,6 +358,13 @@ Import these from a client component, or from anything a browser bundle reaches.
 - `/access-create`: `createAccess(database, { type, accountId, applicationId, expiresAt?, authorizations?: { actionId,
 way }[], authenticatedAt? })` → `{ accessId, token }` (valid in that one Application only; no `expiresAt`: never
   expires; with `authorizations`, only those ways, all of that Application's Actions; a `type` that isn't one throws).
+- `/grantable-application`: what Create Access offers on an Application's site.
+  `listGrantableActions(database, { applicationId })` → `ActionReference[]` (`{ applicationIdentifier,
+actionIdentifier, way }`): every way of the Application's own Actions, then of each of its sub-Applications' (by
+  identifier, each one's Actions by identifier), so a person can make an artificial-intelligence or Application Access
+  for a product (those work only in the Application they were made for, `may`).
+  `findGrantableApplicationId(database, { applicationId, applicationIdentifier })` → the id of the Application itself
+  or of one of its sub-Applications (any case), undefined for any other: Create Access refuses those.
 - `/access-read`: `readAccess(database, { token, applicationIdentifier })` → `Access` (`id`, `accountId`, `expiresAt`,
   `authenticatedAt`, `authorizations`, `applicationId`, `type`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
   Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `type` and its `actions`: `{
@@ -926,7 +933,8 @@ its `WayButton`, so nothing that imports them from here changes. The rules every
 - **Instant changes:** a change shows at once with a loader on the thing, and goes back if the server refuses;
   every result is a toast (`useScreenAction`), so the site wraps the screens in the interface's
   `ToastProvider`.
-- **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`), Title Case for labels,
+- **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`: `unavailable` when sending
+  is paused, `unconfirmed` when a bot check couldn't confirm a person), Title Case for labels,
   buttons and headings. Rules, Actions, Roles, Punishments and Communications are
   identifiers: their words come from the Application as an `IdentifierWords` dictionary (`/identifier-words/type`:
   `"<application identifier>.<identifier>"` or `"<identifier>"` → words, matched without regard to case;

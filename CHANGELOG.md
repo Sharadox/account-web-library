@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.38.0
+
+Create Access can make keys for an Application's sub-Applications: listGrantableActions and findGrantableApplicationId (/grantable-application). The refusal reason unconfirmed has its words (a bot check that couldn't confirm a person).
+
 ## 0.37.0
 
 Products send Communications through the account site without ever holding an account's Email: a sub-Application declares its Communications (declareCommunication: a strict values schema and its words per language; setUpSubApplication's communications, migration 0021-declared-communication), gets its own Access from the token endpoint's new grant_type=client_credentials, and calls POST /api/communication/send (answerCommunicationSend, with COMMUNICATION_SEND_OPENAPI), which checks the token, the Application, the declaration, the account's Application Account, the values and the rate limits per Application and per account, then sends through communicate (the product's bell, the Emails, the account's settings, the turn-off link and its language). A client_credentials Access only sends Communications for now (scoped tokens later): it is marked as doing no Action (access_no_action, Access.noAction), so may() refuses it everything whatever its owner's Roles, the key routes included, and introspection answers it inactive. New value shapes for addresses on the product's own origins, UTC instants and IANA time zones. @sharadox/end-to-end-encryption-web-library moves to 0.3.0-development.17, development's build.
