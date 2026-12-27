@@ -757,6 +757,18 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   bot check, and the work keeps the processor busy) (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
   `SOLUTIONS_READY` 3 kept ready, each renewed after `CHALLENGE_RENEWAL_SECONDS`), so the `challenge` action must
   return a new `issueChallenge(server)` on every call.
+- `AuthenticationScreenFallback({ locale, onPick?, passkey?, onPasskey?, passkeyPending? })`
+  (`/authentication-screen-fallback`): the sign-in screen's first view (its heading, then Identifier or Email, and
+  Sign In With a Passkey with `passkey`: pass it whenever the screen gets `startPasskey`), which `AuthenticationScreen` draws itself. Pass it, without
+  `onPick`, as the `Suspense` fallback around the screen: its buttons are disabled and it holds the screen's exact
+  size, so nothing below (the footer) moves when the screen streams in.
+
+  ```tsx
+  <Suspense fallback={<AuthenticationScreenFallback locale={locale} passkey />}>
+    <Authentication locale={locale} searchParams={searchParams} />
+  </Suspense>
+  ```
+
 - `goToReturnAddress(address, router, place?)` (`/return-address-go`, browser): goes to a return address after
   signing in, creating or adding an account: this site's own path through the client router (`replace`, then
   `refresh`), another site of the domain (an application, the main site) as a plain navigation from the start
