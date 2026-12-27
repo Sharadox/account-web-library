@@ -6,7 +6,8 @@ import type { AccountLimits, AccountServer } from "@sharadox/account-web-library
  * The limits used when a server doesn't set them: 3 codes per Contact then one per 5 minutes; 10 per address group
  * then one a minute; 200 for everyone then one a second; 20 typed codes per address group then one per 30 seconds;
  * 600 Application requests per address group then ten a second; 30 passkey sign-ins per address group then one every
- * 6 seconds; 60 public-key reads per account then one a second; 2,000 Emails per UTC day; proof of work of 14 bits.
+ * 6 seconds; 60 public-key reads per account then one a second; 1,000 Communications per sending Application then ten
+ * a second, and 20 per account then one every 3 minutes; 2,000 Emails per UTC day; proof of work of 14 bits.
  */
 export const DEFAULT_ACCOUNT_LIMITS: AccountLimits = {
   perContact: { capacity: 3, refillPerSecond: 1 / 300 },
@@ -16,6 +17,8 @@ export const DEFAULT_ACCOUNT_LIMITS: AccountLimits = {
   applicationRequestsPerAddress: { capacity: 600, refillPerSecond: 10 },
   passkeyAuthenticationsPerAddress: { capacity: 30, refillPerSecond: 1 / 6 },
   publicKeyReadsPerAccount: { capacity: 60, refillPerSecond: 1 },
+  communicationsPerApplication: { capacity: 1000, refillPerSecond: 10 },
+  communicationsPerAccount: { capacity: 20, refillPerSecond: 1 / 180 },
   dailyEmails: 2_000,
   difficulty: 14,
 };

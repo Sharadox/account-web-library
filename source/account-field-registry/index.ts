@@ -113,6 +113,7 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, keyof typeof KINDS
   contact: {},
   contact_authentication_method: { authentication_method_id: "link", account_contact_id: "link" },
   contact_communication_disabled: { account_contact_id: "link", communication_id: "link" },
+  declared_communication: { communication_id: "link", application_id: "link" },
   device_authentication_method: { authentication_method_id: "link" },
   email: { contact_id: "link", address: "server-email" },
   file: { application_id: "link", byte_size: "number", branch_id: "link" },

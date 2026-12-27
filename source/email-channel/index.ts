@@ -8,6 +8,7 @@ import type {
   ContactChannel,
 } from "@sharadox/account-web-library/contact-channel/type";
 import type { EmailChannelOptions } from "@sharadox/account-web-library/email-channel/type";
+import type { EmailRow } from "@sharadox/email-web-library/email-layout/type";
 
 type ContentOf<Type extends CommunicationContent["type"]> = Extract<CommunicationContent, { type: Type }>;
 
@@ -36,6 +37,8 @@ interface Words {
   ignore: string;
   never: string;
   closing: string;
+  /** The link that turns a declared Communication off for this Contact. */
+  turnOff: string;
   communication: { [Type in CommunicationContent["type"]]: CommunicationWords<Type> };
 }
 
@@ -49,6 +52,7 @@ const ENGLISH: Words = {
   ignore: "If you didn't ask for it, you can ignore this email: without the code, nothing happens.",
   never: "We will never ask you for this code.",
   closing: "Best regards,",
+  turnOff: "Turn Off These Emails",
   communication: {
     "contact-added": {
       subject: "Account · Email Added",
@@ -104,6 +108,7 @@ const PORTUGUESE: Words = {
   ignore: "Se não o pediu, pode ignorar este email: sem o código, nada acontece.",
   never: "Nunca lhe pediremos este código.",
   closing: "Com os melhores cumprimentos,",
+  turnOff: "Desligar Estes Emails",
   communication: {
     "contact-added": {
       subject: "Conta · Email Adicionado",
@@ -157,7 +162,9 @@ const PORTUGUESE: Words = {
  * Authentication Code"; every subject starts with "Account · " ("Conta · ") and the sender's name says whose. The
  * code is in the body only, one box per digit, never the subject (lock screens show subjects), with no link to click:
  * nothing to imitate in a phishing email. A Communication sent with a ticket carries one link, to `siteAddress`'s
- * `COMMUNICATION_DISABLE_PATH`, that turns it off for that Contact without a Sign In, and the same link as RFC 8058's
+ * `COMMUNICATION_DISABLE_PATH`, that turns it off for that Contact without a Sign In (a declared Communication, from
+ * `answerCommunicationSend`, is worded by its own `message` in the reader's language, its subject as the heading and
+ * its button as a link above that one), and the same link as RFC 8058's
  * one-click unsubscribe (`List-Unsubscribe` and `List-Unsubscribe-Post`) for mail apps' own button.
  *
  * @example
@@ -208,10 +215,26 @@ export function createEmailChannel({
     },
     async communicate({ address, language, content, disablingTicket }: CommunicationDelivery) {
       const words = wordsFor(language);
-      const message = words.communication[content.type] as CommunicationWords<CommunicationContent["type"]>;
-      const paragraphs = message.body(content as never);
+      // A declared Communication brings its own words (in the reader's language), the button its address.
+      const message: { subject: string; heading: string; paragraphs: string[]; link: string; button: EmailRow[] } =
+        "message" in content
+          ? (({ subject, text, button }) => ({
+              subject,
+              heading: subject,
+              paragraphs: [text],
+              link: words.turnOff,
+              button: button ? [{ label: button.label, value: button.label, href: button.address }] : [],
+            }))(content.message(language))
+          : (({ subject, heading, body, link }) => ({
+              subject,
+              heading,
+              paragraphs: body(content as never),
+              link,
+              button: [],
+            }))(words.communication[content.type] as CommunicationWords<CommunicationContent["type"]>);
+      const { paragraphs } = message;
       const href = disablingTicket === undefined ? "" : communicationDisableLink(siteAddress, disablingTicket);
-      const link = href ? [{ label: message.link, value: message.link, href }] : [];
+      const link = [...message.button, ...(href ? [{ label: message.link, value: message.link, href }] : [])];
       const html = emailLayout(
         {
           language: words.language,

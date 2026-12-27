@@ -1210,6 +1210,23 @@ const passkeyAndAccountKeyMigration = `
 `;
 
 /**
+ * 0021: the Communications an Application declares (a sub-Application's, set up by `setUpSubApplication`): each
+ * declared by at most one Application, the only one that may send it through the account site
+ * (`answerCommunicationSend`). Its words live in internationalization, never here; the link goes with the
+ * Communication or the Application.
+ */
+const declaredCommunicationMigration = `
+      create table declared_communication (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        communication_id uuid not null constraint declared_communication_key unique
+          references communication (id) on delete cascade,
+        application_id uuid not null references application (id) on delete cascade
+      );
+      create index declared_communication_application on declared_communication (application_id);
+      select audit_columns('declared_communication');
+`;
+
+/**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
  * warnings, and files under their git branch (`0002-punishment-and-identifier`), then languages (each Application's
@@ -2569,6 +2586,11 @@ export const accountMigrations: (Migration | CodeMigration<AccountMigrateOptions
     name: "0020-field-encryption",
     checksum: "1",
     run: (transaction, { keyring }) => encryptAccountFields(transaction, { keyring }).then(() => undefined),
+  },
+  {
+    // The Communications a sub-Application declares and alone may send: see declaredCommunicationMigration.
+    name: "0021-declared-communication",
+    sql: declaredCommunicationMigration,
   },
 ];
 

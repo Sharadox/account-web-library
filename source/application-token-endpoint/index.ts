@@ -3,6 +3,57 @@ import { readApplicationCredential } from "@sharadox/account-web-library/applica
 import type { ApplicationTokenOptions } from "@sharadox/account-web-library/application-token-endpoint/type";
 import { exchangeAuthorizationCode } from "@sharadox/account-web-library/authorization-code";
 import { oauthResponse } from "@sharadox/account-web-library/oauth-response";
+import { createAccess } from "@sharadox/account-web-library/access-create";
+import { limitApplicationRequest } from "@sharadox/account-web-library/application-request-limit";
+import { verifyApplicationSecret } from "@sharadox/account-web-library/application-secret";
+import { identifierIs } from "@sharadox/account-web-library/identifier-match";
+
+/**
+ * How long an Application's own Access from `client_credentials` lasts: an hour, then it asks for another.
+ *
+ * @example
+ * CLIENT_CREDENTIALS_LIFETIME_SECONDS; // 3600
+ */
+export const CLIENT_CREDENTIALS_LIFETIME_SECONDS = 3600;
+
+/**
+ * `client_credentials` (RFC 6749, 4.4): a confidential Application, by its key and secret, gets an Access of its own
+ * (type `application`) for its owner's account, in itself alone, for an hour. Scopes aren't given this way.
+ */
+async function grantClientCredentials(
+  server: AccountServer,
+  form: URLSearchParams,
+  headers: Headers,
+  { clientAddress, now }: { clientAddress: string; now: number },
+): Promise<Response> {
+  const credential = readApplicationCredential(headers, form);
+  if (!credential) return oauthResponse({ error: "invalid_request" }, 400);
+  const limit = await limitApplicationRequest(server, { clientAddress, now });
+  if (!limit.allowed)
+    return oauthResponse({ error: "slow_down" }, 429, { "retry-after": String(limit.retryAfterSeconds) });
+  const application = await server.database
+    .selectFrom("application")
+    .select(["id", "owner_account_id"])
+    .where(identifierIs("identifier", credential.applicationIdentifier))
+    .executeTakeFirst();
+  if (
+    !application ||
+    (await verifyApplicationSecret(server.database, {
+      applicationId: application.id,
+      secret: credential.applicationSecret ?? "",
+    })) !== "valid"
+  )
+    return oauthResponse({ error: "invalid_client" }, 401);
+  if (form.has("scope")) return oauthResponse({ error: "invalid_scope" }, 400);
+  const { token } = await createAccess(server.database, {
+    type: "application",
+    accountId: application.owner_account_id,
+    applicationId: application.id,
+    expiresAt: new Date(now + CLIENT_CREDENTIALS_LIFETIME_SECONDS * 1000),
+    now,
+  });
+  return oauthResponse({ access_token: token, token_type: "Bearer", expires_in: CLIENT_CREDENTIALS_LIFETIME_SECONDS });
+}
 
 /** Reads a form body, or undefined when the request isn't one. */
 async function readForm(request: Request): Promise<URLSearchParams | undefined> {
@@ -12,10 +63,13 @@ async function readForm(request: Request): Promise<URLSearchParams | undefined> 
 
 /**
  * The OAuth token endpoint of Sign In with… (a Route Handler's body): `grant_type=authorization_code` with `code`,
- * `code_verifier` and the Application's key (`client_id`, or HTTP Basic with its secret). Answers
- * `{ access_token, token_type: "Bearer", expires_in }`, or RFC 6749's errors (`invalid_request`,
- * `unsupported_grant_type`, `invalid_client` 401, `invalid_grant`), or `slow_down` with 429 and `Retry-After`.
- * No refresh tokens: when the Access ends, the Application signs in again.
+ * `code_verifier` and the Application's key (`client_id`, or HTTP Basic with its secret), answering
+ * `{ access_token, token_type: "Bearer" }`; or `grant_type=client_credentials` with a confidential Application's key and
+ * secret (HTTP Basic or the form), answering its own Access (type `application`, for its owner's account, in that
+ * Application alone) as `{ access_token, token_type: "Bearer", expires_in: 3600 }`, for machine calls such as
+ * `answerCommunicationSend`. Otherwise RFC 6749's errors (`invalid_request`, `unsupported_grant_type`,
+ * `invalid_client` 401, `invalid_grant`, `invalid_scope`: no scopes by `client_credentials`), or `slow_down` with 429
+ * and `Retry-After`. No refresh tokens: when the Access ends, the Application signs in again.
  *
  * @example
  * export const POST = (request: Request) => handleApplicationTokenRequest(server, request, { clientAddress: ipAddress(request) });
@@ -27,6 +81,8 @@ export async function handleApplicationTokenRequest(
 ): Promise<Response> {
   const form = await readForm(request);
   if (!form) return oauthResponse({ error: "invalid_request" }, 400);
+  if (form.get("grant_type") === "client_credentials")
+    return grantClientCredentials(server, form, request.headers, { clientAddress, now });
   if (form.get("grant_type") !== "authorization_code") return oauthResponse({ error: "unsupported_grant_type" }, 400);
   const code = form.get("code");
   const codeVerifier = form.get("code_verifier");

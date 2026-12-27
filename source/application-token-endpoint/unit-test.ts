@@ -3,7 +3,11 @@ import { createApplication } from "@sharadox/account-web-library/application";
 import { addApplicationAddress } from "@sharadox/account-web-library/application-address";
 import { createApplicationSecret } from "@sharadox/account-web-library/application-secret";
 import { issueAuthorizationCode } from "@sharadox/account-web-library/authorization-code";
-import { handleApplicationTokenRequest } from "@sharadox/account-web-library/application-token-endpoint";
+import {
+  CLIENT_CREDENTIALS_LIFETIME_SECONDS,
+  handleApplicationTokenRequest,
+} from "@sharadox/account-web-library/application-token-endpoint";
+import { readAccess } from "@sharadox/account-web-library/access-read";
 import { codeChallenge } from "@sharadox/account-web-library/code-challenge";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -107,6 +111,73 @@ test("slows down a flood", async () => {
   };
   await post({ ...grant, code: "a" });
   const response = await post({ ...grant, code: "b" });
+  expect([response.status, response.headers.get("retry-after"), await response.json()]).toEqual([
+    429,
+    "30",
+    { error: "slow_down" },
+  ]);
+});
+
+test("gives a confidential Application its own short Access for client_credentials, as its owner, in it alone", async () => {
+  const secret = await createApplicationSecret(context.server.database, { actorAccountId: owner, applicationId });
+  if (!secret.created) throw new Error(secret.reason);
+  const basic = { authorization: `Basic ${Buffer.from(`shop:${secret.secret}`).toString("base64")}` };
+  const response = await post({ grant_type: "client_credentials" }, basic);
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as { access_token: string };
+  expect(body).toEqual({
+    access_token: expect.stringMatching(/^[\w-]{43}$/),
+    token_type: "Bearer",
+    expires_in: CLIENT_CREDENTIALS_LIFETIME_SECONDS,
+  });
+  expect(CLIENT_CREDENTIALS_LIFETIME_SECONDS).toBe(3600);
+  const access = await readAccess(context.server.database, {
+    token: body.access_token,
+    applicationIdentifier: "shop",
+    now: 1_000,
+  });
+  expect(access).toEqual(
+    expect.objectContaining({
+      accountId: owner,
+      applicationId,
+      type: "application",
+      authorizations: [],
+      expiresAt: new Date(1_000 + 3_600_000),
+    }),
+  );
+  expect(
+    await readAccess(context.server.database, { token: body.access_token, applicationIdentifier: "example" }),
+  ).toBeUndefined();
+  // The form's secret works too.
+  const form = await post({ grant_type: "client_credentials", client_id: "shop", client_secret: secret.secret });
+  expect(form.status).toBe(200);
+});
+
+test("refuses client_credentials without the Application's secret, or asking for a scope", async () => {
+  const secret = await createApplicationSecret(context.server.database, { actorAccountId: owner, applicationId });
+  if (!secret.created) throw new Error(secret.reason);
+  const answer = async (fields: Record<string, string>) => {
+    const response = await post({ grant_type: "client_credentials", ...fields });
+    return [response.status, await response.json()];
+  };
+  expect(await answer({})).toEqual([400, { error: "invalid_request" }]);
+  expect(await answer({ client_id: "shop" })).toEqual([401, { error: "invalid_client" }]);
+  expect(await answer({ client_id: "shop", client_secret: "wrong" })).toEqual([401, { error: "invalid_client" }]);
+  expect(await answer({ client_id: "none", client_secret: secret.secret })).toEqual([401, { error: "invalid_client" }]);
+  expect(await answer({ client_id: "shop", client_secret: secret.secret, scope: "order:read" })).toEqual([
+    400,
+    { error: "invalid_scope" },
+  ]);
+  expect(await context.server.database.selectFrom("access").select("id").execute()).toEqual([]);
+});
+
+test("slows down a flood of client_credentials", async () => {
+  context.server.limits = {
+    ...context.server.limits,
+    applicationRequestsPerAddress: { capacity: 1, refillPerSecond: 1 / 30 },
+  };
+  await post({ grant_type: "client_credentials", client_id: "shop", client_secret: "wrong" });
+  const response = await post({ grant_type: "client_credentials", client_id: "shop", client_secret: "wrong" });
   expect([response.status, response.headers.get("retry-after"), await response.json()]).toEqual([
     429,
     "30",
