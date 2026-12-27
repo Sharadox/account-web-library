@@ -18,6 +18,7 @@ import {
   migrateAccount,
 } from "@sharadox/account-web-library/account-migration";
 import { asActor, readActor } from "@sharadox/account-web-library/actor";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import {
   createTestAction,
   createTestApplication,
@@ -131,6 +132,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0018-role-identifier-global",
     "0019-passkey-and-account-key",
     "0020-field-encryption",
+    "0021-declared-communication",
   ]);
   const tables = await sql<{
     name: string;
@@ -150,6 +152,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "access_expiry",
     "access_human",
     "access_key",
+    "access_no_action",
     "account",
     "account_activity",
     "account_avatar",
@@ -189,6 +192,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "contact",
     "contact_authentication_method",
     "contact_communication_disabled",
+    "declared_communication",
     "device_authentication_method",
     "email",
     "file",
@@ -3074,6 +3078,7 @@ test("0016 moves the account system from index into its own schema, account; ind
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
+      "account/0021-declared-communication",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index', 'account')`)).toEqual([
@@ -3175,6 +3180,7 @@ test("0016 leaves what isn't the account system's in index (a main site's tables
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
+      "account/0021-declared-communication",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(
@@ -3231,6 +3237,7 @@ test("every migration keeps the SQL it was applied with, or a code migration its
     "0018-role-identifier-global": "ed04752e0f887a39c0fc51202adc27662023b8356015cc7888ddc18039dcf709",
     "0019-passkey-and-account-key": "b016ff01d9c433bcda4789c0d4f9c4fba8c158d90c2681da0a41abb00101ae9b",
     "0020-field-encryption": "code:1",
+    "0021-declared-communication": "2164870d2e1aa18bfeb9bf8040cc3132a9179621bd5f0f80cad797d3c42baa85",
   });
 });
 
@@ -3269,6 +3276,7 @@ test("a database made fresh ends exactly as one carried over by 0017, its rows k
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
+      "account/0021-declared-communication",
     ]);
     expect(await old.database.selectFrom("application").select("id").execute()).toEqual([{ id: site }]);
     expect(await catalog(old.database)).toEqual(await catalog(memory.database));
@@ -3409,6 +3417,7 @@ test("0018 makes a Role's identifier unique across every Application, marking ea
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
+      "account/0021-declared-communication",
     ]);
     // The first Application keeps its identifiers; a later one's repeated identifiers take its own as a prefix.
     const identifiers = await rows(sql<{ id: string; identifier: string }>`select id, identifier from role`);
@@ -3523,6 +3532,7 @@ test("a database made fresh ends exactly as one carried over by 0019, its Authen
     expect(await migrateAccountSystem(old.database, { keyring })).toEqual([
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
+      "account/0021-declared-communication",
     ]);
     expect(await old.database.selectFrom("authenticator_application").select("secret_ciphertext").execute()).toEqual([
       { secret_ciphertext: "sealed" },
@@ -3750,4 +3760,43 @@ test("0019: a passkey challenge is stored once by its hash; a registration's nam
   await database.deleteFrom("account").where("id", "=", ana.accountId).execute();
   expect(await database.selectFrom("passkey_challenge_account").select("id").execute()).toEqual([]);
   await database.deleteFrom("passkey_challenge").where("id", "=", id).execute();
+});
+
+test("0021: a Communication is declared by at most one Application, and goes with either", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const calendar = await createTestApplication(database, ana.accountId, "calendar");
+  const credentials = await createTestApplication(database, ana.accountId, "credentials");
+  const { id: communicationId } = await database
+    .insertInto("communication")
+    .values({ identifier: "event-reminder" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const declare = (applicationId: string) =>
+    database
+      .insertInto("declared_communication")
+      .values({ communication_id: communicationId, application_id: applicationId })
+      .execute();
+  await declare(calendar);
+  expect(await failure(() => declare(credentials))).toBe("declared_communication_key");
+  expect(
+    await database.selectFrom("declared_communication").select(["created_at", "last_updated_at"]).execute(),
+  ).toEqual([{ created_at: expect.any(Date), last_updated_at: null }]);
+  await database.deleteFrom("application").where("id", "=", calendar).execute();
+  expect(await database.selectFrom("declared_communication").select("id").execute()).toEqual([]);
+  await declare(credentials);
+  await database.deleteFrom("communication").where("id", "=", communicationId).execute();
+  expect(await database.selectFrom("declared_communication").select("id").execute()).toEqual([]);
+});
+
+test("0021: an Access may be marked as doing no Action at all (an Application's own, from client_credentials), going with it", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const applicationId = await createTestApplication(database, ana.accountId, "calendar");
+  const { accessId } = await createAccess(database, { type: "application", accountId: ana.accountId, applicationId });
+  const mark = () => database.insertInto("access_no_action").values({ access_id: accessId }).execute();
+  await mark();
+  expect(await failure(mark)).toBe("access_no_action_access_id_key");
+  await database.deleteFrom("access").where("id", "=", accessId).execute();
+  expect(await database.selectFrom("access_no_action").select("id").execute()).toEqual([]);
 });

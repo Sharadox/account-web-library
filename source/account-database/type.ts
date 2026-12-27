@@ -406,6 +406,19 @@ export interface RequiredCommunicationTable extends Audit {
   communication_id: string;
 }
 
+/** An Access that may do no Action at all (0021): an Application's own, from `client_credentials`. */
+export interface AccessNoActionTable extends Audit {
+  id: Id;
+  access_id: string;
+}
+
+/** A Communication an Application declares (0021): the one Application that may send it through the account site. */
+export interface DeclaredCommunicationTable extends Audit {
+  id: Id;
+  communication_id: string;
+  application_id: string;
+}
+
 /** A Communication sent to an account on the `application` type: an entry in its bell. */
 export interface ApplicationCommunicationTable extends Audit {
   id: Id;
@@ -588,6 +601,8 @@ export interface AccountDatabase {
   communication_application: TypeRowTable<"communication_id">;
   communication_contact: TypeRowTable<"communication_id">;
   required_communication: RequiredCommunicationTable;
+  declared_communication: DeclaredCommunicationTable;
+  access_no_action: AccessNoActionTable;
   branch: BranchTable;
   file_account_avatar: TypeRowTable<"file_id">;
   file_png: TypeRowTable<"file_id">;

@@ -20,6 +20,8 @@ export interface AccessCreate {
   applicationId: string;
   /** When an Authentication completed for it (signing in). */
   authenticatedAt?: Date | null;
+  /** It may do no Action at all, whatever its account's Roles (an Application's own, from `client_credentials`). */
+  noAction?: boolean;
   now?: number;
 }
 

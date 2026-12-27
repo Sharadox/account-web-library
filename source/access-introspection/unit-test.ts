@@ -139,3 +139,13 @@ test("a public Application can't introspect; a flood slows down", async () => {
   const response = await introspect("x");
   expect([response.status, response.headers.get("retry-after")]).toEqual([429, "30"]);
 });
+
+test("an Access that may do no Action (the Application's own, from client_credentials) is no one's: inactive", async () => {
+  const { token } = await createAccess(context.server.database, {
+    type: "application",
+    accountId: owner,
+    applicationId,
+    noAction: true,
+  });
+  expect(await (await introspect(token)).json()).toEqual({ active: false });
+});

@@ -105,13 +105,17 @@ Application; every one but the account site's is a **sub-Application** of it (ta
   either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
 - **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
 - `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
-languages?, previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+languages?, communications?, previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
   sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
 actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
   permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
   languages; and, off `index`, the preview accounts (`{ name, identifier, email, roles }`, made when missing) with
   their Roles. Set up again unchanged, it only reads what is there (a few statements, however many Actions and
-  Roles it declares) and writes only what differs. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
+  Roles it declares) and writes only what differs. Its `communications` (each `declareCommunication`'s, see
+  Communications from products below) are made when missing, on every type, and declared by it alone
+  (`declared_communication`, migration `0021-declared-communication`); one it no longer declares can't be sent (its
+  Communication stays, with the accounts' settings and bell entries); one another Application declares, one of the
+  account system's own (`SYSTEM_COMMUNICATIONS`) or one declared twice is refused. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
   throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban`, a preview account
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
@@ -428,7 +432,14 @@ applicationSecret?, clientAddress })` → a never-expiring Access of that Applic
 accessId }`).
 - `/application-token-endpoint`: `handleApplicationTokenRequest(server, request, { clientAddress })` → the OAuth token
   response `{ access_token, token_type: "Bearer" }` (no `expires_in`: it doesn't expire; `grant_type=authorization_code`,
-  client secret by Basic or form, PKCE always).
+  client secret by Basic or form, PKCE always); or, for `grant_type=client_credentials` (a confidential Application's
+  key and secret, Basic or form), the Application's own Access (type `application`, for its owner's account, in that
+  Application alone) as `{ access_token, token_type: "Bearer", expires_in: 3600 }`
+  (`CLIENT_CREDENTIALS_LIFETIME_SECONDS`); a `scope` is refused (`invalid_scope`). **client_credentials tokens only
+  send Communications for now; scoped tokens later:** the Access is marked as doing no Action at all
+  (`access_no_action`, `createAccess`'s `noAction`, `Access.noAction`), so `may` refuses it every Action whatever its
+  owner's Roles (the key routes, `answerAccountKey`, the product's own routes), introspection answers it
+  `{ active: false }`, and it is never a person's sign-in (type `application`, never in a session cookie).
 - `/access-introspection`: `handleAccessIntrospection(server, request, { clientAddress })` → RFC 7662 (`active`,
   `sub`, `exp`, `client_id`), for the Application's own secret and only that Application's Accesses.
 - `/application-credential` `readApplicationCredential(headers, form)`; `/application-request-limit`
@@ -533,6 +544,86 @@ true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-
 boolean | null, contacts: { contactId, address, enabled }[] | null }[]`, `isCommunicationEnabled`,
   `isCommunicationRequired`, `AUTHENTICATION_CODE_COMMUNICATION` (the only required one), `CONTACT_ADDED_COMMUNICATION`,
   `PUNISHMENT_ISSUED_COMMUNICATION`, `PUNISHMENT_REVIEW_DECIDED_COMMUNICATION`.
+- `/communication` also takes `applicationIdentifier?` (the Application whose bell entry it is: a sub-Application
+  sending its own) and a declared Communication's content (`declaredCommunicationContent`), worded by the Email
+  channel from its own `message` in the account's language (its subject as the heading, its text, its button as a
+  link, then the turning-off link "Turn Off These Emails").
+
+### Communications from products (`POST /api/communication/send`)
+
+A product (a sub-Application: Sharadox Calendar's reminders) tells an account something without ever holding its
+Email, which stays encrypted on the account site. The product declares its Communications once, in content both it and
+the account site import (its brand's or product's library, never this one):
+
+```ts
+import { declareCommunication } from "@sharadox/account-web-library/declared-communication";
+import {
+  communicationAddressShape,
+  timeZoneShape,
+  utcInstantShape,
+} from "@sharadox/account-web-library/communication-value-shape";
+import { z } from "zod";
+
+export const EVENT_REMINDER = declareCommunication({
+  identifier: "event-reminder",
+  // Strict, and its addresses only to the product's own origins on this branch. Never what the event is.
+  values: ({ origins }) =>
+    z.strictObject({
+      startsAt: utcInstantShape,
+      timeZone: timeZoneShape,
+      allDay: z.boolean(),
+      address: communicationAddressShape(origins),
+    }),
+  words: {
+    en: ({ startsAt, timeZone, allDay, address }) => ({
+      subject: "…",
+      text: "…",
+      button: { label: "Open Your Calendar", address },
+    }),
+    pt: (values) => ({ subject: "…", text: "…", button: { label: "Abrir o Seu Calendário", address: values.address } }),
+  },
+});
+```
+
+The product sets it up with its sub-Application (`setUpSubApplication(server, { …, communications: [EVENT_REMINDER] })`),
+gets its own Access from the token endpoint (`grant_type=client_credentials` with its key and secret, an hour), and
+calls the account site:
+
+```http
+POST https://account.<domain>/api/communication/send
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{ "accountId": "<uuid>", "communication": "event-reminder",
+  "values": { "startsAt": "2027-01-04T14:00:00Z", "timeZone": "Europe/Lisbon", "allDay": false,
+              "address": "https://calendar.<domain>/en/calendar/day" } }
+```
+
+→ `200 { "status": "done", "result": { "application": true, "contacts": 1 } }` (in the bell or not, to how many Emails,
+as the account's Communication settings allow), or `{ "status": "refused", "reason" }`: `method` 405, `access` 401,
+`application` 403, `input` 400, `rate-limit` 429 (with `retryAfterSeconds` and `Retry-After`), `communication` 422,
+`application-account` 422 (the same whether the account exists or not), `values` 422.
+
+- `/declared-communication`: `declareCommunication(declaration)` (checks it: a system identifier, not one of
+  `SYSTEM_COMMUNICATIONS`, English words), `readCommunicationValues(declaration, input, { origins })` → the values, or
+  undefined unless the schema takes exactly them (a field the schema doesn't keep refuses them too),
+  `declaredCommunicationContent(declaration, values)` → `{ type, message(language) }` (the language, else its base,
+  else English), `SYSTEM_COMMUNICATIONS`. Types `DeclaredCommunication<Values>` (`identifier`, `values(context)`,
+  `words`), `DeclaredCommunicationMessage` (`subject` in Title Case, `text`, `button?: { label, address }`),
+  `DeclaredCommunicationContent`, `CommunicationValuesContext` (`origins`).
+- `/communication-value-shape`: `communicationAddressShape(origins)` (https, no user or password, origin among
+  `origins`, at most 2,048 characters), `utcInstantShape` (ISO 8601 ending in `Z`), `timeZoneShape` (an IANA name the
+  platform knows, never an offset).
+- `/communication-send-answer`: `answerCommunicationSend(server, request, { applications, now? })`, mounted at
+  `COMMUNICATION_SEND_PATH` (`/api/communication/send`): `applications` lists each product allowed to send (`{
+identifier, origins, communications }`: its identifier, `productOrigins(accountOrigin, [<product>])`, and the same
+  declarations it sets up); it must be a sub-Application of the site's Application, its token its own Access
+  (`client_credentials`) and the Communication declared by it in the database and here. Limits:
+  `communicationsPerApplication` (1,000, then ten a second) and `communicationsPerAccount` (20, then one every 3
+  minutes). `COMMUNICATION_SEND_OPENAPI`: its OpenAPI 3.1 path item for the site's API document (security scheme
+  `applicationAccess`, HTTP Bearer). Type `CommunicationSendOptions`, `CommunicationSendApplication`.
+- `/test-communication`: `TEST_EVENT_REMINDER`, for tests only: the event reminder as Calendar declares it.
+
 - `/application-account`: `listApplicationAccounts(server, { accountId })` → `{ applicationId, identifier, createdAt,
 hosting, owned }[]`, `deleteApplicationAccount(server, { accountId, applicationId })` (its files first, then its
   Roles, Accesses, codes, bell and switches in that Application; never its issued Punishments; the hosting

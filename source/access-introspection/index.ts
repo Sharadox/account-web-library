@@ -48,7 +48,8 @@ export async function handleAccessIntrospection(
   const token = form.get("token");
   if (!token) return oauthResponse({ error: "invalid_request" }, 400);
   const access = await readAccess(server.database, { token, applicationIdentifier: application.identifier, now });
-  if (!access) return oauthResponse({ active: false });
+  // An Application's own Access (client_credentials) is no one's: never taken for its owner.
+  if (!access || access.noAction) return oauthResponse({ active: false });
   const identifiers = new Map(
     (access.authorizations.length === 0
       ? []

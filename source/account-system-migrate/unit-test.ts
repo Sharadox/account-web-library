@@ -45,6 +45,7 @@ test("migrates a database still in index (before 0016) from a connection that lo
     "account/0018-role-identifier-global",
     "account/0019-passkey-and-account-key",
     "account/0020-field-encryption",
+    "account/0021-declared-communication",
   ]);
   const { rows } = await sql<{ path: string }>`select current_setting('search_path') as path`.execute(memory.database);
   expect(rows).toEqual([{ path: "account" }]);
@@ -82,7 +83,10 @@ test("0020 encrypts the seeded accounts' Names, Identifiers and Emails, checks e
     const ana = await createPlainTestAccount(plain.database, "Ana");
     const bea = await createPlainTestAccount(plain.database, "Bea.Pires");
     const database = plain.database as unknown as Kysely<AccountServerDatabase>;
-    expect(await migrateAccountSystem(database, { keyring })).toEqual(["account/0020-field-encryption"]);
+    expect(await migrateAccountSystem(database, { keyring })).toEqual([
+      "account/0020-field-encryption",
+      "account/0021-declared-communication",
+    ]);
     const { rows } = await sql<{ column_name: string }>`select table_name || '.' || column_name as column_name
       from information_schema.columns where table_schema = 'account'
       and table_name in ('account', 'identifier', 'email', 'punishment_review')
@@ -134,7 +138,10 @@ test("0020 failing rolls everything back, its migration record included", async 
     const { rows } = await sql<{ name: string }>`select name from account.account_migration
       where name = '0020-field-encryption'`.execute(database);
     expect(rows).toEqual([]);
-    expect(await migrateAccountSystem(database, { keyring })).toEqual(["account/0020-field-encryption"]);
+    expect(await migrateAccountSystem(database, { keyring })).toEqual([
+      "account/0020-field-encryption",
+      "account/0021-declared-communication",
+    ]);
   } finally {
     await plain.close();
   }

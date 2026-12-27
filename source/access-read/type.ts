@@ -16,4 +16,9 @@ export interface Access {
   applicationId: string;
   /** What it is (its type, which whoever may write it can switch): `human`, `artificial-intelligence` or `application`. */
   type: AccessType;
+  /**
+   * Present (true) when it may do no Action at all, whatever its account's Roles (`access_no_action`): an
+   * Application's own Access from `client_credentials`, which only sends Communications (`answerCommunicationSend`).
+   */
+  noAction?: true;
 }

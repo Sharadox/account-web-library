@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import type { EmailMessage } from "@sharadox/email-web-library/email-message/type";
 import type { EmailSender } from "@sharadox/email-web-library/email-sender/type";
 import { createEmailChannel } from "@sharadox/account-web-library/email-channel";
+import { declaredCommunicationContent } from "@sharadox/account-web-library/declared-communication";
+import { TEST_EVENT_REMINDER } from "@sharadox/account-web-library/test-communication";
 
 const sent: EmailMessage[] = [];
 const sender: EmailSender = {
@@ -224,4 +226,45 @@ test("tells of a Punishment and of a Punishment Review decided, each with its li
     expect(sent.at(-1)!.subject).toBe(subject);
     expect(sent.at(-1)!.text).toContain(line);
   }
+});
+
+test("words a declared Communication by its own message in the reader's language, with its button and the link that turns it off", async () => {
+  sent.length = 0;
+  const address = "https://calendar.sharadox.com/pt/calendar/day";
+  const content = declaredCommunicationContent(TEST_EVENT_REMINDER, {
+    startsAt: "2027-01-04T14:00:00Z",
+    timeZone: "UTC",
+    allDay: false,
+    address,
+  });
+  await channel.communicate({ address: "ana@example.com", language: "pt", content, disablingTicket: "t" });
+  const link = "https://account.luispiresdecor.com/communication/disable?ticket=t";
+  expect(sent[0]).toMatchObject({ to: "ana@example.com", subject: "Tem um Evento às 14:00" });
+  expect(sent[0]!.text!.split("\n")).toEqual([
+    "Tem um Evento às 14:00",
+    "",
+    "Tem um evento às 14:00",
+    "",
+    `Abrir o Seu Calendário: ${address}`,
+    "",
+    `Desligar Estes Emails: ${link}`,
+    "",
+    "Com os melhores cumprimentos,",
+    "Luis Pires Decor",
+  ]);
+  expect(sent[0]!.html).toContain(`href="${address}"`);
+  expect(sent[0]!.html).toContain(`href="${link}"`);
+  expect(sent[0]!.headers).toEqual({
+    "List-Unsubscribe": `<${link}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  });
+  // Without a button nor a ticket: the sentence alone.
+  sent.length = 0;
+  await channel.communicate({
+    address: "ana@example.com",
+    language: "en",
+    content: { type: "greeting-sent", message: () => ({ subject: "Hello There", text: "Hello there" }) },
+  });
+  expect(sent[0]!.text!.split("\n").slice(0, 3)).toEqual(["Hello There", "", "Hello there"]);
+  expect(sent[0]!.headers).toBeUndefined();
 });

@@ -50,7 +50,7 @@ const accessOf = async (
   {
     application = "shop",
     ...options
-  }: { application?: string; authorizations?: AccessAuthorization[]; authenticatedAt?: Date } = {},
+  }: { application?: string; authorizations?: AccessAuthorization[]; authenticatedAt?: Date; noAction?: boolean } = {},
 ) => {
   const applicationId = (
     await context.server.database
@@ -303,4 +303,29 @@ test("many ways at once answer each as may does, in two statements per way asked
   // Three ways asked (read, write, delete): an Action read and a Roles' links read for each, the Roles once.
   expect(sent.length).toBeLessThanOrEqual(7);
   expect(await mayEach(database, { access, applicationIdentifier: "shop", ways: [] })).toEqual([]);
+});
+
+test("an Access marked as doing no Action (an Application's own, from client_credentials) may do none, whatever its account's Roles", async () => {
+  const { database } = context.server;
+  const access = await accessOf(owner, { noAction: true, authenticatedAt: new Date(0) });
+  expect(access.noAction).toBe(true);
+  expect((await accessOf(owner)).noAction).toBeUndefined();
+  expect(await may(database, { access, ...question, way: "read" })).toEqual({
+    allowed: false,
+    reason: "authorization",
+  });
+  expect(
+    await mayEach(database, {
+      access,
+      applicationIdentifier: "shop",
+      ways: [
+        { actionIdentifier: "order", way: "read" },
+        { actionIdentifier: "order", way: "delete" },
+      ],
+      now: 1_000,
+    }),
+  ).toEqual([
+    { allowed: false, reason: "authorization" },
+    { allowed: false, reason: "authorization" },
+  ]);
 });

@@ -18,6 +18,9 @@ import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-co
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication, joinTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
+import { setUpSubApplication } from "@sharadox/account-web-library/sub-application-set-up";
+import { declaredCommunicationContent } from "@sharadox/account-web-library/declared-communication";
+import { TEST_EVENT_REMINDER } from "@sharadox/account-web-library/test-communication";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
 let context: TestServer;
@@ -291,4 +294,42 @@ test("one bell for an Application and its sub-Applications: each lists and count
   }
   expect(await bell(shop!)).toEqual(["shop.order-sent"]);
   expect(await countUnreadApplicationCommunications(database, { accountId, applicationId: shop! })).toBe(1);
+});
+
+test("a declared Communication goes in the bell of the Application sending it and to the Emails, worded in the account's language", async () => {
+  const { server } = context;
+  const { database } = server;
+  await setUpAccountApplication(
+    { ...server, application: { ...server.application, languages: ["pt"] } },
+    { ownerAccountId: (await createTestAccount(database, "owner")).accountId },
+  );
+  const { applicationId: calendarId } = await setUpSubApplication(server, {
+    identifier: "calendar",
+    parentIdentifier: "example",
+    rolePrefix: "calendar",
+    actions: [],
+    roles: [],
+    communications: [TEST_EVENT_REMINDER],
+  });
+  const { accountId } = await createTestAccount(database, "ana", { applicationIdentifier: "example" });
+  await joinTestApplication(database, { accountId, applicationId: calendarId });
+  await setAccountLanguage(server, { accountId, language: "pt" });
+  const values = {
+    startsAt: "2027-01-04T14:00:00Z",
+    timeZone: "UTC",
+    allDay: false,
+    address: "https://calendar.example.com/pt/calendar/day",
+  };
+  const content = declaredCommunicationContent(TEST_EVENT_REMINDER, values);
+  expect(await communicate(server, { accountId, content, applicationIdentifier: "calendar", now: 5_000 })).toEqual({
+    application: true,
+    contacts: 1,
+  });
+  expect((await listApplicationCommunications(database, { accountId, applicationId: calendarId })).items).toEqual([
+    expect.objectContaining({ identifier: "event-reminder", applicationIdentifier: "calendar" }),
+  ]);
+  const [delivery] = context.communications;
+  expect(delivery!.language).toBe("pt");
+  expect(delivery!.disablingTicket).toEqual(expect.any(String));
+  expect((delivery!.content as typeof content).message(delivery!.language).subject).toBe("Tem um Evento às 14:00");
 });

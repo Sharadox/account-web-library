@@ -17,3 +17,8 @@ test("passkey sign-ins and public-key reads have their limits among the others",
 test("the account tables are the server's database", () => {
   expect(accountTables(server)).toBe(server.database);
 });
+
+test("Communications sent by Applications have their limits per Application and per account", () => {
+  expect(DEFAULT_ACCOUNT_LIMITS.communicationsPerApplication).toEqual({ capacity: 1000, refillPerSecond: 10 });
+  expect(DEFAULT_ACCOUNT_LIMITS.communicationsPerAccount).toEqual({ capacity: 20, refillPerSecond: 1 / 180 });
+});

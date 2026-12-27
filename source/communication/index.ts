@@ -72,8 +72,8 @@ export async function createApplicationCommunication(
 }
 
 /**
- * Sends a Communication to an account on every type it goes on: in its bell in the server's own Application (once set
- * up, and while the account has an Application Account there), and by Email to each of its Contacts
+ * Sends a Communication to an account on every type it goes on: in its bell in the server's own Application (or the
+ * `applicationIdentifier` sending it; once set up, and while the account has an Application Account there), and by Email to each of its Contacts
  * (but `exceptContactIds`), each where the account didn't turn it off, in the account's language. Each Email carries
  * the link that turns it off for its Contact (none for a required Communication). The bell comes first, so it shows the
  * Communication without waiting on the Emails; a failing Email stops the sending and takes the bell entry back, so
@@ -84,7 +84,13 @@ export async function createApplicationCommunication(
  */
 export async function communicate(
   server: AccountServer,
-  { accountId, content, exceptContactIds = [], now = Date.now() }: CommunicationSend,
+  {
+    accountId,
+    content,
+    applicationIdentifier = server.application.identifier,
+    exceptContactIds = [],
+    now = Date.now(),
+  }: CommunicationSend,
 ): Promise<CommunicationSent> {
   const { database } = server;
   const identifier = content.type;
@@ -92,7 +98,7 @@ export async function communicate(
   const application = await database
     .selectFrom("application")
     .select("id")
-    .where(identifierIs("identifier", server.application.identifier))
+    .where(identifierIs("identifier", applicationIdentifier))
     .executeTakeFirst();
   const entry = application
     ? await createApplicationCommunication(database, { accountId, applicationId: application.id, identifier, now })

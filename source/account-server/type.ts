@@ -22,6 +22,10 @@ export interface AccountLimits {
   passkeyAuthenticationsPerAddress: TokenBucketRule;
   /** Other accounts' public keys looked up by one signed-in account (so nobody walks the Identifiers). */
   publicKeyReadsPerAccount: TokenBucketRule;
+  /** Communications an Application sends through the account site (`answerCommunicationSend`), all accounts together. */
+  communicationsPerApplication: TokenBucketRule;
+  /** Communications Applications send one account through the account site, all Applications together. */
+  communicationsPerAccount: TokenBucketRule;
   /** The most Emails sent in a UTC day; past it, sending pauses (never spends). */
   dailyEmails: number;
   /** Leading zero bits of the proof of work asked before sending a code. */

@@ -53,6 +53,7 @@ test("reads the records where they are, whatever the session's search path: inde
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
+      "account/0021-declared-communication",
     ],
     unknown: [],
   });
