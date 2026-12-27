@@ -279,6 +279,19 @@ export interface RoleIndexTable extends Audit {
   application_id: string;
 }
 
+/** An Application's entry Role (0022, a type of Role: one per Application): the accounts let in while it is closed. */
+export interface RoleEntryTable extends Audit {
+  id: Id;
+  role_id: string;
+  application_id: string;
+}
+
+/** An Application not open yet (0022, a presence table): only its entry Role's accounts get in. */
+export interface ApplicationClosedTable extends Audit {
+  id: Id;
+  application_id: string;
+}
+
 /** A Role's link to a way of an Action: a Permission or a Prohibition, by the one of its two tables that has it. */
 export type RoleActionWayTable<Way extends string> = Audit & { id: Id; role_id: string } & Record<
     `action_${Way}_id`,
@@ -616,6 +629,8 @@ export interface AccountDatabase {
   account_language: AccountLanguageTable;
   sub_application: SubApplicationTable;
   role_index: RoleIndexTable;
+  role_entry: RoleEntryTable;
+  application_closed: ApplicationClosedTable;
   passkey: PasskeyTable;
   passkey_prf: TypeRowTable<"passkey_id">;
   passkey_transport_ble: TypeRowTable<"passkey_id">;

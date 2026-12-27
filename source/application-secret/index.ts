@@ -8,7 +8,15 @@ import type {
   ApplicationSecretDelete,
 } from "@sharadox/account-web-library/application-secret/type";
 
-const hash = (secret: string) => createHash("sha256").update(secret).digest("base64url");
+/**
+ * How an Application's secret is stored: its SHA-256, base64url. The one hash every writer of `application_secret`
+ * uses (`createApplicationSecret`, `prepareTestApplicationSecrets`) and `verifyApplicationSecret` compares.
+ *
+ * @example
+ * await database.insertInto("application_secret").values({ application_id, secret_hash: hashApplicationSecret(secret) });
+ */
+export const hashApplicationSecret = (secret: string): string =>
+  createHash("sha256").update(secret).digest("base64url");
 
 /**
  * Makes a new secret for an Application that runs on a server (only the owner), replacing any previous one: 256
@@ -28,8 +36,10 @@ export async function createApplicationSecret(
   const secret = randomBytes(32).toString("base64url");
   await database
     .insertInto("application_secret")
-    .values({ application_id: applicationId, secret_hash: hash(secret) })
-    .onConflict((conflict) => conflict.column("application_id").doUpdateSet({ secret_hash: hash(secret) }))
+    .values({ application_id: applicationId, secret_hash: hashApplicationSecret(secret) })
+    .onConflict((conflict) =>
+      conflict.column("application_id").doUpdateSet({ secret_hash: hashApplicationSecret(secret) }),
+    )
     .execute();
   return { created: true, secret };
 }
@@ -67,6 +77,6 @@ export async function verifyApplicationSecret(
     .executeTakeFirst();
   if (!stored) return "absent";
   const expected = Buffer.from(stored.secret_hash);
-  const given = Buffer.from(hash(secret));
+  const given = Buffer.from(hashApplicationSecret(secret));
   return expected.length === given.length && timingSafeEqual(expected, given) ? "valid" : "invalid";
 }

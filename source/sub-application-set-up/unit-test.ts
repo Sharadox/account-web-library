@@ -10,7 +10,7 @@ import { readAccess } from "@sharadox/account-web-library/access-read";
 import { createAccount } from "@sharadox/account-web-library/account-create";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
 import { may } from "@sharadox/account-web-library/authorization-check";
-import { listAccountRoles } from "@sharadox/account-web-library/role";
+import { addAccountRole, listAccountRoles } from "@sharadox/account-web-library/role";
 import { readEveryPage } from "@sharadox/account-web-library/page";
 import { setUpSubApplication } from "@sharadox/account-web-library/sub-application-set-up";
 import type { SubApplicationSetUp } from "@sharadox/account-web-library/sub-application-set-up/type";
@@ -219,6 +219,9 @@ test("refuses what it can't set up", async () => {
   await expect(
     setUpSubApplication(context.server, { ...PLATFORM, roles: [{ identifier: "Platform-Ban", actions: {} }] }),
   ).rejects.toThrow('the Role "Platform-Ban" is set up by itself');
+  await expect(
+    setUpSubApplication(context.server, { ...PLATFORM, roles: [{ identifier: "PLATFORM-entry", actions: {} }] }),
+  ).rejects.toThrow('the Role "PLATFORM-entry" is set up by itself');
   await expect(
     setUpSubApplication(context.server, {
       ...PLATFORM,
@@ -520,4 +523,153 @@ test("refuses a Communication another Application declares, the account system's
   await expect(
     setUpSubApplication(context.server, { ...shop, communications: [TEST_EVENT_REMINDER, TEST_EVENT_REMINDER] }),
   ).rejects.toThrow('the Communication "event-reminder" is declared twice');
+});
+
+/** The account of a preview account's email. */
+const accountOf = async (email: string) =>
+  (
+    await context.server.database
+      .selectFrom("account_contact")
+      .innerJoin("email", "email.contact_id", "account_contact.contact_id")
+      .select("account_contact.account_id")
+      .where("email.address_index", "=", await emailAddressIndex(keyring, email))
+      .executeTakeFirstOrThrow()
+  ).account_id;
+
+/** The Application's closed row and its entry Role's identifier and members, by account id. */
+const closedState = async (applicationId: string) => {
+  const { database } = context.server;
+  const closed = await database
+    .selectFrom("application_closed")
+    .select("id")
+    .where("application_id", "=", applicationId)
+    .execute();
+  const entry = await database
+    .selectFrom("role_entry")
+    .innerJoin("role", "role.id", "role_entry.role_id")
+    .select(["role.id", "role.identifier"])
+    .where("role_entry.application_id", "=", applicationId)
+    .execute();
+  const members = await database
+    .selectFrom("account_role")
+    .select("account_id")
+    .where("role_id", "in", [...entry.map(({ id }) => id), "00000000-0000-7000-8000-000000000000"])
+    .execute();
+  return {
+    closed: closed.length === 1,
+    entry: entry.map(({ identifier }) => identifier),
+    members: members.map(({ account_id }) => account_id).sort(),
+  };
+};
+
+const CLOSED: SubApplicationSetUp = { ...PLATFORM, closed: true };
+
+test("closed: only its owner, the preview accounts and those let in through the entry Role get in, by any Access", async () => {
+  const { database } = context.server;
+  const before = await createTestAccount(database, "before");
+  const { applicationId } = await setUpSubApplication(context.server, CLOSED);
+  const upholsterer = await accountOf("administration+upholsterer@sharadox.com");
+  expect(await closedState(applicationId)).toEqual({
+    closed: true,
+    entry: ["platform-entry"],
+    members: [owner.accountId, upholsterer].sort(),
+  });
+  // An account made later never gets the entry Role by itself.
+  const { contactId } = await findOrCreateEmailContact(database, keyring, "later@example.com");
+  const later = await createAccount(database, {
+    keyring,
+    name: "Later",
+    identifier: "later",
+    contactId,
+    applicationIdentifier: "example",
+  });
+  if (!later.created) throw new Error(later.reason);
+  expect(await rolesOf(later.accountId)).not.toContain("platform.platform-entry");
+  // A person's sign-in on the parent, an artificial-intelligence or Application Access of the platform: the same.
+  const accessIn = async (accountId: string, type: "human" | "artificial-intelligence" | "application") => {
+    const application = type === "human" ? "example" : "platform";
+    const { id } = await database
+      .selectFrom("application")
+      .select("id")
+      .where("identifier", "=", application)
+      .executeTakeFirstOrThrow();
+    const { token } = await createAccess(database, { type, accountId, applicationId: id });
+    return (await readAccess(database, { applicationIdentifier: application, token }))!;
+  };
+  const read = { applicationIdentifier: "platform", actionIdentifier: "own-work", way: "read" } as const;
+  for (const type of ["human", "artificial-intelligence", "application"] as const) {
+    for (const accountId of [owner.accountId, upholsterer])
+      expect(await may(database, { access: await accessIn(accountId, type), ...read })).toEqual({ allowed: true });
+    for (const accountId of [before.accountId, later.accountId])
+      expect(await may(database, { access: await accessIn(accountId, type), ...read })).toEqual({
+        allowed: false,
+        reason: "closed",
+      });
+  }
+  // The owner lets another account in through the entry Role (role/member/add).
+  expect(
+    await addAccountRole(database, {
+      actorAccountId: owner.accountId,
+      applicationId,
+      roleIdentifier: "platform-entry",
+      accountId: later.accountId,
+    }),
+  ).toEqual({ added: true });
+  expect(await may(database, { access: await accessIn(later.accountId, "human"), ...read })).toEqual({
+    allowed: true,
+  });
+});
+
+test("closed and opened again by its declaration, idempotently: only what differs is written, the entry Role kept", async () => {
+  const { database } = context.server;
+  const { applicationId } = await setUpSubApplication(context.server, CLOSED);
+  const upholsterer = await accountOf("administration+upholsterer@sharadox.com");
+  const closed = { closed: true, entry: ["platform-entry"], members: [owner.accountId, upholsterer].sort() };
+  const first = await recordStatements(() => setUpSubApplication(context.server, CLOSED));
+  const again = await recordStatements(() => setUpSubApplication(context.server, CLOSED));
+  expect(again.length).toBe(first.length);
+  expect(
+    again.filter((text) =>
+      /^\s*(insert into "(application_closed|role_entry)"|update "role_entry"|update "role" set "identifier" = \$1 where "id" = \$2$|delete from "(application_closed|role_entry)")/i.test(
+        text,
+      ),
+    ),
+  ).toEqual([]);
+  expect(await closedState(applicationId)).toEqual(closed);
+  // Opened: the closed row goes, the entry Role and its members stay; open and unchanged, nothing more is read.
+  const open = await recordStatements(() => setUpSubApplication(context.server, PLATFORM));
+  expect(open.filter((text) => /^\s*delete from "application_closed"/i.test(text))).toHaveLength(1);
+  expect(await closedState(applicationId)).toEqual({ ...closed, closed: false });
+  const unchanged = await recordStatements(() => setUpSubApplication(context.server, PLATFORM));
+  expect(unchanged.filter((text) => /^\s*(insert into|update|delete from) "application_closed"/i.test(text))).toEqual(
+    [],
+  );
+  expect(unchanged.length).toBeLessThan(again.length);
+  // Closed and unchanged, no member is given the entry Role again: as many account_role writes as open.
+  const memberWrites = (texts: string[]) => texts.filter((text) => /^\s*insert into "account_role"/i.test(text)).length;
+  expect(memberWrites(again)).toBe(memberWrites(unchanged));
+  // Closed again: the same entry Role; a member taken out by hand comes back only if the owner or a preview account.
+  await database.deleteFrom("account_role").where("account_id", "=", upholsterer).execute();
+  await setUpSubApplication(context.server, CLOSED);
+  expect(await closedState(applicationId)).toEqual(closed);
+  // An entry Role named otherwise (renamed by hand) is renamed back.
+  await database.updateTable("role").set({ identifier: "door" }).where("identifier", "=", "platform-entry").execute();
+  await setUpSubApplication(context.server, CLOSED);
+  expect(await closedState(applicationId)).toEqual(closed);
+});
+
+test("closed on production: no preview accounts, the owner still gets in", async () => {
+  const { database } = context.server;
+  const { applicationId } = await setUpSubApplication(
+    { ...context.server, application: { ...context.server.application, branch: "index" } },
+    CLOSED,
+  );
+  expect(await closedState(applicationId)).toEqual({
+    closed: true,
+    entry: ["platform-entry"],
+    members: [owner.accountId],
+  });
+  expect(await signedIn(owner.accountId, "own-work", "read")).toEqual({ allowed: true });
+  const ana = await createTestAccount(database, "ana");
+  expect(await signedIn(ana.accountId, "own-work", "read")).toEqual({ allowed: false, reason: "closed" });
 });

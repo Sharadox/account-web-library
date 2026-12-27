@@ -24,6 +24,8 @@ test("explains refusals, waits and anything unknown", () => {
   // A Role of the account prohibits it (a Prohibition beats any Permission), or a way needs a recent Authentication.
   expect(explainRefusal({ reason: "prohibition" }, "en")).toBe("One of your Roles prohibits that.");
   expect(explainRefusal({ reason: "prohibition" }, "pt")).toBe("Uma das suas Funções proíbe isso.");
+  expect(explainRefusal({ reason: "closed" }, "en")).toBe("This application isn't open to you yet.");
+  expect(explainRefusal({ reason: "closed" }, "pt")).toBe("Esta aplicação ainda não está aberta para si.");
   expect(explainRefusal({ reason: "who-knows" }, "en")).toBe("Something went wrong. Please try again.");
   expect(explainRefusal({ reason: "application-owner" }, "en")).toBe("Only the Application's owner can do that.");
   expect(explainRefusal({ reason: "hosting-application" }, "en")).toBe(

@@ -130,6 +130,18 @@ test("read: who is unlocking (account and Access) and the account's keys, none b
   });
 });
 
+test("a product not open yet refuses an agent of an account it doesn't let in: 403 closed, nothing more", async () => {
+  const { database } = context.server;
+  const { id } = await database
+    .selectFrom("application")
+    .select("id")
+    .where("identifier", "=", "calendar")
+    .executeTakeFirstOrThrow();
+  await database.insertInto("application_closed").values({ application_id: id }).execute();
+  const { status, body } = await call("read", { method: "GET", bearer: agent.token, cookie: null });
+  expect({ status, body }).toEqual({ status: 403, body: { status: "refused", reason: "closed" } });
+});
+
 test("the device share of this Access: create (a program needs no Origin), then read; another Access has none", async () => {
   expect(await call("device-share/read", { method: "GET" })).toMatchObject({ body: { result: { share: null } } });
   const share = TEST_ACCOUNT_KEY.salt;

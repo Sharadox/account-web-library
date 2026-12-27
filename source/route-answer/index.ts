@@ -19,7 +19,7 @@ export const refused = (reason: string, retryAfterSeconds?: number): RouteResult
 
 /**
  * The HTTP status of each refusal reason (any other is 422): 400 input, 401 access, 403 not allowed (origin, a
- * Role's refusal, a recent Authentication needed, an Application that may not call), 404 no such route, 405 another method, 429 too many.
+ * Role's refusal, an Application not open yet to the account, a recent Authentication needed, an Application that may not call), 404 no such route, 405 another method, 429 too many.
  *
  * @example
  * ROUTE_STATUS["rate-limit"]; // 429
@@ -31,6 +31,7 @@ export const ROUTE_STATUS: Readonly<Record<string, number>> = {
   application: 403,
   authorization: 403,
   prohibition: 403,
+  closed: 403,
   authentication: 403,
   action: 403,
   route: 404,
