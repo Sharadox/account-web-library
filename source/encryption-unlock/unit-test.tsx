@@ -1,0 +1,136 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { EncryptionUnlock } from "@sharadox/account-web-library/encryption-unlock";
+
+const unlock = vi.hoisted(() => {
+  class AccountKeyUnlockError extends Error {
+    readonly reason: string;
+    constructor(reason: string) {
+      super(reason);
+      this.reason = reason;
+    }
+  }
+  return { AccountKeyUnlockError, unlockAccountKey: vi.fn(), lockAccountKey: vi.fn() };
+});
+vi.mock("@sharadox/account-web-library/account-key-unlock", () => unlock);
+
+const ORIGIN = "https://development.calendar.sharadox.com";
+const UNLOCKED = { identifier: "a", keypairs: { encryption: {}, signing: {} } };
+const refuse = (reason: string) => Promise.reject(new unlock.AccountKeyUnlockError(reason));
+const PHRASE = Array.from({ length: 24 }, (_, index) => `word${index + 1}`);
+
+afterEach(cleanup);
+beforeEach(() => unlock.unlockAccountKey.mockReset());
+
+const show = async (onUnlock = vi.fn(), locale: "en" | "pt" = "en") => {
+  await act(async () =>
+    render(
+      <ToastProvider label="Communications" dismissLabel="Dismiss">
+        <EncryptionUnlock locale={locale} applicationOrigin={ORIGIN} onUnlock={onUnlock} />
+      </ToastProvider>,
+    ),
+  );
+  return onUnlock;
+};
+const alerts = () =>
+  screen
+    .queryAllByRole("alert")
+    .map((alert) => alert.textContent)
+    .join(" ");
+
+test("a device kept unlocked opens at once, without asking anything", async () => {
+  unlock.unlockAccountKey.mockResolvedValueOnce(UNLOCKED);
+  const onUnlock = await show();
+  expect(unlock.unlockAccountKey).toHaveBeenCalledWith({ method: "device", origin: ORIGIN });
+  expect(onUnlock).toHaveBeenCalledWith(UNLOCKED);
+});
+
+test("while it checks the device, the screen shows with its actions disabled", async () => {
+  unlock.unlockAccountKey.mockReturnValueOnce(new Promise(() => {}));
+  await show();
+  expect(screen.getByRole("heading", { name: "Your Data Is Locked" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Checking This Device…" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Use Your Recovery Phrase" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("checkbox", { name: "Keep This Device Unlocked" }) as HTMLInputElement).disabled).toBe(true);
+});
+
+test("locked: Unlock With a Passkey, kept unlocked when asked, the plain warning, and a refusal said", async () => {
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("device"));
+  const onUnlock = await show();
+  expect(screen.getByText(/your data is lost for good/)).toBeTruthy();
+  expect(
+    screen.getByText("Only on a device that is yours: it opens your data by itself until you lock it or sign out."),
+  ).toBeTruthy();
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("passkey"));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
+  expect(alerts()).toContain("Your passkey didn't open your data. Try again, or use your recovery phrase.");
+  expect(onUnlock).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: "Keep This Device Unlocked" })));
+  unlock.unlockAccountKey.mockResolvedValueOnce(UNLOCKED);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
+  expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({ method: "passkey", keepUnlocked: true, origin: ORIGIN });
+  expect(onUnlock).toHaveBeenCalledWith(UNLOCKED);
+});
+
+test("the recovery phrase: 24 boxes, a pasted phrase fills them all, Unlock only once all are there", async () => {
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("device"));
+  const onUnlock = await show();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use Your Recovery Phrase" })));
+  const grid = screen.getByRole("group", { name: "Your Recovery Phrase" });
+  const boxes = within(grid).getAllByRole("textbox") as HTMLInputElement[];
+  expect(boxes).toHaveLength(24);
+  const button = () => within(grid).getByRole("button", { name: "Unlock" }) as HTMLButtonElement;
+  expect(button().disabled).toBe(true);
+  await act(async () => fireEvent.change(boxes[1]!, { target: { value: "second" } }));
+  expect(boxes[1]!.value).toBe("second");
+  // A few words pasted in a box fill it and the ones after it.
+  await act(async () => fireEvent.change(boxes[2]!, { target: { value: "third fourth" } }));
+  expect(boxes.slice(0, 5).map((box) => box.value)).toEqual(["", "second", "third", "fourth", ""]);
+  await act(async () => fireEvent.change(boxes[0]!, { target: { value: `  ${PHRASE.join("  ")} ` } }));
+  expect(boxes.map((box) => box.value)).toEqual(PHRASE);
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("phrase"));
+  await act(async () => fireEvent.click(button()));
+  expect(alerts()).toContain("That recovery phrase doesn't open your data.");
+  // Anything else (the network gone) says it went wrong.
+  unlock.unlockAccountKey.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await act(async () => fireEvent.click(button()));
+  expect(alerts()).toContain("Something went wrong. Please try again.");
+  unlock.unlockAccountKey.mockResolvedValueOnce(UNLOCKED);
+  await act(async () => fireEvent.click(button()));
+  expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({
+    method: "recovery-phrase",
+    phrase: PHRASE.join(" "),
+    keepUnlocked: false,
+    origin: ORIGIN,
+  });
+  expect(onUnlock).toHaveBeenCalledWith(UNLOCKED);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use Your Recovery Phrase" })));
+  expect(screen.queryByRole("group", { name: "Your Recovery Phrase" })).toBeNull();
+});
+
+test("no keys yet: Set Up Encryption, in the account site's Encryption area on the same branch", async () => {
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("not-set-up"));
+  await show(vi.fn(), "pt");
+  expect(screen.getByRole("heading", { name: "A Encriptação Ainda Não Está Configurada" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Configurar Encriptação" }).getAttribute("href")).toBe(
+    "https://development.account.sharadox.com/pt/encryption",
+  );
+  expect(screen.queryByRole("button", { name: "Desbloquear com uma Chave de Acesso" })).toBeNull();
+});
+
+test("signed out, it says to sign in", async () => {
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("access"));
+  await show();
+  expect(screen.getByText("Sign in to open your data.")).toBeTruthy();
+});
+
+test("a page left before the device answered changes nothing", async () => {
+  let fail: (error: Error) => void = () => {};
+  unlock.unlockAccountKey.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  await show();
+  cleanup();
+  await act(async () => fail(new unlock.AccountKeyUnlockError("device")));
+  expect(screen.queryByRole("heading")).toBeNull();
+});

@@ -1,8 +1,7 @@
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
-import { readAccess } from "@sharadox/account-web-library/access-read";
+import { readCallerAccess } from "@sharadox/account-web-library/access-caller-read";
+import { ACCOUNT_KEY_PATHS, answerAccountKey } from "@sharadox/account-web-library/account-key-answer";
 import type { Access } from "@sharadox/account-web-library/access-read/type";
-import { createAccessDeviceShare } from "@sharadox/account-web-library/access-device-share-create";
-import { readAccessDeviceShare } from "@sharadox/account-web-library/access-device-share-read";
 import { setAccessKey } from "@sharadox/account-web-library/access-key-set";
 import { createAccountKey } from "@sharadox/account-web-library/account-key-create";
 import { addAccountKeyPasskeyWrap } from "@sharadox/account-web-library/account-key-passkey-wrap-add";
@@ -21,14 +20,21 @@ import { deletePasskey } from "@sharadox/account-web-library/passkey-delete";
 import { completePasskeyRegistration } from "@sharadox/account-web-library/passkey-registration-complete";
 import { startPasskeyRegistration } from "@sharadox/account-web-library/passkey-registration-start";
 import type { Way } from "@sharadox/account-web-library/way/type";
-
-type Body = Record<string, unknown>;
+import {
+  corsHeaders,
+  done,
+  readRouteBody,
+  readRouteTexts,
+  refused,
+  routeResponse,
+} from "@sharadox/account-web-library/route-answer";
+import type { RouteBody } from "@sharadox/account-web-library/route-answer/type";
 
 /** What a route's work gets. */
 interface RouteContext {
   server: AccountServer;
   access: Access;
-  body: Body;
+  body: RouteBody;
   clientAddress: string;
   now: number;
 }
@@ -39,21 +45,8 @@ interface Route {
   run: (context: RouteContext) => Promise<KeyRouteResult>;
 }
 
-const done = (result: unknown): KeyRouteResult => ({ status: "done", result });
-const refused = (reason: string, retryAfterSeconds?: number): KeyRouteResult =>
-  retryAfterSeconds === undefined ? { status: "refused", reason } : { status: "refused", reason, retryAfterSeconds };
 const INPUT = refused("input");
-
-/** The body's texts by name, or undefined when one isn't a text. */
-function texts<Name extends string>(body: Body, ...names: Name[]): Record<Name, string> | undefined {
-  const values = {} as Record<Name, string>;
-  for (const name of names) {
-    const value = body[name];
-    if (typeof value !== "string") return undefined;
-    values[name] = value;
-  }
-  return values;
-}
+const texts = readRouteTexts;
 
 const PASSKEY_REASONS: Record<string, string> = { invalid: "passkey-invalid", known: "passkey-known" };
 
@@ -146,11 +139,6 @@ const ROUTES: Record<string, Route> = {
       return deleted ? done({ deleted }) : refused("none");
     },
   },
-  "account/key/read": {
-    way: key("read"),
-    run: async ({ server, access }) =>
-      done({ key: (await readAccountKey(server.database, { accountId: access.accountId })) ?? null }),
-  },
   "account/key/create": {
     way: key("create"),
     run: async ({ server, access, body, now }) => {
@@ -232,58 +220,25 @@ const ROUTES: Record<string, Route> = {
       return set.set ? done({ set: true }) : refused(set.reason);
     },
   },
-  "access/device-share/read": {
-    way: key("read"),
-    run: async ({ server, access }) =>
-      done({ share: (await readAccessDeviceShare(server, { accessId: access.id })) ?? null }),
-  },
-  "access/device-share/create": {
-    way: key("write"),
-    run: async ({ server, access, body, now }) => {
-      const given = texts(body, "share");
-      if (!given) return INPUT;
-      const created = await createAccessDeviceShare(server, { accessId: access.id, ...given, now });
-      return created.created ? done({ created: true }) : refused(created.reason);
-    },
-  },
 };
 
 /**
- * Every route `answerKeyRoute` answers, by its path after `/api/` (a site mounts each, or one catch-all per prefix):
- * passkey registration, Sign In With a Passkey (for programs and agents: it answers the Access token), passkey
- * delete, the account's end-to-end keys and wraps, public keys, and an Access's own keys and device share.
+ * Every route `answerKeyRoute` answers, by its path after `/api/` (a site mounts them with one catch-all,
+ * `src/app/api/[...path]/route.ts`, or one per prefix): passkey registration, Sign In With a Passkey (for programs and
+ * agents: it answers the Access token), passkey delete, the account's end-to-end keys and wraps, public keys, an
+ * Access's own keys, and `account/key/…` of `ACCOUNT_KEY_PATHS`, which `answerAccountKey` answers (the same handler
+ * every product mounts at `/api/account/key/[...path]`).
  */
-export const KEY_ROUTE_PATHS: readonly string[] = Object.keys(ROUTES);
-
-/** The HTTP status of each refusal; any other is 422. */
-const STATUS: Record<string, number> = {
-  route: 404,
-  input: 400,
-  access: 401,
-  authorization: 403,
-  prohibition: 403,
-  authentication: 403,
-  action: 403,
-  "rate-limit": 429,
-};
-
-/** The request's JSON object body (empty: `{}`; a GET: its query), or undefined when it isn't one. */
-async function bodyOf(request: Request): Promise<Body | undefined> {
-  if (request.method === "GET") return Object.fromEntries(new URL(request.url).searchParams);
-  const text = await request.text();
-  if (text === "") return {};
-  try {
-    const body = JSON.parse(text) as unknown;
-    return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Body) : undefined;
-  } catch {
-    return undefined;
-  }
-}
+export const KEY_ROUTE_PATHS: readonly string[] = [
+  ...Object.keys(ROUTES),
+  ...Object.keys(ACCOUNT_KEY_PATHS).map((path) => `account/key/${path}`),
+];
 
 /**
  * Answers one of the key routes (`KEY_ROUTE_PATHS`: `/api/passkey/…`, `/api/account/key/…`,
- * `/api/account/public-key/read`, `/api/access/key/set`, `/api/access/device-share/…`), for the site's pages and for
- * programs alike. The Access is the `Authorization: Bearer <token>` header, else the site's cookie (`cookieToken`),
+ * `/api/account/public-key/read`, `/api/access/key/set`), for the account site's pages and for programs alike; the
+ * paths of `ACCOUNT_KEY_PATHS` under `/api/account/key/` (read, device-share, the passkey that opens the data) go to
+ * `answerAccountKey`, the one handler of those, with the account site's Application as the product's own. The Access is `readCallerAccess`'s (a Bearer token, else the site's session cookie, `cookieNames`),
  * which then needs an Origin among `origins` (a GET without one is the site's own page): a cross-site request can't use
  * the cookie. Each route checks the way it needs with `may` (passkeys: `passkey` create or delete, after a recent
  * Authentication; keys: `account-key`), except Sign In With a Passkey, which needs none. The body is JSON, sent as plain
@@ -293,40 +248,46 @@ async function bodyOf(request: Request): Promise<Body | undefined> {
  *
  * @example
  * export const POST = async (request: Request, { params }) =>
- *   answerKeyRoute(request, { server, path: (await params).path, origins, cookieToken, clientAddress: clientAddress(request.headers) });
+ *   answerKeyRoute(request, { server, path: (await params).path, origins, cookieNames, clientAddress: clientAddress(request.headers) });
  */
 export async function answerKeyRoute(request: Request, options: KeyRouteOptions): Promise<Response> {
-  const { server, path, origins, cookieToken, clientAddress, now = Date.now() } = options;
+  const { server, path, origins, cookieNames, clientAddress, now = Date.now() } = options;
   const applicationIdentifier = options.applicationIdentifier ?? server.application.identifier;
-  const origin = request.headers.get("origin");
-  const cors: Record<string, string> =
-    origin !== null && origins.includes(origin)
-      ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", vary: "Origin" }
-      : {};
-  const answer = (result: KeyRouteResult) => {
-    const retry: Record<string, string> =
-      result.status === "refused" && result.retryAfterSeconds !== undefined
-        ? { "retry-after": String(result.retryAfterSeconds) }
-        : {};
-    return Response.json(result, {
-      status: result.status === "done" ? 200 : (STATUS[result.reason] ?? 422),
-      headers: { "cache-control": "private, no-store", ...cors, ...retry },
+  if (path[0] === "account" && path[1] === "key" && ACCOUNT_KEY_PATHS[path.slice(2).join("/")])
+    return answerAccountKey(request, {
+      server,
+      path: path.slice(2),
+      origins,
+      cookieNames,
+      applicationIdentifier,
+      parentApplicationIdentifier: applicationIdentifier,
+      clientAddress,
+      now,
     });
-  };
+  const origin = request.headers.get("origin");
+  const cors = corsHeaders(origin, origins);
+  const answer = (result: KeyRouteResult) => routeResponse(result, cors);
   const name = path.join("/");
   const route = ROUTES[name];
   if (!route || (request.method === "GET" && !name.endsWith("/read"))) return answer(refused("route"));
-  const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!bearer && cookieToken && (origin === null ? request.method !== "GET" : !origins.includes(origin)))
-    return new Response(null, { status: 403, headers: { "cache-control": "private, no-store" } });
-  const body = await bodyOf(request);
-  if (!body) return answer(INPUT);
-  let access: Access | undefined;
+  let access: Access | null = null;
   if (route.way) {
-    const token = bearer ?? cookieToken ?? "";
-    access = await readAccess(server.database, { token, applicationIdentifier, now });
-    if (!access) return answer(refused("access"));
-    const allowed = await may(server.database, { access, applicationIdentifier, ...route.way, now });
+    const caller = await readCallerAccess(request, {
+      database: server.database,
+      applicationIdentifier,
+      parentApplicationIdentifier: applicationIdentifier,
+      cookieNames,
+      now,
+    });
+    if (caller.cookie && (origin === null ? request.method !== "GET" : !origins.includes(origin)))
+      return answer(refused("origin"));
+    if (!caller.access) return answer(refused("access"));
+    access = caller.access;
+  }
+  const body = await readRouteBody(request);
+  if (!body) return answer(INPUT);
+  if (route.way) {
+    const allowed = await may(server.database, { access: access!, applicationIdentifier, ...route.way, now });
     if (!allowed.allowed) return answer(refused(allowed.reason));
   }
   return answer(await route.run({ server, access: access!, body, clientAddress, now }));

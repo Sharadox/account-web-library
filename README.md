@@ -565,16 +565,45 @@ recoveryPhraseMadeAt, passkeys: { passkeyId, authenticationMethodId, createdAt, 
   Encryption area. `/account-stored-data`: `ACCOUNT_STORED_DATA` (`StoredData[]`: every field the account system
   stores and how: `end-to-end`, `server`, `not-yet` with its reason, `none` with its reason).
 - **The routes, for pages and programs alike:** `/key-route-answer`: `answerKeyRoute(request, { server, path, origins,
-cookieToken?, clientAddress, applicationIdentifier?, now? })` answers every path of `KEY_ROUTE_PATHS` under
+cookieNames?, clientAddress, applicationIdentifier?, now? })` answers every path of `KEY_ROUTE_PATHS` under
   `/api/`: `passkey/registration/start|complete`, `passkey/authentication/start|complete` (Sign In With a Passkey
   for programs: it answers the Access token, or the next step when Required methods remain), `passkey/delete`,
-  `account/key/read|create`, `account/key/wrap/add|delete`, `account/key/recovery/set`, `account/public-key/read`
-  (without `identifier`: the caller's own), `access/key/set`, `access/device-share/read|create`. The Access is a Bearer
-  token, else the site's cookie with an Origin among `origins` (a GET read without one is the site's own page); each
+  `account/key/create`, `account/key/wrap/add|delete`, `account/key/recovery/set`, `account/public-key/read`
+  (without `identifier`: the caller's own), `access/key/set`, and `account/key/…` of `ACCOUNT_KEY_PATHS` (read,
+  device-share, the passkey that opens the data), which it hands to `answerAccountKey`. The Access is
+  `readCallerAccess`'s (a Bearer token, else the site's cookie, which needs an Origin among `origins` (a GET read without one is the site's own page); each
   route checks its way with `may` (Actions `passkey` create and delete, after a recent Authentication; `account-key`
   create, read, write, delete). Answers `{ status: "done", result }` (200) or `{ status: "refused", reason,
 retryAfterSeconds? }`: 400 input, 401 access, 403 not allowed, 404 no route, 429 with `Retry-After`, 422 otherwise;
   `private, no-store`. A site mounts one catch-all per prefix (`src/app/api/[...path]/route.ts`, or one per route).
+
+**On the domain's products** (`calendar.<domain>`, `credentials.<domain>`: sub-Applications of the account site):
+
+- `/access-caller-read`: `readCallerAccess(request, { database, applicationIdentifier, parentApplicationIdentifier,
+cookieNames?, now? })` → `{ access: Access | null, cookie }`: a Bearer token of the product's own Application, else the
+  account site's session cookie (the account chosen in `current`, else the newest signed in).
+- `/account-key-answer`: `answerAccountKey(request, { server, path, origins, cookieNames?, applicationIdentifier,
+parentApplicationIdentifier, clientAddress, now? })` for one catch-all route, `src/app/api/account/key/[...path]/route.ts`
+  (export it as `GET` and `POST`), serving `ACCOUNT_KEY_PATHS`: `read` (GET: `{ accountId, accessId, key }`),
+  `device-share/create` (POST `{ share }`), `device-share/read` (GET), `passkey/authentication/start` (POST `{
+passkeyId? }` → `{ options }`) and `passkey/authentication/verify` (POST `{ response }` → `{ passkeyId }`). Refused
+  in order 401, 404, 405 (with `Allow`), 400; a POST with the cookie needs an Origin among `origins` (403); answers
+  `private, no-store`. The server's `relyingParty` must be the domain with the product's origin among its origins:
+  `/passkey-relying-party`'s `passkeyRelyingParty({ address, name, origins? })` → `{ identifier: "sharadox.com", name,
+origins }` from any host of the domain. The account site's own `answerKeyRoute` hands these paths to it.
+- `/account-key-unlock` (browser): `unlockAccountKey({ method: "passkey" | "recovery-phrase" | "device", phrase?,
+keepUnlocked?, origin, token?, fetch? })` → `{ identifier, keypairs }` (exactly the identity
+  `createFolderClient({ identity: { kind: "account", identifier, keypairs } })` takes; the private keys are checked
+  against the public ones); `lockAccountKey({ origin })` forgets this device; failures throw `AccountKeyUnlockError`
+  with `reason` `access` | `not-set-up` | `passkey` | `phrase` | `device` | `refused`. It uses
+  `@sharadox/end-to-end-encryption-web-library` (account-key, passkey-key, recovery-phrase, device-key, device-store).
+- `/encryption-unlock`: `EncryptionUnlock({ locale, applicationOrigin, onUnlock(result) })`, the "Your Data Is Locked"
+  screen: a device kept unlocked opens at once; else Unlock With a Passkey, Use Your Recovery Phrase (24 boxes; a
+  pasted phrase fills them), Keep This Device Unlocked, and the plain warning that losing every passkey and the phrase
+  loses the data; without keys, Set Up Encryption in the account site's Encryption area on the same branch
+  (`/account-site-address`: `accountSiteAddress(origin)` → `<prefix>account.<domain>`).
+- `/route-answer`: `routeResponse`, `done`, `refused`, `ROUTE_STATUS`, `corsHeaders`, `readRouteBody`,
+  `readRouteTexts`, the pieces both answers share.
 
 For tests: `/test-passkey` (`createTestPasskey()`: a software P-256 authenticator whose attestations and assertions are
 built byte for byte, `registerTestPasskey(server, accountId, { prf?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
@@ -767,8 +796,8 @@ readAccountKey, createAccountKey, setAccountKeyRecovery, addAccountKeyPasskeyWra
 verifyPasskeyUnlock, onUnlock?, onLock? })` (`/encryption-panel`, types at `/encryption-panel/type`): the keys'
   state (set up or not, generation, the phrase's date, locked or unlocked on this device), Set Up Encryption, Unlock
   With a Passkey, Use the Recovery Phrase, New Recovery Phrase, Lock, and each passkey's "Let It Open Your Data". The
-  cryptography is `encryption` (`EncryptionFunctions`: the functions of `@sharadox/end-to-end-encryption-web-library`
-  the site passes in); without it the actions are hidden. `RecoveryPhraseDialog({ locale, applicationName, open,
+  cryptography is `@sharadox/end-to-end-encryption-web-library`'s own (`encryption`, `EncryptionFunctions`, replaces
+  it, for tests). `RecoveryPhraseDialog({ locale, applicationName, open,
 phrase, onSave, onClose })` (`/recovery-phrase-dialog`): the warning with the Application's name, "I Understand That
   <Name> Can't Recover My Data", the words (copy, download as a text file), then three of them typed back before
   saving. `StoredDataList({ locale, applicationName, fields? })` (`/stored-data-list`): what is stored, field by field,

@@ -132,11 +132,16 @@ test("while the state is on its way: both sections with skeletons, nothing to pr
   expect(screen.queryByRole("button", { name: "Set Up Encryption" })).toBeNull();
 });
 
-test("without the browser's encryption it only shows the state", async () => {
-  await act(async () => render(panel({ encryption: undefined })));
-  expect(text()).toContain("Set Up");
-  expect(text()).toContain("Generation");
-  expect(screen.queryByRole("button", { name: "Unlock With a Passkey" })).toBeNull();
+test("by default the keys are made in the browser by end-to-end-encryption-web-library itself", async () => {
+  const createAccountKey = vi.fn().mockResolvedValue(null);
+  await act(async () => render(panel({ state: Promise.resolve(notSetUp), encryption: undefined, createAccountKey })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Set Up Encryption" })));
+  const dialog = screen.getByRole("dialog");
+  // A real 24-word BIP39 phrase.
+  expect(within(dialog).queryAllByRole("listitem")).toHaveLength(0);
+  await act(async () => fireEvent.click(within(dialog).getByRole("checkbox")));
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Show the Words" })));
+  expect(within(dialog).getAllByRole("listitem")).toHaveLength(24);
 });
 
 test("Set Up Encryption: the phrase's dialog first, then the keys are made, wrapped and saved; it then shows unlocked", async () => {

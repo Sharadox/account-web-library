@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 
 ## 0.33.0
 
-Passkey sign-in (Sign In With a Passkey without an Identifier, and passkeys among an account's methods), the Passkeys card, the Encryption area (keys, passkeys that open the data, the recovery phrase, what is stored and how), the key routes (answerKeyRoute), passkeys and encryption in the data download, and the passkey and public-key limits in AccountLimits.
+Passkey sign-in (Sign In With a Passkey without an Identifier, and passkeys among an account's methods), the Passkeys card, the Encryption area (keys, passkeys that open the data, the recovery phrase, what is stored and how), the key routes (answerKeyRoute, which hands `account/key/…` to answerAccountKey), passkeys and encryption in the data download, and the passkey and public-key limits in AccountLimits. For the domain's products: answerAccountKey (one catch-all `/api/account/key/[...path]`), readCallerAccess, unlockAccountKey and lockAccountKey (in the browser, with end-to-end-encryption-web-library), the EncryptionUnlock screen, passkeyRelyingParty (the registrable domain, so one passkey works on every product) and accountSiteAddress. The Encryption area now uses end-to-end-encryption-web-library itself.
 
 ## 0.32.0
 

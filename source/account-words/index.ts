@@ -436,6 +436,41 @@ export const ACCOUNT_WORDS = {
     },
     passkeyAdded: { en: "That passkey now opens your data.", pt: "Essa chave de acesso já abre os seus dados." },
   },
+  unlock: {
+    title: { en: "Your Data Is Locked", pt: "Os Seus Dados Estão Bloqueados" },
+    text: {
+      en: "Your data here is encrypted so only you can read it. Open it on this device with a passkey or your recovery phrase.",
+      pt: "Os seus dados aqui estão encriptados para que só você os possa ler. Abra-os neste dispositivo com uma chave de acesso ou a sua frase de recuperação.",
+    },
+    lossWarning: {
+      en: "If you lose every passkey and your recovery phrase, your data is lost for good: nobody can open it again, not even us.",
+      pt: "Se perder todas as chaves de acesso e a sua frase de recuperação, os seus dados perdem-se para sempre: ninguém os volta a abrir, nem nós.",
+    },
+    keepUnlocked: { en: "Keep This Device Unlocked", pt: "Manter Este Dispositivo Desbloqueado" },
+    keepUnlockedText: {
+      en: "Only on a device that is yours: it opens your data by itself until you lock it or sign out.",
+      pt: "Só num dispositivo que seja seu: abre os seus dados sozinho até o bloquear ou terminar a sessão.",
+    },
+    checking: { en: "Checking This Device…", pt: "A Verificar Este Dispositivo…" },
+    phraseTitle: { en: "Your Recovery Phrase", pt: "A Sua Frase de Recuperação" },
+    phraseText: {
+      en: "Type your 24 words in order, one in each box. Pasting the whole phrase in the first box fills them all.",
+      pt: "Escreva as suas 24 palavras por ordem, uma em cada caixa. Colar a frase inteira na primeira caixa preenche-as todas.",
+    },
+    notSetUpTitle: { en: "Encryption Isn't Set Up Yet", pt: "A Encriptação Ainda Não Está Configurada" },
+    notSetUpText: {
+      en: "Before you keep data here, set up the key that locks it, in your Account's Encryption area. It takes a minute.",
+      pt: "Antes de guardar dados aqui, configure a chave que os tranca, na área Encriptação da sua Conta. Demora um minuto.",
+    },
+    signedOut: {
+      en: "Sign in to open your data.",
+      pt: "Inicie sessão para abrir os seus dados.",
+    },
+    passkeyFailed: {
+      en: "Your passkey didn't open your data. Try again, or use your recovery phrase.",
+      pt: "A sua chave de acesso não abriu os seus dados. Tente novamente, ou use a sua frase de recuperação.",
+    },
+  },
   stored: {
     endToEnd: { en: "End-to-End Encrypted", pt: "Encriptado Ponta a Ponta" },
     endToEndText: {

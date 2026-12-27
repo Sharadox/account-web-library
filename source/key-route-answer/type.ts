@@ -13,8 +13,8 @@ export interface KeyRouteOptions {
    * included); a request with a Bearer token needs none.
    */
   origins: readonly string[];
-  /** The Access token of the site's own cookie, when the request carries one (the site reads its cookie names). */
-  cookieToken?: string;
+  /** The site's session cookies on this environment (`readCallerAccess`): `access` and `current`. */
+  cookieNames?: { access: string; current: string } | undefined;
   /** The visitor's address (`clientAddress(request.headers)`), for the passkey sign-in's limit. */
   clientAddress: string;
   /** The Application whose Accesses and Actions decide (default: the server's own). */

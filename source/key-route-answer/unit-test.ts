@@ -24,6 +24,7 @@ beforeEach(async () => {
 afterEach(() => test_.close());
 
 const ORIGIN = "https://account.example.com";
+const COOKIE_NAMES = { access: "__Secure-access", current: "__Secure-access-current" };
 
 const call = async (
   path: string,
@@ -39,6 +40,7 @@ const call = async (
   const headers: Record<string, string> = {};
   if (token) headers.authorization = `Bearer ${token}`;
   if (origin) headers.origin = origin;
+  if (cookie) headers.cookie = `${COOKIE_NAMES.access}=${cookie}`;
   const request = new Request(`https://account.example.com/api/${path}${query}`, {
     method,
     headers,
@@ -50,13 +52,13 @@ const call = async (
     server: test_.server,
     path: path.split("/"),
     origins: [ORIGIN],
-    cookieToken: cookie,
+    cookieNames: COOKIE_NAMES,
     clientAddress: "192.0.2.1",
   });
   return {
     status: response.status,
     headers: response.headers,
-    body: response.status === 403 && !response.headers.get("content-type") ? null : await response.json(),
+    body: await response.json(),
   };
 };
 
@@ -67,15 +69,18 @@ test("every route the sites mount, under /api", () => {
     "passkey/authentication/start",
     "passkey/authentication/complete",
     "passkey/delete",
-    "account/key/read",
     "account/key/create",
     "account/key/wrap/add",
     "account/key/wrap/delete",
     "account/key/recovery/set",
     "account/public-key/read",
     "access/key/set",
-    "access/device-share/read",
-    "access/device-share/create",
+    // answerAccountKey's, the same handler every product mounts at /api/account/key/[...path].
+    "account/key/read",
+    "account/key/device-share/create",
+    "account/key/device-share/read",
+    "account/key/passkey/authentication/start",
+    "account/key/passkey/authentication/verify",
   ]);
 });
 
@@ -84,27 +89,31 @@ test("an unknown route, no Access, a cookie without its origin, and a body that 
     status: 404,
     body: { status: "refused", reason: "route" },
   });
-  expect(await call("account/key/read", undefined, { token: null })).toMatchObject({
-    status: 401,
-    body: { reason: "access" },
-  });
-  expect(await call("account/key/read", undefined, { token: "nope" })).toMatchObject({ status: 401 });
-  expect(await call("account/key/read", undefined, { token: null, cookie: ana.token })).toMatchObject({
+  const read = "account/public-key/read";
+  expect(await call(read, undefined, { token: null })).toMatchObject({ status: 401, body: { reason: "access" } });
+  expect(await call(read, undefined, { token: "nope" })).toMatchObject({ status: 401 });
+  expect(await call(read, undefined, { token: null, cookie: ana.token })).toMatchObject({
     status: 403,
-    body: null,
+    body: { reason: "origin" },
   });
   expect(
-    await call("account/key/read", undefined, { token: null, cookie: ana.token, origin: "https://elsewhere.example" }),
+    await call(read, undefined, { token: null, cookie: ana.token, origin: "https://elsewhere.example" }),
   ).toMatchObject({ status: 403 });
-  const cookied = await call("account/key/read", undefined, { token: null, cookie: ana.token, origin: ORIGIN });
-  expect(cookied).toMatchObject({ status: 200, body: { status: "done", result: { key: null } } });
+  const cookied = await call(read, undefined, { token: null, cookie: ana.token, origin: ORIGIN });
+  expect(cookied).toMatchObject({ status: 200, body: { status: "done", result: { publicKey: null } } });
   expect(cookied.headers.get("access-control-allow-origin")).toBe(ORIGIN);
   expect(cookied.headers.get("access-control-allow-credentials")).toBe("true");
   expect(cookied.headers.get("cache-control")).toBe("private, no-store");
   // A read through GET with the cookie and no Origin is the site's own page.
-  expect(await call("account/key/read", undefined, { token: null, cookie: ana.token, method: "GET" })).toMatchObject({
+  expect(await call(read, undefined, { token: null, cookie: ana.token, method: "GET" })).toMatchObject({
     status: 200,
   });
+  // The account's keys themselves go to answerAccountKey, with the account site's Application as the product's.
+  expect(await call("account/key/read", undefined, { token: null, cookie: ana.token, method: "GET" })).toMatchObject({
+    status: 200,
+    body: { result: { accountId: ana.accountId, accessId: ana.accessId, key: null } },
+  });
+  expect(await call("account/key/read")).toMatchObject({ status: 405 });
   expect(await call("account/key/create", "{not json")).toMatchObject({ status: 400, body: { reason: "input" } });
   expect(await call("account/key/create", [])).toMatchObject({ status: 400, body: { reason: "input" } });
   expect(await call("account/key/create", undefined, { method: "GET" })).toMatchObject({ status: 404 });
@@ -278,8 +287,8 @@ test("the account's keys: create, read, wraps, a new recovery wrap, and public k
     status: 422,
     body: { reason: "invalid" },
   });
-  const read = await call("account/key/read", undefined, { method: "GET" });
-  expect(read.body.result.key).toMatchObject({ generation: 1, passkeyWraps: [{ passkeyId, salt, wrappedKey }] });
+  const keyRead = await call("account/key/read", undefined, { method: "GET" });
+  expect(keyRead.body.result.key).toMatchObject({ generation: 1, passkeyWraps: [{ passkeyId, salt, wrappedKey }] });
   expect(await call("account/key/recovery/set", { wrappedKey: testSealed("recovery", 48, 8) })).toMatchObject({
     status: 200,
   });
@@ -327,11 +336,12 @@ test("an Access's own public keys (an artificial intelligence's only) and its de
     status: 422,
     body: { reason: "type" },
   });
-  expect(await call("access/device-share/read")).toMatchObject({ body: { result: { share: null } } });
+  const deviceRead = () => call("account/key/device-share/read", undefined, { method: "GET" });
+  expect(await deviceRead()).toMatchObject({ body: { result: { share: null } } });
   const share = TEST_ACCOUNT_KEY.salt;
-  expect(await call("access/device-share/create", { share })).toMatchObject({ status: 200 });
-  expect(await call("access/device-share/create", { share: "x" })).toMatchObject({ status: 422 });
-  expect(await call("access/device-share/read")).toMatchObject({ body: { result: { share } } });
+  expect(await call("account/key/device-share/create", { share })).toMatchObject({ status: 200 });
+  expect(await call("account/key/device-share/create", { share: "x" })).toMatchObject({ status: 422 });
+  expect(await deviceRead()).toMatchObject({ body: { result: { share } } });
 });
 
 test("every route refuses a body without its values, and a passkey route without a relying party", async () => {
@@ -342,7 +352,6 @@ test("every route refuses a body without its values, and a passkey route without
     "account/key/wrap/delete",
     "account/key/recovery/set",
     "access/key/set",
-    "access/device-share/create",
   ])
     expect(await call(path, { passkeyId: 1 }), path).toMatchObject({ status: 400, body: { reason: "input" } });
   const withoutParty = { ...test_.server, relyingParty: undefined };
@@ -365,7 +374,7 @@ test("encryption set up with the passkey just used wraps the key for it at once;
   expect(
     await call("account/key/create", { ...TEST_ACCOUNT_SETUP, passkeyWrap: { passkeyId, salt, wrappedKey } }),
   ).toMatchObject({ status: 200 });
-  expect((await call("account/key/read")).body.result.key.passkeyWraps).toEqual([
+  expect((await call("account/key/read", undefined, { method: "GET" })).body.result.key.passkeyWraps).toEqual([
     expect.objectContaining({ passkeyId }),
   ]);
   test_.server.limits = { difficulty: 1, passkeyAuthenticationsPerAddress: { capacity: 1, refillPerSecond: 1 / 30 } };

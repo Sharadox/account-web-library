@@ -184,3 +184,14 @@ test("the words naming the Application fill in its name, in every language", () 
     "Compreendo Que Luis Pires Decor Não Pode Recuperar os Meus Dados",
   );
 });
+
+test("the locked screen of a product: its words, in Title Case where they name, and the plain warning", () => {
+  const { unlock } = ACCOUNT_WORDS;
+  expect(unlock.title).toEqual({ en: "Your Data Is Locked", pt: "Os Seus Dados Estão Bloqueados" });
+  expect(unlock.keepUnlocked).toEqual({ en: "Keep This Device Unlocked", pt: "Manter Este Dispositivo Desbloqueado" });
+  expect(unlock.notSetUpTitle.en).toBe("Encryption Isn't Set Up Yet");
+  expect(unlock.lossWarning.en).toBe(
+    "If you lose every passkey and your recovery phrase, your data is lost for good: nobody can open it again, not even us.",
+  );
+  for (const words of Object.values(unlock)) expect(Object.keys(words).sort()).toEqual(["en", "pt"]);
+});

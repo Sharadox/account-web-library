@@ -1,4 +1,14 @@
 "use client";
+import { createAccount } from "@sharadox/end-to-end-encryption-web-library/account-key";
+import {
+  unwrapAccountKeyWithPasskey,
+  wrapAccountKeyWithPasskey,
+} from "@sharadox/end-to-end-encryption-web-library/passkey-key";
+import {
+  createRecoveryPhrase,
+  unwrapAccountKeyWithRecoveryPhrase,
+  wrapAccountKeyWithRecoveryPhrase,
+} from "@sharadox/end-to-end-encryption-web-library/recovery-phrase";
 import { Suspense, use, useState, type ReactNode } from "react";
 import { Icon } from "@sharadox/icon-web-library/icon";
 import { Button } from "@sharadox/interface-web-library/button";
@@ -13,6 +23,7 @@ import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import type {
   EncryptionAccount,
+  EncryptionFunctions,
   EncryptionPanelProperties,
   EncryptionScreenPasskey,
   EncryptionScreenState,
@@ -23,6 +34,16 @@ import { useScreenAction } from "@sharadox/account-web-library/screen-action";
 import styles from "./index.module.scss";
 
 const W = ACCOUNT_WORDS.encryption;
+
+/** The browser's end-to-end encryption, from end-to-end-encryption-web-library itself. */
+const END_TO_END_ENCRYPTION: EncryptionFunctions = {
+  createAccount,
+  createRecoveryPhrase,
+  wrapAccountKeyWithRecoveryPhrase,
+  unwrapAccountKeyWithRecoveryPhrase,
+  wrapAccountKeyWithPasskey,
+  unwrapAccountKeyWithPasskey,
+};
 const S = ACCOUNT_WORDS.section;
 const T = ACCOUNT_WORDS.sectionText;
 
@@ -135,8 +156,8 @@ interface Changes {
  * generation, when the recovery phrase was made, whether this device is unlocked, and the actions the state allows (Set
  * Up Encryption, Unlock With a Passkey, Use Your Recovery Phrase, Make a New Recovery Phrase, Lock This Device). **Passkeys
  * That Open Your Data**: each passkey and whether it opens the data, with Let It Open Your Data for one whose device
- * could. Every key is made, wrapped and opened in the browser by `encryption` (end-to-end-encryption-web-library's
- * functions, given by the site; without it only the state shows): the server gets wraps and public keys only. The
+ * could. Every key is made, wrapped and opened in the browser by end-to-end-encryption-web-library (`encryption`
+ * replaces its functions, for tests): the server gets wraps and public keys only. The
  * recovery phrase goes through `RecoveryPhraseDialog` (its warning, the box to check, three words typed back) before
  * anything is saved. The opened account key stays in this page's memory (`onUnlock`, `onLock`). Changes show at once and
  * go back if refused, each with a notification.
@@ -149,7 +170,7 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
     locale,
     applicationName,
     state,
-    encryption,
+    encryption = END_TO_END_ENCRYPTION,
     readAccountKey,
     createAccountKey,
     setAccountKeyRecovery,
@@ -215,7 +236,7 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
       if (!wrap) return refuse("passkey-cannot-open");
       let accountKey: Uint8Array;
       try {
-        accountKey = await encryption!.unwrapAccountKeyWithPasskey({ ...wrap, prfOutput: proof.prfOutput, accountId });
+        accountKey = await encryption.unwrapAccountKeyWithPasskey({ ...wrap, prfOutput: proof.prfOutput, accountId });
       } catch {
         return refuse("passkey-cannot-open");
       }
@@ -232,7 +253,7 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
       return setTypedError(explainRefusal(key, locale));
     }
     try {
-      const accountKey = await encryption!.unwrapAccountKeyWithRecoveryPhrase({
+      const accountKey = await encryption.unwrapAccountKeyWithRecoveryPhrase({
         wrappedKey: key.recoveryWrappedKey!,
         phrase: typed,
         accountId,
@@ -258,8 +279,8 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
     const before = changes.keys;
     try {
       if (purpose === "set-up") {
-        const made = await encryption!.createAccount({ accountId });
-        const recoveryWrappedKey = await encryption!.wrapAccountKeyWithRecoveryPhrase({
+        const made = await encryption.createAccount({ accountId });
+        const recoveryWrappedKey = await encryption.wrapAccountKeyWithRecoveryPhrase({
           accountKey: made.account.accountKey,
           phrase: words,
           accountId,
@@ -277,7 +298,7 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
         onUnlock?.(made.account);
         return true;
       }
-      const wrappedKey = await encryption!.wrapAccountKeyWithRecoveryPhrase({
+      const wrappedKey = await encryption.wrapAccountKeyWithRecoveryPhrase({
         accountKey: account!.accountKey,
         phrase: words,
         accountId,
@@ -299,7 +320,7 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
       const proof = await ceremony(passkeyId);
       if (!proof) return;
       if (proof.passkeyId !== passkeyId) return refuse("passkey-cannot-open");
-      const wrap = await encryption!.wrapAccountKeyWithPasskey({
+      const wrap = await encryption.wrapAccountKeyWithPasskey({
         accountKey: account!.accountKey,
         prfOutput: proof.prfOutput,
         accountId,
@@ -311,18 +332,18 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
     });
 
   const startPhrase = (purpose: "set-up" | "new", accountId: string) =>
-    setPhrase({ words: encryption!.createRecoveryPhrase(), purpose, accountId });
+    setPhrase({ words: encryption.createRecoveryPhrase(), purpose, accountId });
 
   const keys = (shown: EncryptionScreenState) => {
     const unlocked = account !== null;
     let actions: ReactNode = null;
-    if (encryption && !shown.setUp)
+    if (!shown.setUp)
       actions = (
         <Button icon="lock" onClick={() => startPhrase("set-up", shown.accountId)}>
           {say(W.setUpEncryption, locale)}
         </Button>
       );
-    else if (encryption && unlocked)
+    else if (unlocked)
       actions = (
         <ButtonGroup wrap>
           <Button look="secondary" icon="refresh" onClick={() => startPhrase("new", shown.accountId)}>
@@ -333,7 +354,7 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
           </Button>
         </ButtonGroup>
       );
-    else if (encryption)
+    else
       actions = (
         <ButtonGroup wrap>
           <Button
@@ -369,7 +390,6 @@ export function EncryptionPanel(properties: EncryptionPanelProperties) {
                 locale={locale}
                 passkey={passkey}
                 action={
-                  encryption &&
                   account &&
                   passkey.prf &&
                   !passkey.opensData && (

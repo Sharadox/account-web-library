@@ -79,7 +79,7 @@ export interface EncryptionPanelProperties {
   applicationName: string;
   /** The keys' state, read on the server, on its way. */
   state: Promise<EncryptionScreenState>;
-  /** The browser's end-to-end encryption; without it, the area only shows the state (no action). */
+  /** The browser's end-to-end encryption (default: end-to-end-encryption-web-library's own functions; tests pass fakes). */
   encryption?: EncryptionFunctions;
   /** The server action around `readAccountKey` (what the client unlocks), or refused. */
   readAccountKey: () => Promise<AccountKey | ScreenRefusal>;

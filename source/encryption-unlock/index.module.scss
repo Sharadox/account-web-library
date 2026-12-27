@@ -1,0 +1,38 @@
+@use "style/account" as *;
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  p {
+    margin: 0;
+  }
+}
+.warning {
+  color: $text;
+  font-weight: 600;
+}
+.words {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.phrase {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  legend {
+    padding: 0;
+    color: $text;
+    font-weight: 600;
+  }
+  p {
+    color: $soft;
+  }
+}
