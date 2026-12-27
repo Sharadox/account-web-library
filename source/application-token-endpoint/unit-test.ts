@@ -142,6 +142,7 @@ test("gives a confidential Application its own short Access for client_credentia
       applicationId,
       type: "application",
       authorizations: [],
+      noAction: true,
       expiresAt: new Date(1_000 + 3_600_000),
     }),
   );

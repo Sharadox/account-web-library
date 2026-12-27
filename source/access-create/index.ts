@@ -13,7 +13,8 @@ import { wayTables } from "@sharadox/account-web-library/way";
  * Authorizations; Create Access makes one of any type, chosen by its creator, with ways of Actions listed, with or
  * without an expiration. The type only identifies the Access (and can be switched later, `setAccessType`): Roles and
  * its specific Authorizations decide what it may do. Every Access belongs to exactly one Application and works only there (its
- * specific Authorizations are that Application's). Throws when an Authorization names a way its Action doesn't have.
+ * specific Authorizations are that Application's); one made with `noAction` (an Application's own, from
+ * `client_credentials`) may do no Action at all. Throws when an Authorization names a way its Action doesn't have.
  *
  * @example
  * const { token } = await createAccess(database, {
@@ -32,6 +33,7 @@ export function createAccess(
     authorizations = [],
     applicationId,
     authenticatedAt = null,
+    noAction = false,
     now = Date.now(),
   }: AccessCreate,
 ): Promise<CreatedAccess> {
@@ -54,6 +56,7 @@ export function createAccess(
       .execute();
     if (expiresAt)
       await transaction.insertInto("access_expiry").values({ access_id: access.id, expires_at: expiresAt }).execute();
+    if (noAction) await transaction.insertInto("access_no_action").values({ access_id: access.id }).execute();
     if (authenticatedAt)
       await transaction
         .insertInto("access_authentication")

@@ -435,7 +435,11 @@ accessId }`).
   client secret by Basic or form, PKCE always); or, for `grant_type=client_credentials` (a confidential Application's
   key and secret, Basic or form), the Application's own Access (type `application`, for its owner's account, in that
   Application alone) as `{ access_token, token_type: "Bearer", expires_in: 3600 }`
-  (`CLIENT_CREDENTIALS_LIFETIME_SECONDS`); a `scope` is refused (`invalid_scope`).
+  (`CLIENT_CREDENTIALS_LIFETIME_SECONDS`); a `scope` is refused (`invalid_scope`). **client_credentials tokens only
+  send Communications for now; scoped tokens later:** the Access is marked as doing no Action at all
+  (`access_no_action`, `createAccess`'s `noAction`, `Access.noAction`), so `may` refuses it every Action whatever its
+  owner's Roles (the key routes, `answerAccountKey`, the product's own routes), introspection answers it
+  `{ active: false }`, and it is never a person's sign-in (type `application`, never in a session cookie).
 - `/access-introspection`: `handleAccessIntrospection(server, request, { clientAddress })` → RFC 7662 (`active`,
   `sub`, `exp`, `client_id`), for the Application's own secret and only that Application's Accesses.
 - `/application-credential` `readApplicationCredential(headers, form)`; `/application-request-limit`

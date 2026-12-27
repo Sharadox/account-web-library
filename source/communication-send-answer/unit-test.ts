@@ -158,6 +158,13 @@ test("refuses without a valid Bearer token of the product's own Application", as
     applicationId: calendarId,
   });
   expect(await send(reminder(), { bearer: someone })).toMatchObject(access);
+  // Even the owner's own Application Access, unless it is the one client_credentials gives (it may do no Action).
+  const { token: ownerAccess } = await createAccess(context.server.database, {
+    type: "application",
+    accountId: owner,
+    applicationId: calendarId,
+  });
+  expect(await send(reminder(), { bearer: ownerAccess })).toMatchObject(access);
   expect(context.communications).toEqual([]);
 });
 

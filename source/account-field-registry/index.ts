@@ -58,6 +58,7 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, keyof typeof KINDS
   access_expiry: { access_id: "link", expires_at: "time" },
   access_human: { access_id: "link" },
   access_key: { access_id: "link", encryption_public_key: "public-key", signing_public_key: "public-key" },
+  access_no_action: { access_id: "link" },
   account: { name: "server" },
   account_activity: { account_id: "link", active_on: "time" },
   account_avatar: { account_id: "link", file_id: "link" },

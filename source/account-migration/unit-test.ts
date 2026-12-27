@@ -18,6 +18,7 @@ import {
   migrateAccount,
 } from "@sharadox/account-web-library/account-migration";
 import { asActor, readActor } from "@sharadox/account-web-library/actor";
+import { createAccess } from "@sharadox/account-web-library/access-create";
 import {
   createTestAction,
   createTestApplication,
@@ -151,6 +152,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "access_expiry",
     "access_human",
     "access_key",
+    "access_no_action",
     "account",
     "account_activity",
     "account_avatar",
@@ -3235,7 +3237,7 @@ test("every migration keeps the SQL it was applied with, or a code migration its
     "0018-role-identifier-global": "ed04752e0f887a39c0fc51202adc27662023b8356015cc7888ddc18039dcf709",
     "0019-passkey-and-account-key": "b016ff01d9c433bcda4789c0d4f9c4fba8c158d90c2681da0a41abb00101ae9b",
     "0020-field-encryption": "code:1",
-    "0021-declared-communication": "cc1acf1138579c30781ac2b40c59fd1d29f9011335817b2b966c87d4c189359c",
+    "0021-declared-communication": "2164870d2e1aa18bfeb9bf8040cc3132a9179621bd5f0f80cad797d3c42baa85",
   });
 });
 
@@ -3785,4 +3787,16 @@ test("0021: a Communication is declared by at most one Application, and goes wit
   await declare(credentials);
   await database.deleteFrom("communication").where("id", "=", communicationId).execute();
   expect(await database.selectFrom("declared_communication").select("id").execute()).toEqual([]);
+});
+
+test("0021: an Access may be marked as doing no Action at all (an Application's own, from client_credentials), going with it", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const applicationId = await createTestApplication(database, ana.accountId, "calendar");
+  const { accessId } = await createAccess(database, { type: "application", accountId: ana.accountId, applicationId });
+  const mark = () => database.insertInto("access_no_action").values({ access_id: accessId }).execute();
+  await mark();
+  expect(await failure(mark)).toBe("access_no_action_access_id_key");
+  await database.deleteFrom("access").where("id", "=", accessId).execute();
+  expect(await database.selectFrom("access_no_action").select("id").execute()).toEqual([]);
 });

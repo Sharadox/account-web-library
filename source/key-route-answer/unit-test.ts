@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { serverApplicationId, setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { answerKeyRoute, KEY_ROUTE_PATHS } from "@sharadox/account-web-library/key-route-answer";
+import { createApplicationSecret } from "@sharadox/account-web-library/application-secret";
+import { handleApplicationTokenRequest } from "@sharadox/account-web-library/application-token-endpoint";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { TEST_ACCOUNT_KEY, TEST_ACCOUNT_SETUP, testSealed } from "@sharadox/account-web-library/test-account-key";
 import { signInByEmail } from "@sharadox/account-web-library/test-authentication";
@@ -430,4 +432,33 @@ test("encryption set up with the passkey just used wraps the key for it at once;
     call("passkey/authentication/start", { solution: await createTestSolution(test_.server) }, { token: null });
   await start();
   expect(await start()).toMatchObject({ status: 429, body: { reason: "rate-limit", retryAfterSeconds: 30 } });
+});
+
+test("an Application's own client_credentials token opens none of the account's keys, not even its owner's", async () => {
+  const { database } = test_.server;
+  const applicationId = await serverApplicationId(test_.server);
+  const { owner_account_id: owner } = await database
+    .selectFrom("application")
+    .select("owner_account_id")
+    .where("id", "=", applicationId)
+    .executeTakeFirstOrThrow();
+  const secret = await createApplicationSecret(database, { actorAccountId: owner, applicationId: applicationId });
+  if (!secret.created) throw new Error(secret.reason);
+  const response = await handleApplicationTokenRequest(
+    test_.server,
+    new Request("https://account.example.com/api/oauth/token", {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: `Basic ${Buffer.from(`example:${secret.secret}`).toString("base64")}`,
+      },
+      body: "grant_type=client_credentials",
+    }),
+    { clientAddress: "192.0.2.1" },
+  );
+  const { access_token: token } = (await response.json()) as { access_token: string };
+  const refused = { status: 403, body: { status: "refused", reason: "authorization" } };
+  expect(await call("account/key/read", undefined, { token, method: "GET" })).toMatchObject(refused);
+  for (const path of ["account/public-key/read", "passkey/registration/start", "account/key/create"])
+    expect(await call(path, {}, { token })).toMatchObject(refused);
 });

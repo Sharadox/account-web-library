@@ -18,7 +18,8 @@ export const CLIENT_CREDENTIALS_LIFETIME_SECONDS = 3600;
 
 /**
  * `client_credentials` (RFC 6749, 4.4): a confidential Application, by its key and secret, gets an Access of its own
- * (type `application`) for its owner's account, in itself alone, for an hour. Scopes aren't given this way.
+ * (type `application`) for its owner's account, in itself alone, for an hour, that may do no Action at all
+ * (`noAction`): for now it only sends Communications (`answerCommunicationSend`). Scopes aren't given this way.
  */
 async function grantClientCredentials(
   server: AccountServer,
@@ -50,6 +51,7 @@ async function grantClientCredentials(
     accountId: application.owner_account_id,
     applicationId: application.id,
     expiresAt: new Date(now + CLIENT_CREDENTIALS_LIFETIME_SECONDS * 1000),
+    noAction: true,
     now,
   });
   return oauthResponse({ access_token: token, token_type: "Bearer", expires_in: CLIENT_CREDENTIALS_LIFETIME_SECONDS });

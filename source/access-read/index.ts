@@ -31,6 +31,7 @@ export async function readAccess(
     .leftJoin("account_activity", "account_activity.account_id", "access.account_id")
     .leftJoin("access_expiry", "access_expiry.access_id", "access.id")
     .leftJoin("access_authentication", "access_authentication.access_id", "access.id")
+    .leftJoin("access_no_action", "access_no_action.access_id", "access.id")
     .select(sql<boolean>`coalesce(account_activity.active_on >= ${activityDay(now)}::date, false)`.as("active_today"))
     .select([
       "access.id",
@@ -38,6 +39,7 @@ export async function readAccess(
       "access.created_at",
       "access_expiry.expires_at",
       "access_authentication.authenticated_at",
+      "access_no_action.id as no_action",
       "access.application_id",
       accessTypeOf("access.id").as("type"),
     ])
@@ -61,6 +63,7 @@ export async function readAccess(
     authorizations: await readAccessAuthorizations(database, row.id),
     applicationId: row.application_id,
     type: row.type,
+    ...(row.no_action === null ? {} : { noAction: true as const }),
   };
 }
 

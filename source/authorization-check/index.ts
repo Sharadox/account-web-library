@@ -16,7 +16,7 @@ const NO_ID = "00000000-0000-7000-8000-000000000000";
 /**
  * Whether an Access may do a way of an Action, in order:
  * 1. the Action exists in the Application, in that way (`action`);
- * 2. the Access belongs to that Application, or it is a person's sign-in (`human`) of its parent when the Application
+ * 2. the Access may do Actions at all (not `noAction`: an Application's own from `client_credentials`), belongs to that Application, or it is a person's sign-in (`human`) of its parent when the Application
  *    is a sub-Application (one sign-in on the domain's account site works on every application of the domain; an
  *    artificial-intelligence or Application Access works only in its own), and if it has specific Authorizations the
  *    way is among them (`authorization`);
@@ -132,6 +132,8 @@ export async function mayEach(
   return ways.map(({ way }, index): AuthorizationAnswer => {
     const action = found[index];
     if (!action) return { allowed: false, reason: "action" };
+    // An Application's own Access from client_credentials does no Action, whatever its account's Roles.
+    if (access.noAction) return { allowed: false, reason: "authorization" };
     const ownApplication = access.applicationId === action.application_id;
     const signedInOnParent = access.type === "human" && access.applicationId === action.parent_application_id;
     if (!ownApplication && !signedInOnParent) return { allowed: false, reason: "authorization" };

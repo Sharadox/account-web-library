@@ -1213,7 +1213,8 @@ const passkeyAndAccountKeyMigration = `
  * 0021: the Communications an Application declares (a sub-Application's, set up by `setUpSubApplication`): each
  * declared by at most one Application, the only one that may send it through the account site
  * (`answerCommunicationSend`). Its words live in internationalization, never here; the link goes with the
- * Communication or the Application.
+ * Communication or the Application. And the Accesses that may do no Action at all (`access_no_action`, a presence
+ * table): an Application's own from `client_credentials`, which only sends Communications, never taken for its owner.
  */
 const declaredCommunicationMigration = `
       create table declared_communication (
@@ -1224,6 +1225,7 @@ const declaredCommunicationMigration = `
       );
       create index declared_communication_application on declared_communication (application_id);
       select audit_columns('declared_communication');
+      ${createTypeTable("access_no_action", "access")}
 `;
 
 /**

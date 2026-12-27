@@ -143,7 +143,7 @@ async function readCallingApplication(server: AccountServer, request: Request, n
   if (!row) return undefined;
   // The Access's own checks (expiry, its Application): the same as every Bearer token's.
   const access = await readAccess(server.database, { token, applicationIdentifier: row.identifier, now });
-  if (!access || access.type !== "application" || access.accountId !== row.owner_account_id) return undefined;
+  if (!access?.noAction || access.type !== "application" || access.accountId !== row.owner_account_id) return undefined;
   return { id: access.applicationId, identifier: row.identifier, parentId: row.parent_application_id };
 }
 
