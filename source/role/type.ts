@@ -17,8 +17,8 @@ export type RoleCreate =
   | { created: true; roleId: string }
   | { created: false; reason: "owner" | "defined-identifier-invalid" | "defined-identifier-taken" | "index" };
 
-/** What deleting a Role came to (`index`: the Index Role goes only with its Application). */
-export type RoleDelete = { deleted: true } | { deleted: false; reason: "owner" | "none" | "index" };
+/** What deleting a Role came to (`index`: the Index Role goes only with its Application; `entry`: nor does its entry Role). */
+export type RoleDelete = { deleted: true } | { deleted: false; reason: "owner" | "none" | "index" | "entry" };
 
 /** What linking a Role to a way came to (`none`: no such Role, Action or way of it). */
 export type RoleActionSet = { set: true } | { set: false; reason: "owner" | "none" };

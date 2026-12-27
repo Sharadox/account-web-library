@@ -183,6 +183,10 @@ export async function findOrCreateIndexRole(
 const isIndexRole = async (database: Kysely<AccountDatabase>, id: string) =>
   (await database.selectFrom("role_index").select("id").where("role_id", "=", id).executeTakeFirst()) !== undefined;
 
+/** Whether a Role is its Application's entry Role (`role_entry`: the accounts let in while it is closed). */
+const isEntryRole = async (database: Kysely<AccountDatabase>, id: string) =>
+  (await database.selectFrom("role_entry").select("id").where("role_id", "=", id).executeTakeFirst()) !== undefined;
+
 /**
  * Creates a Role of an Application (only the owner). The Index Role is made with the Application.
  *
@@ -207,7 +211,8 @@ export async function createRole(
 }
 
 /**
- * Deletes a Role (only the owner; never the Index Role): the accounts given it, by hand or by a Punishment, lose
+ * Deletes a Role (only the owner; never the Index Role, `index`, nor the entry Role, `entry`: deleting it would shut
+ * a closed Application's owner out until its next set-up): the accounts given it, by hand or by a Punishment, lose
  * what it permitted and prohibited.
  *
  * @example
@@ -221,6 +226,7 @@ export async function deleteRole(
   const id = await roleId(database, actor.applicationId, identifier);
   if (id === undefined) return { deleted: false, reason: "none" };
   if (await isIndexRole(database, id)) return { deleted: false, reason: "index" };
+  if (await isEntryRole(database, id)) return { deleted: false, reason: "entry" };
   await database.deleteFrom("role").where("id", "=", id).execute();
   return { deleted: true };
 }

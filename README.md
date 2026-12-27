@@ -164,7 +164,7 @@ Role, one per Application, as `role_index`).
   (`application.owner_account_id`) on every branch and, off `index`, its preview accounts (the test accounts), both
   given the Role by every set-up. Accounts made later (sign-up) never get it by themselves.
 - **Letting others in:** the owner gives them the Role `<rolePrefix>-entry` through Roles (`role/member/add`,
-  `addAccountRole`); taking it away (`removeAccountRole`) shuts them out again. A Punishment giving it in force lets in
+  `addAccountRole`); taking it away (`removeAccountRole`) shuts them out again. The entry Role itself can't be deleted (`deleteRole` refuses `entry`), so the owner is never shut out. A Punishment giving it in force lets in
   too. `<rolePrefix>-entry` is reserved, like `<rolePrefix>-ban`: a declared Role named either is refused.
 - **Everyone else:** `may`/`mayEach` answer `closed` (with nothing more) for every Action of the Application, whatever
   the Access (a person's sign-in, an artificial-intelligence or an Application Access); every route answers 403
@@ -446,7 +446,7 @@ requiresAuthentication }, … } })` (a noun; at least one way; defining again se
   the others' with their Application's identifier (`setUpSubApplication` renames a sub-Application's to its
   `rolePrefix`).
 - `/role`: `INDEX_ROLE` (`index`, the server's Application's), `createRole` (`defined-identifier-taken` when any
-  Application's Role has the identifier), `deleteRole` (never the Index Role), `findIndexRole(database, applicationId)`,
+  Application's Role has the identifier), `deleteRole` (never the Index Role, refused `index`, nor the entry Role, refused `entry`), `findIndexRole(database, applicationId)`,
   `findOrCreateIndexRole(database, { applicationId, identifier })`, `setRoleAction({ …, roleIdentifier,
 actionIdentifier, way, effect: "permission" | "prohibition" })` (the link and its one type together),
   `deleteRoleAction`, `addAccountRole({ …, roleIdentifier, accountId })`, `removeAccountRole` (each `{ actorAccountId,

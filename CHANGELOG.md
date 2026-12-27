@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 
 ## 0.41.0
 
-Closed Applications (owner's decision, 2026-12-27): migration 0022-application-closed adds application_closed and role_entry; setUpSubApplication's closed option admits only the entry Role <rolePrefix>-entry (the owner on every branch, the preview accounts off index, those the owner lets in through Roles); may, mayEach and listWayAnswers answer closed to everyone else (403 on every route), Create Access refuses them (findGrantableApplication), and readApplicationEntry with ApplicationClosed shows the Not Open Yet page.
+Closed Applications (owner's decision, 2026-12-27): migration 0022-application-closed adds application_closed and role_entry; setUpSubApplication's closed option admits only the entry Role <rolePrefix>-entry (the owner on every branch, the preview accounts off index, those the owner lets in through Roles); may, mayEach and listWayAnswers answer closed to everyone else (403 on every route), Create Access refuses them (findGrantableApplication), and readApplicationEntry with ApplicationClosed shows the Not Open Yet page. deleteRole refuses an entry Role (reason entry), as it refuses the Index Role.
 
 ## 0.40.0
 
