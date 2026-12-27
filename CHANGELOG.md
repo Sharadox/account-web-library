@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.39.0
+
+The key routes accept a Bearer token of any sub-Application of the site's Application (a domain's product), checked in its own Application; a product's token reaches only access/key/set, access/self/read, account/public-key/read and the account/key paths products use, and every route that changes the account's keys, wraps or passkeys refuses it. access/key/set asks account-key create (not write), sets only the calling Access's own keys, replaces them when set again, and answers its accessId. New GET /api/access/self/read: the caller's own Access (accessId, accountId, applicationIdentifier, type, createdAt, expiresAt), never a secret. AccessPanel shows each Access ID with a copy button.
+
 ## 0.38.0
 
 Create Access can make keys for an Application's sub-Applications: listGrantableActions and findGrantableApplicationId (/grantable-application). The refusal reason unconfirmed has its words (a bot check that couldn't confirm a person).

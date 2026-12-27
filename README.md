@@ -754,11 +754,19 @@ cookieNames?, clientAddress, applicationIdentifier?, now? })` answers every path
   `/api/`: `passkey/registration/start|complete`, `passkey/authentication/start|complete` (Sign In With a Passkey
   for programs: it answers the Access token, or the next step when Required methods remain), `passkey/delete`,
   `account/key/create`, `account/key/wrap/add|delete`, `account/key/recovery/set`, `account/public-key/read`
-  (without `identifier`: the caller's own), `access/key/set`, and `account/key/…` of `ACCOUNT_KEY_PATHS` (read,
-  device-share, the passkey that opens the data), which it hands to `answerAccountKey`. The Access is
-  `readCallerAccess`'s (a Bearer token, else the site's cookie, which needs an Origin among `origins` (a GET read without one is the site's own page); each
-  route checks its way with `may` (Actions `passkey` create and delete, after a recent Authentication; `account-key`
-  create, read, write, delete). Answers `{ status: "done", result }` (200) or `{ status: "refused", reason,
+  (without `identifier`: the caller's own), `access/key/set` (the calling Access's own public keys, an artificial
+  intelligence's only, `account-key` create; setting them again replaces them, and touches nothing of the account's;
+  answers `{ set: true, accessId }`), `access/self/read` (the caller's own Access as its token says: `{ accessId,
+accountId, applicationIdentifier, type, createdAt, expiresAt }`, never a secret; any Access that may do Actions), and
+  `account/key/…` of `ACCOUNT_KEY_PATHS` (read, device-share, the passkey that opens the data), which it hands to
+  `answerAccountKey`. The Access is `readCallerAccess`'s: a Bearer token of the site's own Application or of any of
+  its sub-Applications (a domain's product: `calendar`), else the site's own session cookie, which needs an Origin
+  among `origins` (a GET read without one is the site's own page); a token of an Application outside that tree is
+  no Access (401), and a `noAction` one (`client_credentials`) is refused everywhere (403). Each route checks its way
+  with `may` in the Access's own Application (a product's for its token: Actions `passkey` create and delete, after a
+  recent Authentication; `account-key` create, read, write, delete). A product's token reaches only
+  `access/key/set`, `access/self/read`, `account/public-key/read` and `ACCOUNT_KEY_PATHS`: every route that changes
+  the account's keys, wraps or passkeys answers it 403 `authorization`, whatever the product declares. Answers `{ status: "done", result }` (200) or `{ status: "refused", reason,
 retryAfterSeconds? }`: 400 input, 401 access, 403 not allowed, 404 no route, 429 with `Retry-After`, 422 otherwise;
   `private, no-store`. A site mounts one catch-all per prefix (`src/app/api/[...path]/route.ts`, or one per route).
 
@@ -1041,7 +1049,7 @@ phrase, onSave, onClose })` (`/recovery-phrase-dialog`): the warning with the Ap
   in three groups (end-to-end, encrypted by the server, not encrypted) with why. Words: `sayNamed(words, locale, name)`
   (`/account-words`) puts the Application's name in.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
-deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, creation date, expiration, "Current", Sign Out of All; the details are one grid of labels and values per card, so no
+deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, its Access ID with a copy button and what it is for (an agent registers its keys with it, a person shares a folder with it), creation date, expiration, "Current", Sign Out of All; the details are one grid of labels and values per card, so no
   pair reflows on its own, and on a phone every label sits above its value); `AccessCreatePanel({ locale,
 actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ type, applicationIdentifier,
 authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`

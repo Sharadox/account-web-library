@@ -1,4 +1,8 @@
+import type { Kysely } from "kysely";
 import type { Solution } from "@sharadox/protection-web-library/proof-of-work/type";
+import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
+import { hashAccessToken } from "@sharadox/account-web-library/access-token";
+import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { readCallerAccess } from "@sharadox/account-web-library/access-caller-read";
 import { ACCOUNT_KEY_PATHS, answerAccountKey } from "@sharadox/account-web-library/account-key-answer";
 import type { Access } from "@sharadox/account-web-library/access-read/type";
@@ -33,14 +37,25 @@ import type { RouteBody } from "@sharadox/account-web-library/route-answer/type"
 interface RouteContext {
   server: AccountServer;
   access: Access;
+  /** The Application the Access works in (the site's, or a product's for its Bearer token). */
+  applicationIdentifier: string;
   body: RouteBody;
   clientAddress: string;
   now: number;
 }
 
 interface Route {
-  /** The Action and way the Access must be allowed (`may`); null: no Access (signing in). */
-  way: { actionIdentifier: string; way: Way } | null;
+  /**
+   * The Action and way the Access must be allowed (`may`); `access`: the Access alone, one that may do Actions
+   * (never a `noAction` one); null: no Access (signing in).
+   */
+  way: { actionIdentifier: string; way: Way } | "access" | null;
+  /**
+   * True: a domain's product (a sub-Application's Bearer token) may call it too. Every route that changes the
+   * account's keys, wraps or passkeys leaves it out, so only the site's own Accesses reach them, whatever a product
+   * declares.
+   */
+  products?: true;
   run: (context: RouteContext) => Promise<KeyRouteResult>;
 }
 
@@ -190,6 +205,7 @@ const ROUTES: Record<string, Route> = {
   },
   "account/public-key/read": {
     way: key("read"),
+    products: true,
     run: async ({ server, access, body, now }) => {
       const { identifier, account } = body;
       // Without either, the caller's own keys (no limit).
@@ -209,16 +225,58 @@ const ROUTES: Record<string, Route> = {
       return read.allowed ? done({ publicKey: read.publicKey }) : refused("rate-limit", read.retryAfterSeconds);
     },
   },
+  // The calling Access's own keys only (its token says which): creating them asks create, as a product declares it;
+  // setting them again replaces them (an agent rotating its keys), which touches nothing of the account's.
   "access/key/set": {
-    way: key("write"),
+    way: key("create"),
+    products: true,
     run: async ({ server, access, body, now }) => {
       const given = texts(body, "encryptionPublicKey", "signingPublicKey");
       if (!given) return INPUT;
       const set = await setAccessKey(server.database, { accessId: access.id, ...given, now });
-      return set.set ? done({ set: true }) : refused(set.reason);
+      return set.set ? done({ set: true, accessId: access.id }) : refused(set.reason);
     },
   },
+  // What a token is (an agent learns its own Access id, to register keys or be shared with): never a secret.
+  "access/self/read": {
+    way: "access",
+    products: true,
+    run: async ({ access, applicationIdentifier }) =>
+      done({
+        accessId: access.id,
+        accountId: access.accountId,
+        applicationIdentifier,
+        type: access.type,
+        createdAt: access.createdAt.toISOString(),
+        expiresAt: access.expiresAt?.toISOString() ?? null,
+      }),
+  },
 };
+
+/**
+ * The Application of a Bearer token's Access when it is the site's own or one of its sub-Applications (a domain's
+ * product); otherwise the site's own, where the token then finds no Access.
+ */
+async function tokenApplication(
+  database: Kysely<AccountDatabase>,
+  { token, siteApplication }: { token: string; siteApplication: string },
+): Promise<string> {
+  const row = await database
+    .selectFrom("access")
+    .innerJoin("application", "application.id", "access.application_id")
+    .leftJoin("sub_application", "sub_application.application_id", "application.id")
+    .leftJoin("application as parent", "parent.id", "sub_application.parent_application_id")
+    .select("application.identifier")
+    .where("access.token_hash", "=", hashAccessToken(token))
+    .where((expression) =>
+      expression.or([
+        identifierIs("application.identifier", siteApplication),
+        identifierIs("parent.identifier", siteApplication),
+      ]),
+    )
+    .executeTakeFirst();
+  return row?.identifier ?? siteApplication;
+}
 
 /**
  * Every route `answerKeyRoute` answers, by its path after `/api/` (a site mounts them with one catch-all,
@@ -236,10 +294,17 @@ export const KEY_ROUTE_PATHS: readonly string[] = [
  * Answers one of the key routes (`KEY_ROUTE_PATHS`: `/api/passkey/…`, `/api/account/key/…`,
  * `/api/account/public-key/read`, `/api/access/key/set`), for the account site's pages and for programs alike; the
  * paths of `ACCOUNT_KEY_PATHS` under `/api/account/key/` (read, device-share, the passkey that opens the data) go to
- * `answerAccountKey`, the one handler of those, with the account site's Application as the product's own. The Access is `readCallerAccess`'s (a Bearer token, else the site's session cookie, `cookieNames`),
- * which then needs an Origin among `origins` (a GET without one is the site's own page): a cross-site request can't use
- * the cookie. Each route checks the way it needs with `may` (passkeys: `passkey` create or delete, after a recent
- * Authentication; keys: `account-key`), except Sign In With a Passkey, which needs none. The body is JSON, sent as plain
+ * `answerAccountKey`, the one handler of those, with the Access's own Application as the product's. The Access is
+ * `readCallerAccess`'s: a Bearer token of the site's own Application or of any of its sub-Applications (a domain's
+ * product, `calendar`; an Application outside that tree is no Access, 401), else the site's own session cookie,
+ * `cookieNames`, which then needs an Origin among `origins` (a GET without one is the site's own page): a cross-site
+ * request can't use the cookie. Each route checks the way it needs with `may` in the Access's own Application
+ * (passkeys: `passkey` create or delete, after a recent Authentication; keys: `account-key`; `access/key/set`, the
+ * caller's own keys, asks create and replaces them when set again), except Sign In With a Passkey, which needs none,
+ * and `access/self/read` (the caller's own Access, never a secret), which needs an Access that may do Actions (never
+ * `noAction`). A product's token reaches only `access/key/set`, `access/self/read`, `account/public-key/read` and
+ * `ACCOUNT_KEY_PATHS`: the routes that change the account's keys, wraps or passkeys refuse it (403
+ * `authorization`), whatever the product declares. The body is JSON, sent as plain
  * text or not (no preflight); a GET read takes its query. The answer is `{ status: "done", result }` (200) or
  * `{ status: "refused", reason }` with a status that matches it (400 input, 401 no Access, 403 not allowed, 404 no such
  * route, 429 with `Retry-After`, 422 otherwise). Never cached; CORS for an allowed origin, with credentials.
@@ -250,7 +315,13 @@ export const KEY_ROUTE_PATHS: readonly string[] = [
  */
 export async function answerKeyRoute(request: Request, options: KeyRouteOptions): Promise<Response> {
   const { server, path, origins, cookieNames, clientAddress, now = Date.now() } = options;
-  const applicationIdentifier = options.applicationIdentifier ?? server.application.identifier;
+  const siteApplication = options.applicationIdentifier ?? server.application.identifier;
+  const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  // A Bearer token's Access works in its own Application: the site's, or a product's (a sub-Application) of it.
+  const applicationIdentifier = bearer
+    ? await tokenApplication(server.database, { token: bearer, siteApplication })
+    : siteApplication;
+  const product = applicationIdentifier.toLowerCase() !== siteApplication.toLowerCase();
   if (path[0] === "account" && path[1] === "key" && ACCOUNT_KEY_PATHS[path.slice(2).join("/")])
     return answerAccountKey(request, {
       server,
@@ -258,7 +329,7 @@ export async function answerKeyRoute(request: Request, options: KeyRouteOptions)
       origins,
       cookieNames,
       applicationIdentifier,
-      parentApplicationIdentifier: applicationIdentifier,
+      parentApplicationIdentifier: siteApplication,
       clientAddress,
       now,
     });
@@ -273,7 +344,7 @@ export async function answerKeyRoute(request: Request, options: KeyRouteOptions)
     const caller = await readCallerAccess(request, {
       database: server.database,
       applicationIdentifier,
-      parentApplicationIdentifier: applicationIdentifier,
+      parentApplicationIdentifier: siteApplication,
       cookieNames,
       now,
     });
@@ -281,12 +352,16 @@ export async function answerKeyRoute(request: Request, options: KeyRouteOptions)
       return answer(refused("origin"));
     if (!caller.access) return answer(refused("access"));
     access = caller.access;
+    if (product && !route.products) return answer(refused("authorization"));
   }
   const body = await readRouteBody(request);
   if (!body) return answer(INPUT);
-  if (route.way) {
+  if (route.way === "access") {
+    if (access!.noAction) return answer(refused("authorization"));
+  } else if (route.way) {
+    // In the Access's own Application: a product's for its token (as answerAccountKey asks), the site's otherwise.
     const allowed = await may(server.database, { access: access!, applicationIdentifier, ...route.way, now });
     if (!allowed.allowed) return answer(refused(allowed.reason));
   }
-  return answer(await route.run({ server, access: access!, body, clientAddress, now }));
+  return answer(await route.run({ server, access: access!, applicationIdentifier, body, clientAddress, now }));
 }
