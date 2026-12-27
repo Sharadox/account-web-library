@@ -1,3 +1,6 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { decryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
 import { sql, type ExpressionBuilder, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { ActiveIssuedPunishment, IssuedPunishmentView } from "@sharadox/account-web-library/punishment-list/type";
@@ -126,11 +129,16 @@ export async function activeIssuedPunishments(
  * its owner only (undefined for anyone else).
  *
  * @example
- * const punishments = await listIssuedPunishments(database, { actorAccountId, applicationId });
+ * const punishments = await listIssuedPunishments(database, { keyring, actorAccountId, applicationId });
  */
 export async function listIssuedPunishments(
   database: Kysely<AccountDatabase>,
-  { actorAccountId, applicationId, ...page }: { actorAccountId: string; applicationId: string } & PageInput,
+  {
+    keyring,
+    actorAccountId,
+    applicationId,
+    ...page
+  }: { keyring: FieldKeyring; actorAccountId: string; applicationId: string } & PageInput,
 ): Promise<Page<IssuedPunishmentView> | undefined> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId }))) return undefined;
   const query = database
@@ -147,7 +155,7 @@ export async function listIssuedPunishments(
       expression
         .selectFrom("issued_punishment_identifier")
         .innerJoin("identifier", "identifier.id", "issued_punishment_identifier.identifier_id")
-        .select("identifier.value")
+        .select("identifier.value_ciphertext")
         .whereRef("issued_punishment_identifier.issued_punishment_id", "=", "issued_punishment.id")
         .limit(1)
         .as("identifier"),
@@ -166,24 +174,34 @@ export async function listIssuedPunishments(
     ],
     page,
   );
-  const emails = await database
+  const emailRows = await database
     .selectFrom("issued_punishment_contact")
     .innerJoin("email", "email.contact_id", "issued_punishment_contact.contact_id")
-    .select(["issued_punishment_contact.issued_punishment_id", "email.address"])
+    .select(["issued_punishment_contact.issued_punishment_id", "email.address_ciphertext"])
     .where("issued_punishment_contact.issued_punishment_id", "in", [...rows.map(({ id }) => id), NO_ID])
-    .orderBy("email.address")
     .execute();
-  const items = rows.map((row) => ({
-    issuedPunishmentId: row.id,
-    punishmentIdentifier: row.punishment_identifier,
-    ruleIdentifier: row.rule_identifier,
-    createdAt: row.created_at,
-    endsAt: row.ends_at,
-    identifier: row.identifier ?? null,
-    addresses: emails
-      .filter(({ issued_punishment_id }) => issued_punishment_id === row.id)
-      .map(({ address }) => address),
-    reviewCount: Number(row.review_count),
-  }));
+  // Opened, then in alphabetical order (the database can't sort what it can't read).
+  const emails = (
+    await Promise.all(
+      emailRows.map(async ({ issued_punishment_id, address_ciphertext }) => ({
+        issued_punishment_id,
+        address: await decryptEmailAddress(keyring, address_ciphertext),
+      })),
+    )
+  ).sort((one, other) => one.address.localeCompare(other.address));
+  const items = await Promise.all(
+    rows.map(async (row) => ({
+      issuedPunishmentId: row.id,
+      punishmentIdentifier: row.punishment_identifier,
+      ruleIdentifier: row.rule_identifier,
+      createdAt: row.created_at,
+      endsAt: row.ends_at,
+      identifier: row.identifier === null ? null : await decryptIdentifierValue(keyring, row.identifier),
+      addresses: emails
+        .filter(({ issued_punishment_id }) => issued_punishment_id === row.id)
+        .map(({ address }) => address),
+      reviewCount: Number(row.review_count),
+    })),
+  );
   return { items, nextCursor };
 }

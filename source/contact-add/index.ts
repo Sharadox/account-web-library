@@ -1,3 +1,4 @@
+import { decryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { accountLanguage } from "@sharadox/account-web-library/account-language";
 import { communicate } from "@sharadox/account-web-library/communication";
@@ -27,7 +28,7 @@ export async function requestContactAdd(
 ): Promise<ContactAddRequestResult> {
   let contact;
   try {
-    contact = await findOrCreateEmailContact(server.database, address);
+    contact = await findOrCreateEmailContact(server.database, server.keyring, address);
   } catch {
     return { status: "refused", reason: "address" };
   }
@@ -68,16 +69,17 @@ export async function confirmContactAdd(
   if (!link.linked) return { added: false, reason: "taken" };
   const added = await server.database
     .selectFrom("email")
-    .select("address")
+    .select("address_ciphertext")
     .where("contact_id", "=", contactId)
     .executeTakeFirstOrThrow();
+  const address = await decryptEmailAddress(server.keyring, added.address_ciphertext);
   return {
     added: true,
     authenticationMethodId: link.authenticationMethodId,
     deliver: async () => {
       await communicate(server, {
         accountId,
-        content: { type: "contact-added", address: added.address },
+        content: { type: "contact-added", address },
         exceptContactIds: [contactId],
         now,
       });

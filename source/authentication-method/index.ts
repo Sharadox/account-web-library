@@ -1,3 +1,5 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { decryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AuthenticationMethod } from "@sharadox/account-web-library/authentication-method/type";
@@ -10,11 +12,16 @@ import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
  * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
- * const methods = await listAuthenticationMethods(database, { accountId });
+ * const methods = await listAuthenticationMethods(database, { keyring, accountId });
  */
 export async function listAuthenticationMethods(
   database: Kysely<AccountDatabase>,
-  { accountId, type, ...page }: { accountId: string; type?: AuthenticationMethod["type"] } & PageInput,
+  {
+    keyring,
+    accountId,
+    type,
+    ...page
+  }: { keyring: FieldKeyring; accountId: string; type?: AuthenticationMethod["type"] } & PageInput,
 ): Promise<Page<AuthenticationMethod>> {
   let query = database
     .selectFrom("authentication_method")
@@ -47,12 +54,12 @@ export async function listAuthenticationMethods(
       "authentication_method.id",
       "authentication_method.created_at",
       "email.contact_id",
-      "email.address",
+      "email.address_ciphertext",
       "passkey.id as passkey_id",
       "passkey_prf.id as prf",
     ])
     .where("authentication_method.account_id", "=", accountId);
-  if (type === "email") query = query.where("email.address", "is not", null);
+  if (type === "email") query = query.where("email.address_ciphertext", "is not", null);
   else if (type === "authenticator-application") query = query.where("authenticator_application.id", "is not", null);
   else if (type === "passkey") query = query.where("passkey.id", "is not", null);
   const { items: rows, nextCursor } = await readPage(
@@ -63,26 +70,28 @@ export async function listAuthenticationMethods(
     ],
     page,
   );
-  const items = rows.map((row): AuthenticationMethod => {
-    if (row.contact_id !== null && row.address !== null)
-      return {
-        id: row.id,
-        type: "email",
-        contactId: row.contact_id,
-        address: row.address,
-        required: row.required,
-        createdAt: row.created_at,
-      };
-    if (row.passkey_id !== null)
-      return {
-        id: row.id,
-        type: "passkey",
-        passkeyId: row.passkey_id,
-        prf: row.prf !== null,
-        required: row.required,
-        createdAt: row.created_at,
-      };
-    return { id: row.id, type: "authenticator-application", required: row.required, createdAt: row.created_at };
-  });
+  const items = await Promise.all(
+    rows.map(async (row): Promise<AuthenticationMethod> => {
+      if (row.contact_id !== null && row.address_ciphertext !== null)
+        return {
+          id: row.id,
+          type: "email",
+          contactId: row.contact_id,
+          address: await decryptEmailAddress(keyring, row.address_ciphertext),
+          required: row.required,
+          createdAt: row.created_at,
+        };
+      if (row.passkey_id !== null)
+        return {
+          id: row.id,
+          type: "passkey",
+          passkeyId: row.passkey_id,
+          prf: row.prf !== null,
+          required: row.required,
+          createdAt: row.created_at,
+        };
+      return { id: row.id, type: "authenticator-application", required: row.required, createdAt: row.created_at };
+    }),
+  );
   return { items, nextCursor };
 }

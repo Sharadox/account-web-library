@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -10,7 +11,7 @@ let memory: MemoryDatabase<AccountServerDatabase>;
 let contactId: string;
 beforeEach(async () => {
   memory = await createTestAccountDatabase();
-  ({ contactId } = await findOrCreateEmailContact(memory.database, "ana@example.com"));
+  ({ contactId } = await findOrCreateEmailContact(memory.database, keyring, "ana@example.com"));
 });
 afterEach(() => memory.close());
 

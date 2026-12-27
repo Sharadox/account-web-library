@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { sql } from "kysely";
 import { createMemoryDatabase } from "@sharadox/database-web-library/memory-database";
@@ -26,7 +27,7 @@ test("finds where the account system's migration records are: public for a new d
   await migrate(memory.database, accountMigrations.slice(0, 15), { table: ACCOUNT_MIGRATION_TABLE });
   await sql`set search_path to "account", "public"`.execute(memory.database);
   expect(await findAccountSystemSchema(memory.database)).toBe("index");
-  await migrateAccountSystem(memory.database);
+  await migrateAccountSystem(memory.database, { keyring });
   await sql`set search_path to pg_catalog`.execute(memory.database);
   expect(await findAccountSystemSchema(memory.database)).toBe(ACCOUNT_SCHEMA);
 });

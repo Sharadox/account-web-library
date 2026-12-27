@@ -1,3 +1,4 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
 import type { Kysely } from "kysely";
 import type { TokenBucketRule } from "@sharadox/protection-web-library/token-bucket/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -48,6 +49,12 @@ export interface AccountServer {
   fileStorage: FileStorage;
   /** At least 32 random characters, server only (`ACCOUNT_SECRET`); every key is derived from it. */
   secret: string;
+  /**
+   * The keys the personal columns are encrypted with on our servers (Names, Identifiers, Emails, Punishment Review
+   * statements): `readFieldKeyring()` from `@sharadox/field-encryption-web-library/field-keyring`, which reads
+   * `FIELD_ENCRYPTION_KEYS` and `FIELD_INDEX_KEY`. Server only.
+   */
+  keyring: FieldKeyring;
   application: AccountServerApplication;
   /** The relying party its passkeys belong to (the registrable domain); without it, nothing offers a passkey. */
   relyingParty?: PasskeyRelyingParty;

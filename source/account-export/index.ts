@@ -1,3 +1,8 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { decryptAccountName } from "@sharadox/account-web-library/account-name-field";
+import { decryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
+import { decryptPunishmentReviewStatement } from "@sharadox/account-web-library/punishment-review-statement-field";
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountExport, AccountExportContribution } from "@sharadox/account-web-library/account-export/type";
@@ -20,30 +25,37 @@ const isoOrNull = (date: Date | null) => (date === null ? null : date.toISOStrin
  * Reviews; and what other Applications keep about it (`contributions`, a sub-Application's data, each read with the
  * account's id and `now`, under its Application's identifier: everything one download, GDPR article 15). Never a
  * secret, a token or a hash. Undefined for an account that doesn't exist (no contribution is asked); a contribution
- * that fails fails the download.
+ * that fails fails the download. The Name, Identifier, Emails and Punishment Review statements are opened with the
+ * server's field keyring: the download holds them in plain text.
  *
  * @example
- * const data = await exportAccount(database, { accountId, contributions: [{ applicationIdentifier: "platform", read: exportPlatformData }] });
+ * const data = await exportAccount(database, { keyring, accountId, contributions: [{ applicationIdentifier: "platform", read: exportPlatformData }] });
  * return Response.json(data, { headers: { "Content-Disposition": 'attachment; filename="account.json"' } });
  */
 export async function exportAccount(
   database: Kysely<AccountDatabase>,
   {
+    keyring,
     accountId,
     now = Date.now(),
     contributions = [],
-  }: { accountId: string; now?: number; contributions?: readonly AccountExportContribution[] },
+  }: {
+    keyring: FieldKeyring;
+    accountId: string;
+    now?: number;
+    contributions?: readonly AccountExportContribution[];
+  },
 ): Promise<AccountExport | undefined> {
   const account = await database
     .selectFrom("account")
     .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select(["account.name", "account.created_at", "identifier.value"])
+    .select(["account.name_ciphertext", "account.created_at", "identifier.value_ciphertext"])
     .where("account.id", "=", accountId)
     .executeTakeFirst();
   if (!account) return undefined;
   const lastActiveOn = (await readLastActiveDay(database, { accountId }))!;
-  const methods = await database
+  const methodRows = await database
     .selectFrom("authentication_method")
     .leftJoin(
       "contact_authentication_method",
@@ -67,7 +79,7 @@ export async function exportAccount(
     .select((expression) => [
       expression("required_authentication_method.id", "is not", null).$castTo<boolean>().as("required"),
       "authentication_method.created_at",
-      "email.address",
+      "email.address_ciphertext",
       "contact.created_at as contact_created_at",
       "passkey.id as passkey_id",
     ])
@@ -75,6 +87,12 @@ export async function exportAccount(
     .orderBy("authentication_method.created_at")
     .orderBy("authentication_method.id")
     .execute();
+  const methods = await Promise.all(
+    methodRows.map(async ({ address_ciphertext, ...method }) => ({
+      ...method,
+      address: address_ciphertext === null ? null : await decryptEmailAddress(keyring, address_ciphertext),
+    })),
+  );
   // Whether end-to-end encryption is set up: never its keys or wraps, which only the person's devices open.
   const current = await readCurrentAccountKey(database, { accountId });
   // Every Access kept, expired ones too until the daily cleanup, oldest first.
@@ -125,14 +143,20 @@ export async function exportAccount(
     .select(["communication.identifier", "application.identifier as application_identifier"])
     .where("application_communication_disabled.account_id", "=", accountId)
     .execute();
-  const disabledForContacts = await database
+  const disabledForContactRows = await database
     .selectFrom("contact_communication_disabled")
     .innerJoin("communication", "communication.id", "contact_communication_disabled.communication_id")
     .innerJoin("account_contact", "account_contact.id", "contact_communication_disabled.account_contact_id")
     .innerJoin("email", "email.contact_id", "account_contact.contact_id")
-    .select(["communication.identifier", "email.address"])
+    .select(["communication.identifier", "email.address_ciphertext"])
     .where("account_contact.account_id", "=", accountId)
     .execute();
+  const disabledForContacts = await Promise.all(
+    disabledForContactRows.map(async ({ identifier, address_ciphertext }) => ({
+      identifier,
+      address: await decryptEmailAddress(keyring, address_ciphertext),
+    })),
+  );
   const disabled = [
     ...disabledInApplication.map(({ identifier, application_identifier }) => ({
       identifier,
@@ -181,7 +205,7 @@ export async function exportAccount(
           )
           .select([
             "punishment_review.issued_punishment_id",
-            "punishment_review.statement",
+            "punishment_review.statement_ciphertext",
             "punishment_review.created_at",
             "punishment_review_decision_upheld.id as upheld",
             "punishment_review_decision.created_at as decided_at",
@@ -199,8 +223,12 @@ export async function exportAccount(
     contributed.push({ applicationIdentifier, data: await read({ accountId, now }) });
   return {
     exportedAt: iso(new Date(now)),
-    account: { name: account.name, createdAt: iso(account.created_at), lastActiveOn },
-    identifier: account.value,
+    account: {
+      name: await decryptAccountName(keyring, account.name_ciphertext),
+      createdAt: iso(account.created_at),
+      lastActiveOn,
+    },
+    identifier: await decryptIdentifierValue(keyring, account.value_ciphertext),
     emails: methods
       .filter((method) => method.address !== null)
       .map((method) => ({
@@ -243,21 +271,26 @@ export async function exportAccount(
     avatar: avatar
       ? { contentType: avatar.contentType, byteSize: avatar.byteSize, createdAt: iso(avatar.createdAt) }
       : null,
-    issuedPunishments: punishments.map((punishment) => ({
-      applicationIdentifier: punishment.applicationIdentifier,
-      punishmentIdentifier: punishment.punishmentIdentifier,
-      ruleIdentifier: punishment.ruleIdentifier,
-      roleIdentifiers: punishment.roleIdentifiers,
-      createdAt: iso(punishment.createdAt),
-      endsAt: isoOrNull(punishment.endsAt),
-      reviews: reviews
-        .filter(({ issued_punishment_id }) => issued_punishment_id === punishment.issuedPunishmentId)
-        .map((review) => ({
-          statement: review.statement,
-          createdAt: iso(review.created_at),
-          decision: review.upheld === null ? null : { outcome: "upheld" as const, decidedAt: iso(review.decided_at!) },
-        })),
-    })),
+    issuedPunishments: await Promise.all(
+      punishments.map(async (punishment) => ({
+        applicationIdentifier: punishment.applicationIdentifier,
+        punishmentIdentifier: punishment.punishmentIdentifier,
+        ruleIdentifier: punishment.ruleIdentifier,
+        roleIdentifiers: punishment.roleIdentifiers,
+        createdAt: iso(punishment.createdAt),
+        endsAt: isoOrNull(punishment.endsAt),
+        reviews: await Promise.all(
+          reviews
+            .filter(({ issued_punishment_id }) => issued_punishment_id === punishment.issuedPunishmentId)
+            .map(async (review) => ({
+              statement: await decryptPunishmentReviewStatement(keyring, review.statement_ciphertext),
+              createdAt: iso(review.created_at),
+              decision:
+                review.upheld === null ? null : { outcome: "upheld" as const, decidedAt: iso(review.decided_at!) },
+            })),
+        ),
+      })),
+    ),
     encryption: { setUp: current !== undefined, generation: current?.generation ?? null },
     contributions: contributed,
   };

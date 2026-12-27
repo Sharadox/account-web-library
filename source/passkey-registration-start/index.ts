@@ -1,3 +1,5 @@
+import { decryptAccountName } from "@sharadox/account-web-library/account-name-field";
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
 import { createHmac } from "node:crypto";
 import { generateRegistrationOptions, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
@@ -37,7 +39,7 @@ export async function startPasskeyRegistration(
     .selectFrom("account")
     .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select(["account.name", "identifier.value"])
+    .select(["account.name_ciphertext", "identifier.value_ciphertext"])
     .where("account.id", "=", accountId)
     .executeTakeFirst();
   if (!account) throw new Error("no account to register a passkey for");
@@ -65,8 +67,8 @@ export async function startPasskeyRegistration(
   return generateRegistrationOptions({
     rpName: relyingParty.name,
     rpID: relyingParty.identifier,
-    userName: account.value,
-    userDisplayName: account.name,
+    userName: await decryptIdentifierValue(server.keyring, account.value_ciphertext),
+    userDisplayName: await decryptAccountName(server.keyring, account.name_ciphertext),
     userID: new Uint8Array(Buffer.from(passkeyUserHandle(server.secret, accountId), "base64url")),
     challenge: new Uint8Array(Buffer.from(challenge, "base64url")),
     attestationType: "none",

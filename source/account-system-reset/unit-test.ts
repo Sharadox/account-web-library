@@ -1,3 +1,6 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
+import { identifierValueIndex } from "@sharadox/account-web-library/identifier-value-field";
+import { readTestNames } from "@sharadox/account-web-library/test-stored-value";
 import { sql } from "kysely";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { prepareAccountSystem } from "@sharadox/account-web-library/account-prepare";
@@ -48,9 +51,10 @@ test("everything goes (accounts, Applications, Punishments, files and their obje
   const before = await counts();
   const prepared = (await prepareAccountSystem(context.server, { owner, rules, previewAccounts }))!;
   const bea = await context.server.database
-    .selectFrom("account")
-    .select("id")
-    .where("name", "=", "Bea")
+    .selectFrom("account_identifier")
+    .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
+    .select("account_identifier.account_id as id")
+    .where("identifier.value_index", "=", await identifierValueIndex(keyring, "bea"))
     .executeTakeFirstOrThrow();
   await setAvatar(context.server, { accountId: bea.id, bytes: png, contentType: "image/png" });
   const [spam] = (await listRules(context.server.database, { applicationId: prepared.applicationId })).items;
@@ -77,11 +81,7 @@ test("everything goes (accounts, Applications, Punishments, files and their obje
     ownerAccountId: expect.not.stringMatching(prepared.ownerAccountId),
     applicationId: expect.any(String),
   });
-  expect(
-    (await context.server.database.selectFrom("account").select("name").orderBy("name").execute()).map(
-      ({ name }) => name,
-    ),
-  ).toEqual(["Ana", "Bea"]);
+  expect(await readTestNames(context.server.database)).toEqual(["Ana", "Bea"]);
 });
 
 test("never on index; and a file whose object won't go keeps every row", async () => {

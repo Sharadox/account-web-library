@@ -1,3 +1,4 @@
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type {
   AuthenticatorApplicationConfirm,
@@ -25,13 +26,17 @@ export async function startAuthenticatorApplication(
   const identifier = await server.database
     .selectFrom("account_identifier")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select("identifier.value")
+    .select("identifier.value_ciphertext")
     .where("account_identifier.account_id", "=", accountId)
     .executeTakeFirstOrThrow();
   const secret = encodeBase32(createTotpSecret());
   return {
     ticket: sealTicket({ accountId, secret }, { secret: server.secret, purpose: PURPOSE, lifetimeSeconds: 900, now }),
-    uri: totpUri({ issuer, account: identifier.value, secret: decodeBase32(secret) }),
+    uri: totpUri({
+      issuer,
+      account: await decryptIdentifierValue(server.keyring, identifier.value_ciphertext),
+      secret: decodeBase32(secret),
+    }),
     secret,
   };
 }

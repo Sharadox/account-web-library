@@ -222,7 +222,7 @@ test("a passkey with no Identifier signs in its own account, and says which, wit
 
 test("a passkey with no Identifier still needs the account's other Required methods", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
+  const second = await findOrCreateEmailContact(test_.server.database, test_.server.keyring, "second@example.com");
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId, required: true });
   const { passkey } = await registerTestPasskey(test_.server, ana.accountId);
   const view = await passkeyStart();

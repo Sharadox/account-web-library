@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { setAccountLanguage } from "@sharadox/account-web-library/account-language";
@@ -140,9 +141,9 @@ test("a Communication goes in the bell and to each Contact that has it on, in th
     { ownerAccountId: (await createTestAccount(database, "owner")).accountId },
   );
   const { accountId, contactId } = await createTestAccount(database, "ana", { applicationIdentifier: "example" });
-  const work = await findOrCreateEmailContact(database, "ana@work.example");
+  const work = await findOrCreateEmailContact(database, keyring, "ana@work.example");
   await linkContact(database, { accountId, contactId: work.contactId });
-  const other = await findOrCreateEmailContact(database, "ana@other.example");
+  const other = await findOrCreateEmailContact(database, keyring, "ana@other.example");
   await linkContact(database, { accountId, contactId: other.contactId });
   await setAccountLanguage(server, { accountId, language: "pt" });
   await disableCommunication(database, {

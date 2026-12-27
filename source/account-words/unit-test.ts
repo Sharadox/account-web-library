@@ -164,7 +164,6 @@ test("passkeys and encryption: the words, in Title Case, and the refusals they b
   expect(ACCOUNT_WORDS.stored.server.en).toBe("Encrypted on Our Servers");
   expect(ACCOUNT_WORDS.stored.none.en).toBe("Not Encrypted");
   expect(ACCOUNT_WORDS.stored.notYet.en).toBe("Not Encrypted Yet");
-  expect(ACCOUNT_WORDS.stored.hashesReason.en).toBe("Only a fingerprint is kept.");
   expect(explainRefusal({ reason: "passkey" }, "en")).toBe("Passkeys can't be used here.");
   expect(explainRefusal({ reason: "passkey-known" }, "en")).toBe("That passkey is already on your Account.");
   expect(explainRefusal({ reason: "passkey-canceled" }, "pt")).toBe(

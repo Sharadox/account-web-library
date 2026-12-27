@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
@@ -16,7 +17,7 @@ afterEach(() => memory.close());
 
 test("lists an account's Emails and Authenticator Applications, oldest first", async () => {
   const ana = await createTestAccount(memory.database, "ana");
-  const second = await findOrCreateEmailContact(memory.database, "second@example.com");
+  const second = await findOrCreateEmailContact(memory.database, keyring, "second@example.com");
   await linkContact(memory.database, { accountId: ana.accountId, contactId: second.contactId, required: true });
   const device = await memory.database.transaction().execute(async (transaction) => {
     const method = await transaction
@@ -35,7 +36,7 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
       .execute();
     return method;
   });
-  const methods = (await listAuthenticationMethods(memory.database, { accountId: ana.accountId })).items;
+  const methods = (await listAuthenticationMethods(memory.database, { keyring, accountId: ana.accountId })).items;
   expect(methods).toEqual([
     {
       id: ana.authenticationMethodId,
@@ -56,16 +57,23 @@ test("lists an account's Emails and Authenticator Applications, oldest first", a
     { id: device.id, type: "authenticator-application", required: false, createdAt: device.created_at },
   ]);
   expect(
-    await readPagesOfOne((page) => listAuthenticationMethods(memory.database, { accountId: ana.accountId, ...page })),
+    await readPagesOfOne((page) =>
+      listAuthenticationMethods(memory.database, { keyring, accountId: ana.accountId, ...page }),
+    ),
   ).toEqual(methods);
   expect(
-    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, type: "email" })).items.map(
+    (await listAuthenticationMethods(memory.database, { keyring, accountId: ana.accountId, type: "email" })).items.map(
       ({ id }) => id,
     ),
   ).toEqual([methods[0]!.id, methods[1]!.id]);
   expect(
-    (await listAuthenticationMethods(memory.database, { accountId: ana.accountId, type: "authenticator-application" }))
-      .items,
+    (
+      await listAuthenticationMethods(memory.database, {
+        keyring,
+        accountId: ana.accountId,
+        type: "authenticator-application",
+      })
+    ).items,
   ).toEqual([methods[2]]);
 });
 
@@ -76,7 +84,7 @@ test("lists passkeys as their own type, with whether they give PRF, and only Aut
     const ana = await createTestAccount(database, "ana");
     const withPrf = await registerTestPasskey(test_.server, ana.accountId);
     const withoutPrf = await registerTestPasskey(test_.server, ana.accountId, { prf: false });
-    const methods = (await listAuthenticationMethods(database, { accountId: ana.accountId })).items;
+    const methods = (await listAuthenticationMethods(database, { keyring, accountId: ana.accountId })).items;
     expect(methods.slice(1)).toEqual([
       {
         id: withPrf.authenticationMethodId,
@@ -95,12 +103,17 @@ test("lists passkeys as their own type, with whether they give PRF, and only Aut
         createdAt: expect.any(Date),
       },
     ]);
-    expect((await listAuthenticationMethods(database, { accountId: ana.accountId, type: "passkey" })).items).toEqual(
-      methods.slice(1),
-    );
     expect(
-      (await listAuthenticationMethods(database, { accountId: ana.accountId, type: "authenticator-application" }))
-        .items,
+      (await listAuthenticationMethods(database, { keyring, accountId: ana.accountId, type: "passkey" })).items,
+    ).toEqual(methods.slice(1));
+    expect(
+      (
+        await listAuthenticationMethods(database, {
+          keyring,
+          accountId: ana.accountId,
+          type: "authenticator-application",
+        })
+      ).items,
     ).toEqual([]);
   } finally {
     await test_.close();

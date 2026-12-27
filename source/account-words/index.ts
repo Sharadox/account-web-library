@@ -488,10 +488,6 @@ export const ACCOUNT_WORDS = {
       pt: "Legível pelo nosso servidor, cada um pela razão indicada.",
     },
     notYet: { en: "Not Encrypted Yet", pt: "Ainda Não Encriptado" },
-    notYetReason: {
-      en: "Its encryption on our servers is on its way. Until then, our server keeps it as you wrote it.",
-      pt: "A sua encriptação nos nossos servidores está a caminho. Até lá, o nosso servidor guarda-o tal como o escreveu.",
-    },
     privateKeys: { en: "Your Private Keys", pt: "As Suas Chaves Privadas" },
     wrappedKeys: {
       en: "Your Account Key, Locked by Your Passkeys and Recovery Phrase",
@@ -503,30 +499,18 @@ export const ACCOUNT_WORDS = {
     email: { en: "Emails", pt: "Emails" },
     punishmentReviewStatement: { en: "Punishment Review Statements", pt: "Declarações de Revisões de Punição" },
     ids: { en: "Record Numbers", pt: "Números dos Registos" },
-    idsReason: {
-      en: "They only link your records together and say nothing on their own.",
-      pt: "Só ligam os seus registos entre si e não dizem nada por si.",
-    },
     times: { en: "Dates and Times", pt: "Datas e Horas" },
-    timesReason: {
-      en: "Our server sorts by them and deletes old data on time.",
-      pt: "O nosso servidor ordena por elas e elimina os dados antigos a tempo.",
-    },
     hashes: {
       en: "Access Tokens, Codes and Application Secrets",
       pt: "Tokens de Acesso, Códigos e Segredos de Aplicações",
     },
-    hashesReason: { en: "Only a fingerprint is kept.", pt: "Só é guardada uma impressão digital." },
     publicKeys: { en: "Your Public Keys", pt: "As Suas Chaves Públicas" },
-    publicKeysReason: {
-      en: "Others need them to share with you, and they open nothing.",
-      pt: "Os outros precisam delas para partilhar consigo, e não abrem nada.",
-    },
     settings: { en: "Roles, Rules and Punishments", pt: "Funções, Regras e Punições" },
-    settingsReason: {
-      en: "They are an Application's settings, not words of yours.",
-      pt: "São definições de uma Aplicação, não palavras suas.",
-    },
+    deviceShares: { en: "Your Devices' Shares of Your Keys", pt: "As Partes das Suas Chaves nos Seus Dispositivos" },
+    numbers: { en: "Counts", pt: "Contagens" },
+    passkeyIdentifiers: { en: "Passkey Identifiers", pt: "Identificadores das Chaves de Acesso" },
+    salts: { en: "Random Values of Your Keys", pt: "Valores Aleatórios das Suas Chaves" },
+    records: { en: "The System's Own Records", pt: "Os Registos do Próprio Sistema" },
   },
   access: {
     current: { en: "Current", pt: "Atual" },
@@ -926,6 +910,57 @@ export const ACCOUNT_WORDS = {
   role: {
     index: { en: "Index", pt: "Índice" },
     ban: { en: "Banned", pt: "Banido" },
+  },
+  /** Why a stored column is protected the way it is (account-field-registry's reasons), for the Encryption area and privacy policy. */
+  fieldReason: {
+    "shown-by-server": {
+      en: "Stored encrypted. Our server opens it only to show it to you and to the people you allow.",
+      pt: "Guardado de forma encriptada. O nosso servidor só o abre para o mostrar a si e a quem autorizar.",
+    },
+    "email-opened-to-send": {
+      en: "Stored encrypted. Our server opens it only to send you an email, like a sign-in code.",
+      pt: "Guardado de forma encriptada. O nosso servidor só o abre para lhe enviar um email, como um código de início de sessão.",
+    },
+    "secret-opened-to-check": {
+      en: "Stored encrypted. Our server opens it only to check the codes your authenticator application makes.",
+      pt: "Guardado de forma encriptada. O nosso servidor só o abre para verificar os códigos da sua aplicação de autenticação.",
+    },
+    "link-used-by-server": {
+      en: "Not encrypted: it is only a reference that connects your records, and holds nothing about you.",
+      pt: "Não encriptado: é só uma referência que liga os seus registos e não diz nada sobre si.",
+    },
+    "time-used-by-server": {
+      en: "Not encrypted: our server needs the times to sort your records, check expiries and send reminders.",
+      pt: "Não encriptado: o nosso servidor precisa das horas para ordenar os seus registos, verificar prazos e enviar lembretes.",
+    },
+    "number-used-by-server": {
+      en: "Not encrypted: our server needs these numbers to count and compare, like how many attempts were made.",
+      pt: "Não encriptado: o nosso servidor precisa destes números para contar e comparar, como quantas tentativas foram feitas.",
+    },
+    "hash-one-way": {
+      en: "Not encrypted, because it is already one-way: nobody, Sharadox included, can turn it back into the original.",
+      pt: "Não encriptado, porque já é irreversível: ninguém, nem a Sharadox, o consegue transformar de volta no original.",
+    },
+    "application-setting": {
+      en: "Not encrypted: it is a setting of the application itself, not information about you.",
+      pt: "Não encriptado: é uma definição da própria aplicação, não informação sobre si.",
+    },
+    "public-key": {
+      en: "Not encrypted: a public key is made to be shared, so others can encrypt for you and check your signature.",
+      pt: "Não encriptado: uma chave pública foi feita para ser partilhada, para que outros possam encriptar para si e verificar a sua assinatura.",
+    },
+    "passkey-identifier": {
+      en: "Not encrypted: your device needs this identifier to find your passkey. It reveals nothing about you.",
+      pt: "Não encriptado: o seu dispositivo precisa deste identificador para encontrar a sua chave de acesso. Não revela nada sobre si.",
+    },
+    "salt-not-secret": {
+      en: "Not encrypted: this random value is not secret by design. It only makes your keys unique.",
+      pt: "Não encriptado: este valor aleatório não é secreto por natureza. Só torna as suas chaves únicas.",
+    },
+    "system-record": {
+      en: "Not encrypted: it is one of the system's own records, like which updates have run, not information about you.",
+      pt: "Não encriptado: é um registo do próprio sistema, como as atualizações já feitas, não informação sobre si.",
+    },
   },
   error: {
     generic: { en: "Something went wrong. Please try again.", pt: "Algo correu mal. Tente novamente." },

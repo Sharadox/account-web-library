@@ -1,3 +1,5 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+
 /** Who holds an Identifier, from the point of view of an account (or of a person creating one). */
 export type IdentifierStatus =
   | { status: "invalid" }
@@ -17,6 +19,8 @@ export type IdentifierAvailability =
 
 /** Who is asking: an account, and the Contacts proven so far (creating an account). */
 export interface IdentifierAsker {
+  /** The server's field keyring: Identifiers are looked up by their blind index. */
+  keyring: FieldKeyring;
   value: string;
   accountId?: string;
   contactIds?: string[];

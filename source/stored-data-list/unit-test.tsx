@@ -14,10 +14,26 @@ test("three groups, each with its badge's words, every piece listed with its rea
   const server = group("Encrypted on Our Servers");
   expect(within(server).getByText("Authenticator Application Secrets")).toBeTruthy();
   const none = group("Not Encrypted");
-  expect(within(none).getByText("Name").closest("li")!.textContent).toContain("Not Encrypted Yet");
-  expect(within(none).getByText("Access Tokens, Codes and Application Secrets").closest("li")!.textContent).toContain(
-    "Only a fingerprint is kept.",
+  expect(within(server).getByText("Name").closest("li")!.textContent).toContain(
+    "Our server opens it only to show it to you",
   );
+  expect(within(server).getByText("Emails").closest("li")!.textContent).toContain("only to send you an email");
+  expect(within(none).queryByText("Name")).toBeNull();
+  expect(within(none).getByText("Access Tokens, Codes and Application Secrets").closest("li")!.textContent).toContain(
+    "nobody, Sharadox included, can turn it back",
+  );
+});
+
+test("what is not encrypted yet says so, in the Not Encrypted group", () => {
+  render(
+    <StoredDataList
+      locale="en"
+      applicationName="Sharadox"
+      fields={[{ key: "note", label: { en: "Notes", pt: "Notas" }, protection: "not-yet" }]}
+    />,
+  );
+  const none = screen.getByRole("heading", { name: "Not Encrypted" }).closest("section")!;
+  expect(within(none).getByText("Notes").closest("li")!.textContent).toContain("Not Encrypted Yet");
 });
 
 test("in Portuguese, and with an Application's own pieces instead", () => {

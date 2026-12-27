@@ -32,7 +32,7 @@ export async function authenticationIdentifierAvailability(
   if (!(await checkProofOfWork(server, { solution, now }))) return { available: false, reason: "proof" };
   const contactId = creating(openAuthentication(server, ticket, now));
   if (!contactId) return { available: false, reason: "ticket" };
-  return identifierAvailability(server.database, { value, contactIds: [contactId], now });
+  return identifierAvailability(server.database, { keyring: server.keyring, value, contactIds: [contactId], now });
 }
 
 /**
@@ -77,6 +77,7 @@ export async function createAccountFromAuthentication(
   const contactId = creating(state);
   if (!contactId) return { status: "refused", reason: "incomplete" };
   const created = await createAccount(server.database, {
+    keyring: server.keyring,
     name,
     identifier,
     contactId,

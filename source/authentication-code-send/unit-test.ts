@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { limitCodeSend, sendAuthenticationCode } from "@sharadox/account-web-library/authentication-code-send";
 import { verifyAuthenticationCode } from "@sharadox/account-web-library/authentication-code";
@@ -13,7 +14,7 @@ let test_: TestServer;
 let contactId: string;
 beforeEach(async () => {
   test_ = await createTestServer();
-  ({ contactId } = await findOrCreateEmailContact(test_.server.database, "ana@example.com"));
+  ({ contactId } = await findOrCreateEmailContact(test_.server.database, keyring, "ana@example.com"));
 });
 afterEach(() => test_.close());
 

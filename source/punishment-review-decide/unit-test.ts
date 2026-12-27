@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
@@ -40,6 +41,7 @@ beforeEach(async () => {
   const issued = await issuePunishment(context.server, { actorAccountId: owner, ruleId: rule.ruleId, accountId: ana });
   if (!issued.issued) throw new Error(issued.reason);
   const review = await requestPunishmentReview(database, {
+    keyring,
     accountId: ana,
     issuedPunishmentId: issued.punishments[0]!.issuedPunishmentId,
     statement: "Mistake.",

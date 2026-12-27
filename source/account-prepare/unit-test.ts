@@ -1,3 +1,6 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
+import { emailAddressIndex } from "@sharadox/account-web-library/email-address-field";
+import { readTestIdentifiers } from "@sharadox/account-web-library/test-stored-value";
 import { sql } from "kysely";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createMemoryDatabase } from "@sharadox/database-web-library/memory-database";
@@ -18,10 +21,7 @@ afterEach(() => context.close());
 
 const owner = { name: "Ana", identifier: "ana", email: "ana@example.com" };
 const previewAccounts = [{ name: "Bea", identifier: "bea", email: "bea@example.com" }];
-const identifiers = async () =>
-  (await context.server.database.selectFrom("identifier").select("value").orderBy("value").execute()).map(
-    ({ value }) => value,
-  );
+const identifiers = () => readTestIdentifiers(context.server.database);
 
 test("without an owner it changes nothing", async () => {
   expect(await prepareAccountSystem(context.server, { owner: null, rules: [], previewAccounts })).toBeNull();
@@ -66,9 +66,7 @@ test("test accounts for previews only on development branches; production gets o
   const production = await createTestServer();
   const server = { ...production.server, application: { identifier: "example", branch: "index" } };
   await prepareAccountSystem(server, { owner, rules: [], previewAccounts });
-  expect(await production.server.database.selectFrom("identifier").select("value").execute()).toEqual([
-    { value: "ana" },
-  ]);
+  expect(await readTestIdentifiers(production.server.database)).toEqual(["ana"]);
   await production.close();
 });
 
@@ -115,7 +113,7 @@ test("the sub-Applications it hosts the sign-in of, with their preview accounts'
       .selectFrom("account_contact")
       .innerJoin("email", "email.contact_id", "account_contact.contact_id")
       .select("account_contact.account_id")
-      .where("email.address", "=", "upholsterer@example.com")
+      .where("email.address_index", "=", await emailAddressIndex(keyring, "upholsterer@example.com"))
       .executeTakeFirstOrThrow();
     return (
       await readEveryPage((page) =>
