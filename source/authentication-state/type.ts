@@ -1,6 +1,12 @@
-/** How the person said which account: by Identifier, by Email, or already signed in (an Action). */
+/**
+ * How the person said which account: by Identifier, by Email, by a passkey (discoverable: no Identifier; once proven,
+ * `authenticationMethodId` is that passkey's), or already signed in (an Action).
+ */
 export type AuthenticationIdentification =
-  { type: "identifier"; value: string } | { type: "email"; address: string } | { type: "access" };
+  | { type: "identifier"; value: string }
+  | { type: "email"; address: string }
+  | { type: "passkey"; authenticationMethodId?: string }
+  | { type: "access" };
 
 /**
  * An Authentication in progress, carried sealed between steps (see `sealAuthentication`): nothing is stored until it
@@ -12,7 +18,7 @@ export interface AuthenticationState {
   /** Random per Authentication: method references don't repeat between Authentications. */
   nonce: string;
   identification: AuthenticationIdentification;
-  /** The account, once known (an Identifier's at the start, an Email's once proven); null until then. */
+  /** The account, once known (an Identifier's at the start, an Email's or a passkey's once proven); null until then. */
   accountId: string | null;
   /** The Access an Action's Authentication is for. */
   accessId?: string;

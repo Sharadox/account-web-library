@@ -53,6 +53,11 @@ test("the account system's own Actions are nouns with ways; the Ban exceptions a
   expect(ways("punishment")).toEqual({ create: authenticated, delete: authenticated });
   expect(ways("punishment-role")).toEqual({ create: authenticated, delete: authenticated });
   expect(ways("rule-punishment")).toEqual({ write: authenticated, delete: authenticated });
+  // Passkeys are added and deleted after a recent Authentication, as Authenticator Applications are; the account's
+  // keys (only ever wrapped, never readable by the server) are the account's own to set up and change.
+  expect(ways("passkey")).toEqual({ create: authenticated, delete: authenticated });
+  const free = { requiresAuthentication: false };
+  expect(ways("account-key")).toEqual({ create: free, read: free, write: free, delete: free });
   expect(OBSOLETE_ACCOUNT_ACTIONS).toEqual(["account-addition"]);
   for (const obsolete of OBSOLETE_ACCOUNT_ACTIONS) expect(keys).not.toContain(obsolete);
 });

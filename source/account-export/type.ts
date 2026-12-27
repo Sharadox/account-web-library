@@ -19,7 +19,11 @@ export interface AccountExport {
   account: { name: string; createdAt: string; lastActiveOn: string };
   identifier: string;
   emails: { address: string; required: boolean; createdAt: string }[];
-  authenticationMethods: { type: "email" | "authenticator-application"; required: boolean; createdAt: string }[];
+  authenticationMethods: {
+    type: "email" | "authenticator-application" | "passkey";
+    required: boolean;
+    createdAt: string;
+  }[];
   accesses: {
     createdAt: string;
     expiresAt: string | null;
@@ -60,6 +64,11 @@ export interface AccountExport {
     endsAt: string | null;
     reviews: ExportedPunishmentReview[];
   }[];
+  /**
+   * Whether its end-to-end encryption is set up, and its keys' generation (null before): never its keys or their
+   * wraps, which only the person's own devices can open.
+   */
+  encryption: { setUp: boolean; generation: number | null };
   /** What other Applications keep about the account (`AccountExportContribution`), in the order given. */
   contributions: { applicationIdentifier: string; data: unknown }[];
 }

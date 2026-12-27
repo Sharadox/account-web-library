@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.34.0
+
+Passkey sign-in (Sign In With a Passkey without an Identifier, and passkeys among an account's methods), the Passkeys card, the Encryption area (keys, passkeys that open the data, the recovery phrase, what is stored and how), the key routes (answerKeyRoute, which hands `account/key/…` to answerAccountKey), passkeys and encryption in the data download, and the passkey and public-key limits in AccountLimits. For the domain's products, whose keys stay on the account site (products keep no root secret or database for them): answerAccountKey (the account site's `/api/account/key/[...path]`, which products call cross-origin with the browser's cookies), productOrigins (the products' exact origins on the same branch, for the allowed origins and the relying party), readCallerAccess, unlockAccountKey and lockAccountKey (in the browser, with end-to-end-encryption-web-library; the identity's identifier is the account id), the EncryptionUnlock screen, passkeyRelyingParty (the registrable domain, so one passkey works on every product) and accountSiteAddress. The Encryption area now uses end-to-end-encryption-web-library itself. AuthenticationScreenFallback takes `passkey` (and `onPasskey`, `passkeyPending`) so the sign-in page's fallback shows Sign In With a Passkey too and keeps its size.
+
 ## 0.33.0
 
 AuthenticationScreenFallback: the sign-in screen's first view as its Suspense fallback, the same size, so the page doesn't shift while the screen streams in (account.sharadox.com's desktop CLS 0.119).

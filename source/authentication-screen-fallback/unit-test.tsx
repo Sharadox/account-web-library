@@ -48,3 +48,34 @@ test("the fallback accepts nothing until the screen arrives: its heading at once
 test("the fallback is a client component, so a server page can pass it as its Suspense fallback (its buttons take onClick)", () => {
   expect(readFileSync("source/authentication-screen-fallback/index.tsx", "utf8")).toMatch(/^"use client";\n/);
 });
+
+test.each(["en", "pt"] as const)(
+  "with passkeys, the fallback shows Sign In With a Passkey too, so the screen with startPasskey doesn't move either (%s)",
+  (locale) => {
+    const fallback = render(<AuthenticationScreenFallback locale={locale} passkey />).container.innerHTML;
+    cleanup();
+    const arrived = render(
+      <ToastProvider label="Communications" dismissLabel="Dismiss">
+        <AuthenticationScreen
+          locale={locale}
+          returnAddress="/en"
+          rulesHref="/en/rules"
+          {...actions}
+          startPasskey={vi.fn(never)}
+        />
+      </ToastProvider>,
+    ).container.querySelector("section")!.outerHTML;
+    expect(shape(fallback)).toBe(shape(arrived));
+    expect(fallback).toContain(locale === "en" ? "Sign In With a Passkey" : "Chave de Acesso");
+  },
+);
+
+test("the fallback's passkey button is disabled until the screen arrives, and starts the passkey once it has", async () => {
+  render(<AuthenticationScreenFallback locale="en" passkey />);
+  expect(screen.getByRole("button", { name: "Sign In With a Passkey" })).toHaveProperty("disabled", true);
+  cleanup();
+  const onPasskey = vi.fn();
+  render(<AuthenticationScreenFallback locale="en" passkey onPick={vi.fn()} onPasskey={onPasskey} />);
+  screen.getByRole("button", { name: "Sign In With a Passkey" }).click();
+  expect(onPasskey).toHaveBeenCalledOnce();
+});

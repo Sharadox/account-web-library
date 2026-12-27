@@ -12,6 +12,11 @@ import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 import { createTestSolution } from "@sharadox/account-web-library/test-solution";
 import { totpCode } from "@sharadox/account-web-library/totp";
+import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
+import { completeAuthentication } from "@sharadox/account-web-library/authentication-complete";
+import { linkContact } from "@sharadox/account-web-library/contact-link";
+import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { registerTestPasskey } from "@sharadox/account-web-library/test-passkey";
 
 let test_: TestServer;
 beforeEach(async () => (test_ = await createTestServer()));
@@ -39,6 +44,25 @@ const send = async (ticket: string, reference: string, now = 0) => {
   await sent.deliver();
   return sent.view;
 };
+const passkeyStart = async (now = 1_000) => {
+  const result = await startAuthentication(test_.server, {
+    identification: { type: "passkey" },
+    clientAddress: "203.0.113.7",
+    solution: await createTestSolution(test_.server, now),
+    now,
+  });
+  if (result.status !== "started") throw new Error(result.reason);
+  return result.view;
+};
+const proveWith = async (ticket: string, reference: string, response: unknown, now = 1_000) =>
+  proveAuthenticationMethod(test_.server, {
+    ticket,
+    reference,
+    response,
+    clientAddress: "203.0.113.7",
+    solution: await createTestSolution(test_.server, now),
+    now,
+  });
 const prove = async (ticket: string, reference: string, code: string, now = 1_000) =>
   proveAuthenticationMethod(test_.server, {
     ticket,
@@ -172,4 +196,80 @@ test("refuses a missing, invalid or reused proof of work, for an Email's code an
     expect(await proof(device, totpCode(secret, 1_000), given)).toEqual({ status: "refused", reason: "proof" });
   }
   expect(await prove(sentView.ticket, device, totpCode(secret, 60_000), 60_000)).toMatchObject({ status: "proven" });
+});
+
+test("a passkey with no Identifier signs in its own account, and says which, with nothing else Required", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  await setUpAccountApplication(test_.server, { ownerAccountId: ana.accountId });
+  const { passkey, authenticationMethodId } = await registerTestPasskey(test_.server, ana.accountId);
+  const view = await passkeyStart();
+  const reference = view.methods[0]!.reference;
+  const proven = await proveWith(view.ticket, reference, passkey.authenticate(view.passkeyOptions!.challenge));
+  if (proven.status !== "proven") throw new Error(proven.reason);
+  expect(proven.accountId).toBe(ana.accountId);
+  expect(proven.view).toMatchObject({ step: "complete", rule: "all" });
+  expect(proven.view.methods).toEqual([
+    expect.objectContaining({ type: "passkey", required: true, proven: true, hint: "" }),
+  ]);
+  const signedIn = await completeAuthentication(test_.server, {
+    ticket: proven.view.ticket,
+    solution: await createTestSolution(test_.server, 2_000),
+    now: 2_000,
+  });
+  expect(signedIn).toMatchObject({ status: "signed-in", accountId: ana.accountId });
+  expect(authenticationMethodId).toEqual(expect.any(String));
+});
+
+test("a passkey with no Identifier still needs the account's other Required methods", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
+  await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId, required: true });
+  const { passkey } = await registerTestPasskey(test_.server, ana.accountId);
+  const view = await passkeyStart();
+  const proven = await proveWith(
+    view.ticket,
+    view.methods[0]!.reference,
+    passkey.authenticate(view.passkeyOptions!.challenge),
+  );
+  if (proven.status !== "proven") throw new Error(proven.reason);
+  expect(proven.view).toMatchObject({ step: "methods", rule: "all" });
+  expect(proven.view.methods.map(({ type, proven: done, hint }) => [type, done, hint])).toEqual([
+    ["email", false, "s•••@e•••.com"],
+    ["passkey", true, ""],
+  ]);
+});
+
+test("a passkey refused, for any reason, reads alike: unknown, replayed, a code instead, another method's", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana");
+  const { passkey } = await registerTestPasskey(test_.server, ana.accountId);
+  const stranger = (await import("@sharadox/account-web-library/test-passkey")).createTestPasskey();
+  const view = await passkeyStart();
+  const reference = view.methods[0]!.reference;
+  const challenge = view.passkeyOptions!.challenge;
+  expect(await proveWith(view.ticket, reference, stranger.authenticate(challenge))).toEqual({
+    status: "refused",
+    reason: "incorrect",
+  });
+  expect(await proveWith(view.ticket, reference, passkey.authenticate(challenge))).toEqual({
+    status: "refused",
+    reason: "incorrect",
+  });
+  expect(await prove(view.ticket, reference, "123456")).toEqual({ status: "refused", reason: "incorrect" });
+  const known = await start({ type: "identifier", value: "ana" });
+  const email = known.methods.find(({ type }) => type === "email")!.reference;
+  // An Email given a passkey's answer instead of its code proves nothing (no code is in force).
+  expect(await proveWith(known.ticket, email, {})).toEqual({ status: "refused", reason: "none" });
+  expect(
+    await proveAuthenticationMethod(
+      { ...test_.server, relyingParty: undefined },
+      {
+        ticket: view.ticket,
+        reference,
+        response: {},
+        clientAddress: "203.0.113.7",
+        solution: await createTestSolution(test_.server, 1_000),
+        now: 1_000,
+      },
+    ),
+  ).toEqual({ status: "refused", reason: "method" });
 });

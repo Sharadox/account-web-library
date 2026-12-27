@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { TEST_RELYING_PARTY } from "@sharadox/account-web-library/test-passkey";
 import { createTestServer, TEST_SECRET } from "@sharadox/account-web-library/test-server";
 
 test("a server in memory that keeps what it sends", async () => {
@@ -12,6 +13,7 @@ test("a server in memory that keeps what it sends", async () => {
   expect(codes).toHaveLength(1);
   expect(communications).toHaveLength(1);
   expect(server.secret).toBe(TEST_SECRET);
+  expect(server.relyingParty).toEqual(TEST_RELYING_PARTY);
   expect(await server.database.selectFrom("account").selectAll().execute()).toEqual([]);
   await close();
 });

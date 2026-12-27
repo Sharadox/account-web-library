@@ -7,6 +7,7 @@ import {
   startAuthenticatorApplication,
 } from "@sharadox/account-web-library/authenticator-application-set-up";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
+import { registerTestPasskey } from "@sharadox/account-web-library/test-passkey";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 import { createTestSolution } from "@sharadox/account-web-library/test-solution";
@@ -92,4 +93,14 @@ test("refuses a bad ticket, an unknown reference, an Authenticator Application, 
   const email = view.methods.find(({ type }) => type === "email")!;
   expect((await ask(view.ticket, email.reference, 0)).status).toBe("sent");
   expect(await ask(view.ticket, email.reference, 1_000)).toMatchObject({ status: "refused", reason: "too-soon" });
+});
+
+test("a passkey sends no code: Sign In With a Passkey's method, and a listed passkey", async () => {
+  const view = await started({ type: "passkey" });
+  expect(await ask(view.ticket, view.methods[0]!.reference, 0)).toEqual({ status: "refused", reason: "method" });
+  const ana = await createTestAccount(test_.server.database, "ana");
+  await registerTestPasskey(test_.server, ana.accountId);
+  const listed = await started({ type: "identifier", value: "ana" });
+  const passkey = listed.methods.find(({ type }) => type === "passkey")!;
+  expect(await ask(listed.ticket, passkey.reference, 0)).toEqual({ status: "refused", reason: "method" });
 });

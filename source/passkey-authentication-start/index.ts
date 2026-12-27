@@ -1,21 +1,19 @@
 import { generateAuthenticationOptions } from "@simplewebauthn/server";
 import { addressGroup } from "@sharadox/protection-web-library/address-group";
 import { limitRate } from "@sharadox/protection-web-library/rate-limit";
-import type { TokenBucketRule } from "@sharadox/protection-web-library/token-bucket/type";
+import { accountLimits } from "@sharadox/account-web-library/account-server";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { PasskeyAuthenticationStart } from "@sharadox/account-web-library/passkey-authentication-start/type";
 import { createPasskeyChallenge } from "@sharadox/account-web-library/passkey-challenge";
 import type { PasskeyRelyingParty } from "@sharadox/account-web-library/passkey-relying-party/type";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
-/** How many passkey sign-ins one address group may start: 30 at once, then one every 6 seconds. */
-export const PASSKEY_AUTHENTICATION_LIMIT: TokenBucketRule = { capacity: 30, refillPerSecond: 1 / 6 };
-
 /**
  * The options of a passkey sign-in, before anyone knows the account: any discoverable passkey of the relying party
- * (`allowCredentials` empty), the person verified. Its challenge is kept, by its hash, for 5 minutes. Each address
- * group (an IPv4 address, an IPv6 /64) may start `rule` many (`PASSKEY_AUTHENTICATION_LIMIT`), as each one stores a
- * challenge. The PRF input is added in the browser (`passkey-browser`), as JSON can't carry its bytes.
+ * (`allowCredentials` empty), the person verified; or, with `credentialIdentifiers`, only those passkeys (a known
+ * account's method being proven). Its challenge is kept, by its hash, for 5 minutes. Each address
+ * group (an IPv4 address, an IPv6 /64) may start only so many (the server's `passkeyAuthenticationsPerAddress` limit), as
+ * each one stores a challenge. The PRF input is added in the browser (`passkey-browser`), as JSON can't carry its bytes.
  *
  * @example
  * const started = await startPasskeyAuthentication(server, { relyingParty, clientAddress });
@@ -26,13 +24,24 @@ export async function startPasskeyAuthentication(
   {
     relyingParty,
     clientAddress,
-    rule = PASSKEY_AUTHENTICATION_LIMIT,
+    credentialIdentifiers = [],
     now = Date.now(),
-  }: { relyingParty: PasskeyRelyingParty; clientAddress: string; rule?: TokenBucketRule; now?: number },
+  }: {
+    relyingParty: PasskeyRelyingParty;
+    clientAddress: string;
+    /** The only passkeys that may answer (base64url credential ids); none: any discoverable one. */
+    credentialIdentifiers?: readonly string[];
+    now?: number;
+  },
 ): Promise<PasskeyAuthenticationStart> {
   const limit = await limitRate(
     server.database,
-    [{ key: `passkey-authentication:${addressGroup(clientAddress)}`, rule }],
+    [
+      {
+        key: `passkey-authentication:${addressGroup(clientAddress)}`,
+        rule: accountLimits(server).passkeyAuthenticationsPerAddress,
+      },
+    ],
     { secret: deriveSecret(server.secret, "rate-limit"), now },
   );
   if (!limit.allowed) return { started: false, reason: "rate-limit", retryAfterSeconds: limit.retryAfterSeconds };
@@ -41,7 +50,7 @@ export async function startPasskeyAuthentication(
     rpID: relyingParty.identifier,
     challenge: new Uint8Array(Buffer.from(challenge, "base64url")),
     userVerification: "required",
-    allowCredentials: [],
+    allowCredentials: credentialIdentifiers.map((id) => ({ id })),
   });
   return { started: true, options };
 }

@@ -2,6 +2,7 @@ import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AccountExport, AccountExportContribution } from "@sharadox/account-web-library/account-export/type";
 import { readLastActiveDay } from "@sharadox/account-web-library/account-activity";
+import { readCurrentAccountKey } from "@sharadox/account-web-library/account-key-read";
 import { listAccesses } from "@sharadox/account-web-library/access-list";
 import { readEveryPage } from "@sharadox/account-web-library/page";
 import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
@@ -53,6 +54,12 @@ export async function exportAccount(
     .leftJoin("email", "email.contact_id", "account_contact.contact_id")
     .leftJoin("contact", "contact.id", "account_contact.contact_id")
     .leftJoin(
+      "device_authentication_method",
+      "device_authentication_method.authentication_method_id",
+      "authentication_method.id",
+    )
+    .leftJoin("passkey", "passkey.device_authentication_method_id", "device_authentication_method.id")
+    .leftJoin(
       "required_authentication_method",
       "required_authentication_method.authentication_method_id",
       "authentication_method.id",
@@ -62,11 +69,14 @@ export async function exportAccount(
       "authentication_method.created_at",
       "email.address",
       "contact.created_at as contact_created_at",
+      "passkey.id as passkey_id",
     ])
     .where("authentication_method.account_id", "=", accountId)
     .orderBy("authentication_method.created_at")
     .orderBy("authentication_method.id")
     .execute();
+  // Whether end-to-end encryption is set up: never its keys or wraps, which only the person's devices open.
+  const current = await readCurrentAccountKey(database, { accountId });
   // Every Access kept, expired ones too until the daily cleanup, oldest first.
   const accesses = (await readEveryPage((page) => listAccesses(database, { accountId, now: 0, ...page }))).reverse();
   const authenticated = await database
@@ -199,7 +209,7 @@ export async function exportAccount(
         createdAt: iso(method.contact_created_at!),
       })),
     authenticationMethods: methods.map((method) => ({
-      type: method.address === null ? "authenticator-application" : "email",
+      type: method.address !== null ? "email" : method.passkey_id !== null ? "passkey" : "authenticator-application",
       required: method.required,
       createdAt: iso(method.created_at),
     })),
@@ -248,6 +258,7 @@ export async function exportAccount(
           decision: review.upheld === null ? null : { outcome: "upheld" as const, decidedAt: iso(review.decided_at!) },
         })),
     })),
+    encryption: { setUp: current !== undefined, generation: current?.generation ?? null },
     contributions: contributed,
   };
 }

@@ -8,4 +8,14 @@ export interface AuthenticationScreenFallbackProperties {
    * holds the screen's place and size, and accepts nothing until the screen arrives.
    */
   onPick?: (by: "identifier" | "email") => void;
+  /**
+   * Whether the site signs in with passkeys too (`AuthenticationScreen`'s `startPasskey`): shows Sign In With a
+   * Passkey, so the fallback and the screen are the same size. Pass it to the `Suspense` fallback whenever the screen
+   * gets `startPasskey`.
+   */
+  passkey?: boolean;
+  /** Called by Sign In With a Passkey; without it (or without `onPick`) the button is disabled. */
+  onPasskey?: () => void;
+  /** The passkey ceremony is under way: the button shows its loader. */
+  passkeyPending?: boolean;
 }

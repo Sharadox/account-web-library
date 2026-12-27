@@ -3,7 +3,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 
 /**
  * Removes one of the account's Authenticator Applications (never a Contact method: those go with their Contact, see
- * `removeContact`). Ask for an Authentication first.
+ * `removeContact`; never a passkey: see `deletePasskey`). Ask for an Authentication first.
  *
  * @example
  * await removeAuthenticatorApplication(database, { accountId, authenticationMethodId });
@@ -19,8 +19,13 @@ export async function removeAuthenticatorApplication(
     .where(({ exists, selectFrom }) =>
       exists(
         selectFrom("device_authentication_method")
-          .select("id")
-          .where("authentication_method_id", "=", authenticationMethodId),
+          .innerJoin(
+            "authenticator_application",
+            "authenticator_application.device_authentication_method_id",
+            "device_authentication_method.id",
+          )
+          .select("device_authentication_method.id")
+          .where("device_authentication_method.authentication_method_id", "=", authenticationMethodId),
       ),
     )
     .executeTakeFirst();

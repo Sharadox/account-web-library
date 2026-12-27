@@ -1,9 +1,10 @@
+import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server";
 import type { AuthenticationMethod } from "@sharadox/account-web-library/authentication-method/type";
 
 /** One method the page offers: what to show, never an id (references are per Authentication). */
 export interface AuthenticationChoice {
   reference: string;
-  type: "email" | "authenticator-application";
+  type: "email" | "authenticator-application" | "passkey";
   /** The Email, in full or hinted (`a•••@g•••.com`) before the account is signed in; empty for a Device. */
   hint: string;
   /** Whether it must be proven (`rule` "all"). */
@@ -21,6 +22,8 @@ export interface AuthenticationView {
   step: "methods" | "create-account" | "complete";
   rule: "all" | "any";
   methods: AuthenticationChoice[];
+  /** A passkey sign-in's options, when the start already asked for one (`startAuthentication` with a passkey). */
+  passkeyOptions?: PublicKeyCredentialRequestOptionsJSON;
 }
 
 /** What a choice stands for, on the server only. */
@@ -29,6 +32,8 @@ export type AuthenticationSubject =
   | { type: "decoy"; key: string }
   /** The Email typed to identify the account, before its account is known. */
   | { type: "identifying-email"; address: string }
+  /** Any passkey of the relying party, before its account is known (a discoverable sign-in). */
+  | { type: "discoverable-passkey" }
   | { type: "method"; method: AuthenticationMethod };
 
 /** A choice with what it stands for. */

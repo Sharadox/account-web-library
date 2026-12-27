@@ -3,6 +3,7 @@ import type { TokenBucketRule } from "@sharadox/protection-web-library/token-buc
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { ContactChannel } from "@sharadox/account-web-library/contact-channel/type";
 import type { FileStorage } from "@sharadox/account-web-library/file-storage/type";
+import type { PasskeyRelyingParty } from "@sharadox/account-web-library/passkey-relying-party/type";
 
 /** How fast each kind of visitor may go. Every field has a default (see `DEFAULT_ACCOUNT_LIMITS`). */
 export interface AccountLimits {
@@ -16,6 +17,10 @@ export interface AccountLimits {
   verificationsPerAddress: TokenBucketRule;
   /** Requests from Applications (exchanging authorization codes), from one address group. */
   applicationRequestsPerAddress: TokenBucketRule;
+  /** Passkey sign-ins started from one address group (each stores a challenge). */
+  passkeyAuthenticationsPerAddress: TokenBucketRule;
+  /** Other accounts' public keys looked up by one signed-in account (so nobody walks the Identifiers). */
+  publicKeyReadsPerAccount: TokenBucketRule;
   /** The most Emails sent in a UTC day; past it, sending pauses (never spends). */
   dailyEmails: number;
   /** Leading zero bits of the proof of work asked before sending a code. */
@@ -44,5 +49,7 @@ export interface AccountServer {
   /** At least 32 random characters, server only (`ACCOUNT_SECRET`); every key is derived from it. */
   secret: string;
   application: AccountServerApplication;
+  /** The relying party its passkeys belong to (the registrable domain); without it, nothing offers a passkey. */
+  relyingParty?: PasskeyRelyingParty;
   limits?: Partial<AccountLimits>;
 }
