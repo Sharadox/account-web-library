@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { answerAccountKey, ACCOUNT_KEY_PATHS } from "@sharadox/account-web-library/account-key-answer";
 import { createAccess } from "@sharadox/account-web-library/access-create";
@@ -6,7 +6,8 @@ import { createAccountKey } from "@sharadox/account-web-library/account-key-crea
 import { setUpSubApplication } from "@sharadox/account-web-library/sub-application-set-up";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { TEST_ACCOUNT_KEY, TEST_ACCOUNT_SETUP } from "@sharadox/account-web-library/test-account-key";
-import { registerTestPasskey } from "@sharadox/account-web-library/test-passkey";
+import { productOrigins } from "@sharadox/account-web-library/product-origins";
+import { registerTestPasskey, TEST_RELYING_PARTY } from "@sharadox/account-web-library/test-passkey";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -156,4 +157,86 @@ test("a passkey of the account's own opens its data: start, then verify which pa
   context.server.limits = { difficulty: 1, passkeyAuthenticationsPerAddress: { capacity: 1, refillPerSecond: 1 / 30 } };
   await call("passkey/authentication/start");
   expect(await call("passkey/authentication/start")).toMatchObject({ status: 429, body: { retryAfterSeconds: 30 } });
+});
+
+describe("on the account site, for the domain's products: cross-origin, with the browser's cookies", () => {
+  const ACCOUNT = "https://account.example.com";
+  const [CALENDAR] = productOrigins(ACCOUNT, ["calendar"]);
+  const fromProduct = async (
+    path: string,
+    {
+      origin,
+      method = "POST",
+      body,
+      origins = productOrigins(ACCOUNT, ["calendar"]),
+    }: {
+      origin: string;
+      method?: string;
+      body?: unknown;
+      origins?: readonly string[];
+    },
+  ) => {
+    // A simple request: GET, or POST with a text/plain JSON body (fetch's default for a string), no other header.
+    const request = new Request(`${ACCOUNT}/api/account/key/${path}`, {
+      method,
+      headers: { cookie: `${COOKIE_NAMES.access}=${signedIn.token}`, origin },
+      ...(method === "GET" ? {} : { body: JSON.stringify(body ?? {}) }),
+    });
+    expect(request.headers.get("content-type") ?? "text/plain;charset=UTF-8").toMatch(/^text\/plain/);
+    const response = await answerAccountKey(request, {
+      server: context.server,
+      path: path.split("/"),
+      origins,
+      cookieNames: COOKIE_NAMES,
+      applicationIdentifier: "example",
+      parentApplicationIdentifier: "example",
+      clientAddress: "192.0.2.1",
+    });
+    return { status: response.status, headers: response.headers, body: await response.json() };
+  };
+
+  test("a product of the same branch is accepted, with CORS and the cookies; a foreign origin is refused", async () => {
+    const read = await fromProduct("read", { origin: CALENDAR!, method: "GET" });
+    expect(read).toMatchObject({ status: 200, body: { result: { accountId: ana.accountId } } });
+    expect(read.headers.get("access-control-allow-origin")).toBe(CALENDAR);
+    expect(read.headers.get("access-control-allow-credentials")).toBe("true");
+    const share = TEST_ACCOUNT_KEY.salt;
+    expect(await fromProduct("device-share/create", { origin: CALENDAR!, body: { share } })).toMatchObject({
+      status: 200,
+    });
+    const foreign = await fromProduct("device-share/create", { origin: "https://evil.example", body: { share } });
+    expect(foreign).toMatchObject({ status: 403, body: { reason: "origin" } });
+    expect(foreign.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  test("production never accepts a preview of a product", async () => {
+    const production = productOrigins("https://account.example.com", ["calendar"]);
+    const preview = "https://feature.development.calendar.example.com";
+    expect(
+      await fromProduct("device-share/create", {
+        origin: preview,
+        body: { share: TEST_ACCOUNT_KEY.salt },
+        origins: production,
+      }),
+    ).toMatchObject({ status: 403, body: { reason: "origin" } });
+  });
+
+  test("the passkey ceremony runs on the product's page: the relying party lists its origin, so it verifies", async () => {
+    context.server.relyingParty = { ...TEST_RELYING_PARTY, origins: [...TEST_RELYING_PARTY.origins, CALENDAR!] };
+    const { passkey, passkeyId } = await registerTestPasskey(context.server, ana.accountId);
+    const start = async () =>
+      (await fromProduct("passkey/authentication/start", { origin: CALENDAR! })).body.result.options.challenge;
+    expect(
+      await fromProduct("passkey/authentication/verify", {
+        origin: CALENDAR!,
+        body: { response: passkey.authenticate(await start(), { origin: CALENDAR! }) },
+      }),
+    ).toMatchObject({ status: 200, body: { result: { passkeyId } } });
+    expect(
+      await fromProduct("passkey/authentication/verify", {
+        origin: CALENDAR!,
+        body: { response: passkey.authenticate(await start(), { origin: "https://evil.example" }) },
+      }),
+    ).toMatchObject({ status: 422, body: { reason: "incorrect" } });
+  });
 });

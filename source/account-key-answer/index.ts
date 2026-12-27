@@ -70,20 +70,26 @@ const ROUTES: Record<string, (context: Context) => Promise<RouteResult>> = {
 };
 
 /**
- * Answers a product's one catch-all route `src/app/api/account/key/[...path]/route.ts` (export it as both `GET` and
- * `POST`): `read` (the account and Access unlocking, and the account's keys: public keys, the private keys sealed,
- * the wraps; null before encryption is set up), `device-share/create` and `device-share/read` (this Access's half of
- * "Keep This Device Unlocked"), `passkey/authentication/start` and `passkey/authentication/verify` (a passkey of the
- * account's own, to open the account key with its PRF output, which never leaves the browser). The caller is
- * `readCallerAccess`'s (a Bearer token of the product, else the account site's session cookie). Refused in order: 401
- * no Access, 404 no such path, 405 another method (with `Allow`), 400 a bad body; a change (POST) carrying an Origin
- * must come from `origins`, and one with the cookie must carry one (403). Never cached; CORS for an allowed origin.
+ * Answers the account's key routes on the account site (`/api/account/key/[...path]`, export it as both `GET` and
+ * `POST`, or through `answerKeyRoute`), for the account site's own pages and for the domain's products on the same
+ * branch (`calendar.<domain>`, `credentials.<domain>`), which call it cross-origin with the browser's cookies: the
+ * products keep no root secret, server or database for the keys. It serves `read` (the account and Access
+ * unlocking, and the account's keys: public keys, the private keys sealed, the wraps; null before encryption is set
+ * up), `device-share/create` and `device-share/read` (this Access's half of "Keep This Device Unlocked"),
+ * `passkey/authentication/start` and `passkey/authentication/verify` (a passkey of the account's own, its ceremony
+ * run on the product's page, to open the account key with its PRF output, which never leaves the browser). The
+ * caller is `readCallerAccess`'s (a Bearer token, else the session cookie). Refused in order: 401 no Access, 404 no
+ * such path, 405 another method (with `Allow`), 400 a bad body; a change (POST) carrying an Origin must come from
+ * `origins`, the exact list of the account site's own origin and `productOrigins` on the same branch, and one with the
+ * cookie must carry one (403). Only simple requests are needed (GET, or POST with a plain-text JSON body), so no
+ * preflight. Never cached; CORS with credentials for an allowed origin only.
  *
  * @example
+ * const origins = [accountOrigin, ...productOrigins(accountOrigin, ["calendar", "credentials"])];
  * const answer = async (request: Request, { params }: { params: Promise<{ path: string[] }> }) =>
  *   answerAccountKey(request, {
- *     server, path: (await params).path, origins: [origin], cookieNames,
- *     applicationIdentifier: "calendar", parentApplicationIdentifier: "sharadox",
+ *     server, path: (await params).path, origins, cookieNames,
+ *     applicationIdentifier: "sharadox", parentApplicationIdentifier: "sharadox",
  *     clientAddress: clientAddress(request.headers),
  *   });
  * export { answer as GET, answer as POST };

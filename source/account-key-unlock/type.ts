@@ -3,9 +3,13 @@ import type { Keypairs } from "@sharadox/end-to-end-encryption-web-library/keypa
 /** How to open the account key: a passkey of the account's, its recovery phrase, or this device kept unlocked. */
 export type AccountKeyUnlockMethod = "passkey" | "recovery-phrase" | "device";
 
-/** Where the product's `/api/account/key/…` routes are, and how to call them. */
+/** Where the account's key routes are, and how to call them. */
 export interface AccountKeyRouteOptions {
-  /** The product's own origin (`https://calendar.sharadox.com`), whose catch-all route `answerAccountKey` answers. */
+  /**
+   * The account site's origin on the same branch (`accountSiteAddress(location.origin)`:
+   * `https://account.sharadox.com` from `https://calendar.sharadox.com`), whose `/api/account/key/…` routes
+   * `answerAccountKey` answers, with this product's origin among those it allows.
+   */
   origin: string;
   /** An Access token for a program (sent as `Authorization: Bearer`); a browser leaves it out and sends its cookies. */
   token?: string;
@@ -24,7 +28,10 @@ export interface AccountKeyUnlockOptions extends AccountKeyRouteOptions {
 
 /** The account unlocked: exactly the identity `createFolderClient({ identity: { kind: "account", ...this } })` takes. */
 export interface UnlockedAccountKey {
-  /** The account's id. */
+  /**
+   * The folder identity's identifier for an account: its id, never its Identifier (the name people type), so
+   * renaming the Identifier never breaks a wrap or a membership.
+   */
   identifier: string;
   keypairs: Keypairs;
 }

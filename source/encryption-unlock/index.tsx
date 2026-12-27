@@ -28,14 +28,17 @@ const reasonOf = (error: unknown) => (error instanceof AccountKeyUnlockError ? e
  * kept unlocked, at once and without asking; then offers Unlock With a Passkey and Use Your Recovery Phrase (a grid of
  * 24 boxes; pasting the whole phrase in the first fills them all), with a Keep This Device Unlocked box and the plain
  * warning that losing every passkey and the phrase loses the data. Without keys yet it leads to Set Up Encryption in
- * the account site's Encryption area on the same branch; signed out, it says to sign in. The keys go to `onUnlock`,
- * in memory only.
+ * the account site's Encryption area on the same branch; signed out, it says to sign in. It asks the account site on
+ * the same branch (`accountSiteAddress`) with the browser's cookies: the product keeps no secret, server or database
+ * for the keys. The keys go to `onUnlock`, in memory only.
  *
  * @example
  * <EncryptionUnlock locale="en" applicationOrigin={location.origin} onUnlock={(identity) => setIdentity(identity)} />
  */
 export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: EncryptionUnlockProperties) {
   const { notify } = useToast();
+  // The keys are the account site's (on the same branch), asked with the browser's cookies.
+  const origin = accountSiteAddress(applicationOrigin);
   const [phase, setPhase] = useState<Phase>("checking");
   const [busy, setBusy] = useState<AccountKeyUnlockMethod | null>(null);
   const [keepUnlocked, setKeepUnlocked] = useState(false);
@@ -44,7 +47,7 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
 
   useEffect(() => {
     let current = true;
-    unlockAccountKey({ method: "device", origin: applicationOrigin }).then(onUnlock, (error: unknown) => {
+    unlockAccountKey({ method: "device", origin }).then(onUnlock, (error: unknown) => {
       if (!current) return;
       const reason = reasonOf(error);
       setPhase(reason === "not-set-up" ? "not-set-up" : reason === "access" ? "signed-out" : "locked");
@@ -53,7 +56,7 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
       current = false;
     };
     // Once per page and origin: a device kept unlocked opens by itself.
-  }, [applicationOrigin]);
+  }, [origin]);
 
   const open = async (method: "passkey" | "recovery-phrase") => {
     setBusy(method);
@@ -61,8 +64,8 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
       onUnlock(
         await unlockAccountKey(
           method === "passkey"
-            ? { method, keepUnlocked, origin: applicationOrigin }
-            : { method, phrase: words.join(" "), keepUnlocked, origin: applicationOrigin },
+            ? { method, keepUnlocked, origin }
+            : { method, phrase: words.join(" "), keepUnlocked, origin },
         ),
       );
     } catch (error) {
@@ -88,7 +91,7 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
         title={say(W.notSetUpTitle, locale)}
         description={say(W.notSetUpText, locale)}
         action={
-          <Button href={`${accountSiteAddress(applicationOrigin)}/${locale}/encryption`} icon="key">
+          <Button href={`${origin}/${locale}/encryption`} icon="key">
             {say(E.setUpEncryption, locale)}
           </Button>
         }

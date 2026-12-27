@@ -184,9 +184,23 @@ test("without an Access, or when the server refuses, nothing opens", async () =>
   expect(new AccountKeyUnlockError("refused").message).toBe("refused");
 });
 
-test("in a browser it asks with the page's own cookies and the platform's fetch", async () => {
+test("in a browser it asks the account site with the cookies, in simple requests only (no preflight)", async () => {
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(fetchFake as typeof fetch);
   await expect(unlockAccountKey({ method: "passkey", origin: ORIGIN })).rejects.toThrow(AccountKeyUnlockError);
-  expect(new Headers(spy.mock.calls[0]![1]!.headers).get("authorization")).toBeNull();
   spy.mockRestore();
+  const sent: RequestInit[] = [];
+  const browserFetch = (async (input: string, init: RequestInit) => {
+    sent.push(init);
+    // The test server takes the Access as a Bearer token in place of the cookie a browser would carry.
+    return fetchFake(input, { ...init, headers: { authorization: `Bearer ${token}` } });
+  }) as typeof fetch;
+  await unlockAccountKey({ method: "passkey", keepUnlocked: true, origin: ORIGIN, fetch: browserFetch });
+  expect(sent.length).toBeGreaterThan(3);
+  for (const init of sent) {
+    // GET, or POST whose body is a string (sent as text/plain), with no header of its own.
+    expect(["GET", "POST"]).toContain(init.method);
+    expect([...new Headers(init.headers).keys()]).toEqual([]);
+    if (init.method === "POST") expect(typeof init.body).toBe("string");
+    expect(init.credentials).toBe("include");
+  }
 });

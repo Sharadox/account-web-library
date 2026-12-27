@@ -3,7 +3,7 @@ import type { UnlockedAccountKey } from "@sharadox/account-web-library/account-k
 
 export interface EncryptionUnlockProperties {
   locale: AccountLocale;
-  /** The product's own origin (`https://calendar.sharadox.com`), whose `/api/account/key/…` routes it calls. */
+  /** The product's own origin (`https://calendar.sharadox.com`): the account site on the same branch has the keys. */
   applicationOrigin: string;
   /** Gets the account's keys once opened, for `createFolderClient({ identity: { kind: "account", ...result } })`. */
   onUnlock: (result: UnlockedAccountKey) => void;

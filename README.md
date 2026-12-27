@@ -577,33 +577,51 @@ cookieNames?, clientAddress, applicationIdentifier?, now? })` answers every path
 retryAfterSeconds? }`: 400 input, 401 access, 403 not allowed, 404 no route, 429 with `Retry-After`, 422 otherwise;
   `private, no-store`. A site mounts one catch-all per prefix (`src/app/api/[...path]/route.ts`, or one per route).
 
-**On the domain's products** (`calendar.<domain>`, `credentials.<domain>`: sub-Applications of the account site):
+**For the domain's products** (`calendar.<domain>`, `credentials.<domain>`): the keys stay on the account site. A
+product keeps no root secret, account server or database for them: its pages call the account site's key routes on
+the same branch, cross-origin, with the browser's cookies (the `answerSession` model: simple requests only, GET or a
+POST with a plain-text JSON body, so no preflight, which Vercel's protection would refuse).
 
-- `/access-caller-read`: `readCallerAccess(request, { database, applicationIdentifier, parentApplicationIdentifier,
-cookieNames?, now? })` → `{ access: Access | null, cookie }`: a Bearer token of the product's own Application, else the
-  account site's session cookie (the account chosen in `current`, else the newest signed in).
+- `/product-origins`: `productOrigins(accountOrigin, ["calendar", "credentials"])` → the products' exact origins on
+  the account site's branch (`development.account.sharadox.com` → `development.calendar.sharadox.com`, …): never
+  another branch's, never a wildcard, so production never trusts a preview. The account site passes
+  `[accountOrigin, ...productOrigins(…)]` as `origins` to `answerKeyRoute` / `answerAccountKey`, and the same
+  products to its relying party: `passkeyRelyingParty({ address: accountOrigin, name, origins: productOrigins(…) })`
+  (`/passkey-relying-party`: the rp id is the registrable domain, `sharadox.com`, so the account site's passkeys work
+  on every product, and the ceremony, which runs on the product's page, verifies with the product's origin).
 - `/account-key-answer`: `answerAccountKey(request, { server, path, origins, cookieNames?, applicationIdentifier,
-parentApplicationIdentifier, clientAddress, now? })` for one catch-all route, `src/app/api/account/key/[...path]/route.ts`
-  (export it as `GET` and `POST`), serving `ACCOUNT_KEY_PATHS`: `read` (GET: `{ accountId, accessId, key }`),
-  `device-share/create` (POST `{ share }`), `device-share/read` (GET), `passkey/authentication/start` (POST `{
-passkeyId? }` → `{ options }`) and `passkey/authentication/verify` (POST `{ response }` → `{ passkeyId }`). Refused
-  in order 401, 404, 405 (with `Allow`), 400; a POST with the cookie needs an Origin among `origins` (403); answers
-  `private, no-store`. The server's `relyingParty` must be the domain with the product's origin among its origins:
-  `/passkey-relying-party`'s `passkeyRelyingParty({ address, name, origins? })` → `{ identifier: "sharadox.com", name,
-origins }` from any host of the domain. The account site's own `answerKeyRoute` hands these paths to it.
+parentApplicationIdentifier, clientAddress, now? })`, mounted on the account site at
+  `src/app/api/account/key/[...path]/route.ts` (as `GET` and `POST`; `answerKeyRoute` also hands it these paths),
+  serving `ACCOUNT_KEY_PATHS`: `read` (GET: `{ accountId, accessId, key }`), `device-share/create` (POST `{ share }`),
+  `device-share/read` (GET), `passkey/authentication/start` (POST `{ passkeyId? }` → `{ options }`) and
+  `passkey/authentication/verify` (POST `{ response }` → `{ passkeyId }`). Refused in order 401, 404, 405 (with
+  `Allow`), 400; a POST from an origin off the list, or with the cookie and no Origin, is refused (403); CORS with
+  credentials only for a listed origin; answers `private, no-store`. On the account site, `applicationIdentifier` and
+  `parentApplicationIdentifier` are both its own Application.
+- `/access-caller-read`: `readCallerAccess(request, { database, applicationIdentifier, parentApplicationIdentifier,
+cookieNames?, now? })` → `{ access: Access | null, cookie }`: a Bearer token of `applicationIdentifier`, else the
+  session cookie's sign-ins of `parentApplicationIdentifier` (the account chosen in `current`, else the newest).
 - `/account-key-unlock` (browser): `unlockAccountKey({ method: "passkey" | "recovery-phrase" | "device", phrase?,
-keepUnlocked?, origin, token?, fetch? })` → `{ identifier, keypairs }` (exactly the identity
-  `createFolderClient({ identity: { kind: "account", identifier, keypairs } })` takes; the private keys are checked
-  against the public ones); `lockAccountKey({ origin })` forgets this device; failures throw `AccountKeyUnlockError`
-  with `reason` `access` | `not-set-up` | `passkey` | `phrase` | `device` | `refused`. It uses
-  `@sharadox/end-to-end-encryption-web-library` (account-key, passkey-key, recovery-phrase, device-key, device-store).
-- `/encryption-unlock`: `EncryptionUnlock({ locale, applicationOrigin, onUnlock(result) })`, the "Your Data Is Locked"
-  screen: a device kept unlocked opens at once; else Unlock With a Passkey, Use Your Recovery Phrase (24 boxes; a
-  pasted phrase fills them), Keep This Device Unlocked, and the plain warning that losing every passkey and the phrase
-  loses the data; without keys, Set Up Encryption in the account site's Encryption area on the same branch
-  (`/account-site-address`: `accountSiteAddress(origin)` → `<prefix>account.<domain>`).
+keepUnlocked?, origin, token?, fetch? })`, where `origin` is the account site's
+  (`accountSiteAddress(location.origin)`), → `{ identifier, keypairs }`: exactly the identity
+  `createFolderClient({ identity: { kind: "account", identifier, keypairs } })` takes. `identifier` is the account's
+  id, the folder identity's identifier for accounts: stable, so renaming an Identifier never breaks a wrap. The
+  private keys are checked against the public ones. `lockAccountKey({ origin })` forgets this device; failures throw
+  `AccountKeyUnlockError` with `reason` `access` | `not-set-up` | `passkey` | `phrase` | `device` | `refused`. It
+  uses `@sharadox/end-to-end-encryption-web-library` (account-key, passkey-key, recovery-phrase, device-key,
+  device-store).
+- `/encryption-unlock`: `EncryptionUnlock({ locale, applicationOrigin, onUnlock(result) })`, the "Your Data Is
+  Locked" screen of a product: it asks the account site on the same branch; a device kept unlocked opens at once;
+  else Unlock With a Passkey, Use Your Recovery Phrase (24 boxes; a pasted phrase fills them), Keep This Device
+  Unlocked, and the plain warning that losing every passkey and the phrase loses the data; without keys, Set Up
+  Encryption in the account site's Encryption area (`/account-site-address`: `accountSiteAddress(origin)` →
+  `<prefix>account.<domain>`).
 - `/route-answer`: `routeResponse`, `done`, `refused`, `ROUTE_STATUS`, `corsHeaders`, `readRouteBody`,
   `readRouteTexts`, the pieces both answers share.
+
+What the account site passes: `origins` (its own origin and `productOrigins`), `cookieNames` (its session cookies),
+and `relyingParty` with the products' origins. What a product does: render `EncryptionUnlock` (or call
+`unlockAccountKey` with `accountSiteAddress(location.origin)`), then `createFolderClient`.
 
 For tests: `/test-passkey` (`createTestPasskey()`: a software P-256 authenticator whose attestations and assertions are
 built byte for byte, `registerTestPasskey(server, accountId, { prf?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),

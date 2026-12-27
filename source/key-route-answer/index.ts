@@ -226,8 +226,8 @@ const ROUTES: Record<string, Route> = {
  * Every route `answerKeyRoute` answers, by its path after `/api/` (a site mounts them with one catch-all,
  * `src/app/api/[...path]/route.ts`, or one per prefix): passkey registration, Sign In With a Passkey (for programs and
  * agents: it answers the Access token), passkey delete, the account's end-to-end keys and wraps, public keys, an
- * Access's own keys, and `account/key/…` of `ACCOUNT_KEY_PATHS`, which `answerAccountKey` answers (the same handler
- * every product mounts at `/api/account/key/[...path]`).
+ * Access's own keys, and `account/key/…` of `ACCOUNT_KEY_PATHS`, which `answerAccountKey` answers (the routes the
+ * domain's products call cross-origin to open the account's keys).
  */
 export const KEY_ROUTE_PATHS: readonly string[] = [
   ...Object.keys(ROUTES),

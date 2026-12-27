@@ -116,15 +116,18 @@ async function openAccountKey(options: AccountKeyUnlockOptions, read: KeyRead, k
 }
 
 /**
- * Opens the signed-in account's end-to-end keys in this browser, on a product of the domain (`calendar.<domain>`),
- * through the product's own `/api/account/key/…` routes (`answerAccountKey`): with a passkey of the account's (its PRF
+ * Opens the signed-in account's end-to-end keys in this browser, on a product of the domain (`calendar.<domain>`) or
+ * the account site, through the account site's `/api/account/key/…` routes on the same branch (`answerAccountKey`,
+ * cross-origin, with the browser's cookies, in simple requests only, so no preflight): with a passkey of the account's (its PRF
  * output never leaves the browser), its recovery phrase, or this device kept unlocked. The private keys are checked
  * against the public keys the server gave, so a server can't swap them. With `keepUnlocked`, this device keeps the
  * key wrapped for this sign-in (half on the device, half with the server, for this Access only), so `device` opens it
- * next time, until `lockAccountKey` or Sign Out. Throws `AccountKeyUnlockError` with why not.
+ * next time, until `lockAccountKey` or Sign Out. `identifier` is the account's id (stable, unlike its Identifier).
+ * Throws `AccountKeyUnlockError` with why not.
  *
  * @example
- * const { identifier, keypairs } = await unlockAccountKey({ method: "passkey", keepUnlocked: true, origin: location.origin });
+ * const origin = accountSiteAddress(location.origin);
+ * const { identifier, keypairs } = await unlockAccountKey({ method: "passkey", keepUnlocked: true, origin });
  * const client = createFolderClient({ address: location.origin, identity: { kind: "account", identifier, keypairs } });
  */
 export async function unlockAccountKey(options: AccountKeyUnlockOptions): Promise<UnlockedAccountKey> {
@@ -147,7 +150,7 @@ export async function unlockAccountKey(options: AccountKeyUnlockOptions): Promis
  * The keys in memory go with the page; the account's other devices stay as they are.
  *
  * @example
- * await lockAccountKey({ origin: location.origin });
+ * await lockAccountKey({ origin: accountSiteAddress(location.origin) });
  */
 export async function lockAccountKey(options: AccountKeyRouteOptions): Promise<void> {
   const { accountId } = await call<KeyRead>(options, "read");

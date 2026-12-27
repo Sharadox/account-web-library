@@ -17,6 +17,8 @@ const unlock = vi.hoisted(() => {
 vi.mock("@sharadox/account-web-library/account-key-unlock", () => unlock);
 
 const ORIGIN = "https://development.calendar.sharadox.com";
+// The keys are the account site's, on the same branch: the product keeps no secret of its own for them.
+const ACCOUNT = "https://development.account.sharadox.com";
 const UNLOCKED = { identifier: "a", keypairs: { encryption: {}, signing: {} } };
 const refuse = (reason: string) => Promise.reject(new unlock.AccountKeyUnlockError(reason));
 const PHRASE = Array.from({ length: 24 }, (_, index) => `word${index + 1}`);
@@ -43,7 +45,7 @@ const alerts = () =>
 test("a device kept unlocked opens at once, without asking anything", async () => {
   unlock.unlockAccountKey.mockResolvedValueOnce(UNLOCKED);
   const onUnlock = await show();
-  expect(unlock.unlockAccountKey).toHaveBeenCalledWith({ method: "device", origin: ORIGIN });
+  expect(unlock.unlockAccountKey).toHaveBeenCalledWith({ method: "device", origin: ACCOUNT });
   expect(onUnlock).toHaveBeenCalledWith(UNLOCKED);
 });
 
@@ -70,7 +72,7 @@ test("locked: Unlock With a Passkey, kept unlocked when asked, the plain warning
   await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: "Keep This Device Unlocked" })));
   unlock.unlockAccountKey.mockResolvedValueOnce(UNLOCKED);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
-  expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({ method: "passkey", keepUnlocked: true, origin: ORIGIN });
+  expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({ method: "passkey", keepUnlocked: true, origin: ACCOUNT });
   expect(onUnlock).toHaveBeenCalledWith(UNLOCKED);
 });
 
@@ -103,7 +105,7 @@ test("the recovery phrase: 24 boxes, a pasted phrase fills them all, Unlock only
     method: "recovery-phrase",
     phrase: PHRASE.join(" "),
     keepUnlocked: false,
-    origin: ORIGIN,
+    origin: ACCOUNT,
   });
   expect(onUnlock).toHaveBeenCalledWith(UNLOCKED);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use Your Recovery Phrase" })));
