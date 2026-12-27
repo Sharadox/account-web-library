@@ -329,3 +329,93 @@ test("an Access marked as doing no Action (an Application's own, from client_cre
     { allowed: false, reason: "authorization" },
   ]);
 });
+
+/** Closes `shop` (owner's decision, 2026-12-27): only the accounts its entry Role holds get in. */
+const closeShop = async () => {
+  const { database } = context.server;
+  const actor = { actorAccountId: owner, applicationId: shopId };
+  const role = await createRole(database, { ...actor, identifier: "shop-entry" });
+  if (!role.created) throw new Error(role.reason);
+  await database.insertInto("role_entry").values({ role_id: role.roleId, application_id: shopId }).execute();
+  await database.insertInto("application_closed").values({ application_id: shopId }).execute();
+  await addAccountRole(database, { ...actor, roleIdentifier: "shop-entry", accountId: owner });
+};
+
+test("a closed Application admits only its entry Role's accounts, whatever the Access; the refusal says only closed", async () => {
+  const { database } = context.server;
+  const ana = (await createTestAccount(database, "ana")).accountId;
+  await addAccountRole(database, {
+    actorAccountId: owner,
+    applicationId: shopId,
+    roleIdentifier: "shop-index",
+    accountId: ana,
+  });
+  const read = { ...question, way: "read" } as const;
+  const types = ["human", "artificial-intelligence", "application"] as const;
+  const accessIn = async (accountId: string, type: (typeof types)[number]) => {
+    const { token } = await createAccess(database, { type, accountId, applicationId: shopId });
+    return (await readAccess(database, { applicationIdentifier: "shop", token }))!;
+  };
+  await closeShop();
+  for (const type of types) {
+    expect(await may(database, { access: await accessIn(owner, type), ...read })).toEqual({ allowed: true });
+    expect(await may(database, { access: await accessIn(ana, type), ...read })).toEqual({
+      allowed: false,
+      reason: "closed",
+    });
+  }
+  // Every way at once, read once; an unknown Action stays `action`.
+  expect(
+    await mayEach(database, {
+      access: await accessIn(ana, "human"),
+      applicationIdentifier: "shop",
+      ways: [
+        { actionIdentifier: "order", way: "read" },
+        { actionIdentifier: "order", way: "delete" },
+        { actionIdentifier: "unknown", way: "read" },
+      ],
+    }),
+  ).toEqual([
+    { allowed: false, reason: "closed" },
+    { allowed: false, reason: "closed" },
+    { allowed: false, reason: "action" },
+  ]);
+  // Let in through the entry Role (an issued Punishment's Prohibition still wins), or the Application opened.
+  await addAccountRole(database, {
+    actorAccountId: owner,
+    applicationId: shopId,
+    roleIdentifier: "shop-entry",
+    accountId: ana,
+  });
+  expect(await may(database, { access: await accessIn(ana, "artificial-intelligence"), ...read })).toEqual({
+    allowed: true,
+  });
+  const carla = (await createTestAccount(database, "carla")).accountId;
+  await addAccountRole(database, {
+    actorAccountId: owner,
+    applicationId: shopId,
+    roleIdentifier: "shop-index",
+    accountId: carla,
+  });
+  expect(await may(database, { access: await accessIn(carla, "human"), ...read })).toEqual({
+    allowed: false,
+    reason: "closed",
+  });
+  await database.deleteFrom("application_closed").where("application_id", "=", shopId).execute();
+  expect(await may(database, { access: await accessIn(carla, "human"), ...read })).toEqual({ allowed: true });
+});
+
+test("a closed Application without an entry Role admits no one, and another Application's Access is refused as before", async () => {
+  const { database } = context.server;
+  await database.insertInto("application_closed").values({ application_id: shopId }).execute();
+  expect(await may(database, { access: await accessOf(owner), ...question, way: "read" })).toEqual({
+    allowed: false,
+    reason: "closed",
+  });
+  expect(
+    await may(database, { access: await accessOf(owner, { application: "blog" }), ...question, way: "read" }),
+  ).toEqual({
+    allowed: false,
+    reason: "authorization",
+  });
+});

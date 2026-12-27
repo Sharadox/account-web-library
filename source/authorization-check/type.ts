@@ -21,7 +21,9 @@ export interface AuthorizationQuestions {
 /**
  * The answer. `action`: no such Action, or not in that way; `authorization`: the Access is limited to other ways or to
  * another Application, or none of the account's Roles permits it; `prohibition`: one of the account's Roles prohibits
- * it (whatever another permits); `authentication`: the way needs an Authentication completed in the last 10 minutes.
+ * it (whatever another permits); `closed`: the Application isn't open yet, and the account isn't among those its entry
+ * Role lets in (HTTP 403, nothing more said); `authentication`: the way needs an Authentication completed in the last 10 minutes.
  */
 export type AuthorizationAnswer =
-  { allowed: true } | { allowed: false; reason: "action" | "authorization" | "prohibition" | "authentication" };
+  | { allowed: true }
+  | { allowed: false; reason: "action" | "authorization" | "closed" | "prohibition" | "authentication" };

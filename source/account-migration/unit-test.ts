@@ -133,6 +133,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0019-passkey-and-account-key",
     "0020-field-encryption",
     "0021-declared-communication",
+    "0022-application-closed",
   ]);
   const tables = await sql<{
     name: string;
@@ -172,6 +173,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "application",
     "application_account",
     "application_address",
+    "application_closed",
     "application_communication",
     "application_communication_disabled",
     "application_communication_read",
@@ -245,6 +247,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "role_action_write",
     "role_action_write_permission",
     "role_action_write_prohibition",
+    "role_entry",
     "role_index",
     "rule",
     "rule_punishment",
@@ -3079,6 +3082,7 @@ test("0016 moves the account system from index into its own schema, account; ind
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
       "account/0021-declared-communication",
+      "account/0022-application-closed",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index', 'account')`)).toEqual([
@@ -3181,6 +3185,7 @@ test("0016 leaves what isn't the account system's in index (a main site's tables
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
       "account/0021-declared-communication",
+      "account/0022-application-closed",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(
@@ -3238,6 +3243,7 @@ test("every migration keeps the SQL it was applied with, or a code migration its
     "0019-passkey-and-account-key": "b016ff01d9c433bcda4789c0d4f9c4fba8c158d90c2681da0a41abb00101ae9b",
     "0020-field-encryption": "code:1",
     "0021-declared-communication": "2164870d2e1aa18bfeb9bf8040cc3132a9179621bd5f0f80cad797d3c42baa85",
+    "0022-application-closed": "0b645eef7099105a7959d4f7b669623067856b1c96c17154aa8dd5b1a4711eeb",
   });
 });
 
@@ -3277,6 +3283,7 @@ test("a database made fresh ends exactly as one carried over by 0017, its rows k
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
       "account/0021-declared-communication",
+      "account/0022-application-closed",
     ]);
     expect(await old.database.selectFrom("application").select("id").execute()).toEqual([{ id: site }]);
     expect(await catalog(old.database)).toEqual(await catalog(memory.database));
@@ -3418,6 +3425,7 @@ test("0018 makes a Role's identifier unique across every Application, marking ea
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
       "account/0021-declared-communication",
+      "account/0022-application-closed",
     ]);
     // The first Application keeps its identifiers; a later one's repeated identifiers take its own as a prefix.
     const identifiers = await rows(sql<{ id: string; identifier: string }>`select id, identifier from role`);
@@ -3533,6 +3541,7 @@ test("a database made fresh ends exactly as one carried over by 0019, its Authen
       "account/0019-passkey-and-account-key",
       "account/0020-field-encryption",
       "account/0021-declared-communication",
+      "account/0022-application-closed",
     ]);
     expect(await old.database.selectFrom("authenticator_application").select("secret_ciphertext").execute()).toEqual([
       { secret_ciphertext: "sealed" },
@@ -3799,4 +3808,69 @@ test("0021: an Access may be marked as doing no Action at all (an Application's 
   expect(await failure(mark)).toBe("access_no_action_access_id_key");
   await database.deleteFrom("access").where("id", "=", accessId).execute();
   expect(await database.selectFrom("access_no_action").select("id").execute()).toEqual([]);
+});
+
+/** A database as 0021 left it. */
+const before0022 = async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  await migrateProtection(old.database);
+  await migrate(old.database, accountMigrations.slice(0, 21), { table: ACCOUNT_MIGRATION_TABLE, context: { keyring } });
+  await sql`set search_path to "account", "public"`.execute(old.database);
+  return old;
+};
+
+test("a database made fresh ends exactly as one carried over by 0022, its Applications kept; a second migrate applies nothing", async () => {
+  const old = await before0022();
+  try {
+    const ana = await createTestAccount(old.database, "Ana");
+    const calendar = await createTestApplication(old.database, ana.accountId, "calendar");
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual(["account/0022-application-closed"]);
+    expect(await old.database.selectFrom("application").select("id").execute()).toEqual([{ id: calendar }]);
+    expect(await catalog(old.database)).toEqual(await catalog(memory.database));
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0022: an Application may be marked closed, once, going with it", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const calendar = await createTestApplication(database, ana.accountId, "calendar");
+  const close = () => database.insertInto("application_closed").values({ application_id: calendar }).execute();
+  await close();
+  expect(await failure(close)).toBe("application_closed_application_id_key");
+  expect(await database.selectFrom("application_closed").select(["created_at", "last_updated_at"]).execute()).toEqual([
+    { created_at: expect.any(Date), last_updated_at: null },
+  ]);
+  await database.deleteFrom("application").where("id", "=", calendar).execute();
+  expect(await database.selectFrom("application_closed").select("id").execute()).toEqual([]);
+});
+
+test("0022: an Application's entry Role is a type of Role, one per Application, of that Application, going with the Role", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const calendar = await createTestApplication(database, ana.accountId, "calendar");
+  const credentials = await createTestApplication(database, ana.accountId, "credentials");
+  const role = async (applicationId: string, identifier: string) =>
+    (
+      await database
+        .insertInto("role")
+        .values({ application_id: applicationId, identifier })
+        .returning("id")
+        .executeTakeFirstOrThrow()
+    ).id;
+  const entry = await role(calendar, "calendar-entry");
+  const other = await role(calendar, "calendar-other");
+  const mark = (roleId: string, applicationId: string) =>
+    database.insertInto("role_entry").values({ role_id: roleId, application_id: applicationId }).execute();
+  // Another Application's Role can't be its entry Role.
+  expect(await failure(() => mark(entry, credentials))).toBe("role_entry_role_fkey");
+  await mark(entry, calendar);
+  expect(await failure(() => mark(other, calendar))).toBe("role_entry_application_key");
+  expect(await database.selectFrom("role_entry").select(["created_at", "last_updated_at"]).execute()).toEqual([
+    { created_at: expect.any(Date), last_updated_at: null },
+  ]);
+  await database.deleteFrom("role").where("id", "=", entry).execute();
+  expect(await database.selectFrom("role_entry").select("id").execute()).toEqual([]);
 });

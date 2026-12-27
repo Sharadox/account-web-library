@@ -30,6 +30,8 @@ test("a result and its status: done 200, each refusal its own, 422 otherwise; ne
     { status: "refused", reason: "rate-limit", retryAfterSeconds: 30 },
   ]);
   expect(ROUTE_STATUS.authentication).toBe(403);
+  // An Application not open yet refuses every other account: forbidden, nothing more said.
+  expect([routeResponse(refused("closed")).status, ROUTE_STATUS.closed]).toEqual([403, 403]);
 });
 
 test("bodies: JSON objects only (empty is {}), a GET's query, and the texts a route needs", async () => {

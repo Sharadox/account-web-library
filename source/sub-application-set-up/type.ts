@@ -30,7 +30,17 @@ export interface SubApplicationSetUp {
   rolePrefix: string;
   /** Its Actions: nouns, each done in some of the four ways, with the Authentication requirement per way. */
   actions: readonly AccountAction[];
-  /** Its Roles; `<rolePrefix>-ban` is set up by itself (prohibiting every way, given by the parent's Ban Punishment). */
+  /**
+   * Not open yet (false by default): only the accounts its entry Role, `<rolePrefix>-entry`, holds get in (its owner
+   * on every branch, the preview accounts off production, and those the owner gives the Role); every other account
+   * gets `closed` from `may` (403 on every API) and the "Not Open Yet" page (`readApplicationEntry`,
+   * `ApplicationClosed`). Opened again (false), the entry Role and its members stay.
+   */
+  closed?: boolean;
+  /**
+   * Its Roles; `<rolePrefix>-ban` (prohibiting every way, given by the parent's Ban Punishment) and `<rolePrefix>-entry`
+   * (the accounts let into it while closed) are set up by themselves, never declared.
+   */
   roles: readonly SubApplicationRole[];
   /** The languages it speaks besides English (BCP 47: `["pt"]`). */
   languages?: readonly string[];

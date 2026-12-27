@@ -105,7 +105,7 @@ Application; every one but the account site's is a **sub-Application** of it (ta
   either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
 - **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
 - `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
-languages?, communications?, previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+languages?, communications?, previewAccounts?, closed? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
   sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
 actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
   permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
@@ -116,9 +116,10 @@ actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every iden
   (`declared_communication`, migration `0021-declared-communication`); one it no longer declares can't be sent (its
   Communication stays, with the accounts' settings and bell entries); one another Application declares, one of the
   account system's own (`SYSTEM_COMMUNICATIONS`) or one declared twice is refused. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
-  throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban`, a preview account
+  throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban` or `<rolePrefix>-entry`, a preview account
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
+- `closed?: boolean` (false by default): see Closed Applications below.
 - `/verified-email-read`: `readVerifiedEmails(database, keyring, accountId)` → the account's Emails, each proven by a code,
   lowercase, opened with the field keyring, in alphabetical order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
   clients) to the account.
@@ -151,6 +152,44 @@ test-data-reset` does; the first refusal stops it, as `dependent-site` when one 
   the inactivity warning links to its `COMMUNICATION_DISABLE_PATH` route, and carries the same link as RFC 8058's
   one-click unsubscribe (`List-Unsubscribe`, `List-Unsubscribe-Post: List-Unsubscribe=One-Click`), so the route's POST
   must accept the ticket from the query.
+
+### Closed Applications: not open yet
+
+Owner's decision, 2026-12-27: an Application declared `closed` (`setUpSubApplication(server, { …, closed: true })`,
+passed through `prepareAccountSystem`'s `subApplications`) is not open to everyone yet, on every branch. Migration
+`0022-application-closed` adds `application_closed` (a presence table: a row means closed) and `role_entry` (a type of
+Role, one per Application, as `role_index`).
+
+- **Who gets in:** only the accounts its entry Role, `<rolePrefix>-entry`, holds: the Application's owner
+  (`application.owner_account_id`) on every branch and, off `index`, its preview accounts (the test accounts), both
+  given the Role by every set-up. Accounts made later (sign-up) never get it by themselves.
+- **Letting others in:** the owner gives them the Role `<rolePrefix>-entry` through Roles (`role/member/add`,
+  `addAccountRole`); taking it away (`removeAccountRole`) shuts them out again. A Punishment giving it in force lets in
+  too. `<rolePrefix>-entry` is reserved, like `<rolePrefix>-ban`: a declared Role named either is refused.
+- **Everyone else:** `may`/`mayEach` answer `closed` (with nothing more) for every Action of the Application, whatever
+  the Access (a person's sign-in, an artificial-intelligence or an Application Access); every route answers 403
+  (`ROUTE_STATUS.closed`), `listWayAnswers` gives `closed` too (the controls disable themselves) and Create Access refuses
+  with `closed` (`findGrantableApplication`), so no key exists for an account a closed Application refuses. The page
+  shows "Not Open Yet" (`readApplicationEntry` → `closed`, then `ApplicationClosed`).
+- **Opening it:** declared `closed: false` (or left out) again, the `application_closed` row goes; the entry Role and its
+  members stay, for the next closing. The account site's own Application (`setUpAccountApplication`) is never closed. A
+  test data reset empties both tables; the seed (`prepareAccountSystem`) brings them back.
+- `/application-entry-read`: `readApplicationEntry(database, { access, applicationIdentifier, now? })` → `"open"` |
+  `"closed"` (`open` when the Application isn't closed, or the account holds its entry Role; an Application that isn't
+  there isn't closed); `readAccountApplicationEntry(database, { accountId, applicationId, now? })`, the same by ids.
+  Type `ApplicationEntry`.
+- `/application-closed`: `ApplicationClosed({ locale, accountSettingsHref, signOut? })`, the "Not Open Yet" card
+  (words `ACCOUNT_WORDS.applicationClosed`: `title`, `description`, `accountSettings`, `signOut`) with Account Settings
+  (a link to the account site's `/<locale>` on the same branch) and Sign Out (the site's server action, when given).
+
+```tsx
+const entry = await readApplicationEntry(database, {
+  access,
+  applicationIdentifier: "sharadox-calendar-web-application",
+});
+if (entry === "closed")
+  return <ApplicationClosed locale={locale} accountSettingsHref={`${accountSite}/${locale}`} signOut={signOut} />;
+```
 
 ## Storage
 
@@ -365,6 +404,10 @@ actionIdentifier, way }`): every way of the Application's own Actions, then of e
   for a product (those work only in the Application they were made for, `may`).
   `findGrantableApplicationId(database, { applicationId, applicationIdentifier })` → the id of the Application itself
   or of one of its sub-Applications (any case), undefined for any other: Create Access refuses those.
+  `findGrantableApplication(database, { applicationId, applicationIdentifier, accountId, now? })` → `{ found: true,
+applicationId }` | `{ found: false, reason: "application" | "closed" }` (type `GrantableApplication`): the same, and
+  `closed` when that Application isn't open yet to the account (Closed Applications), so Create Access never makes a
+  key for an account it refuses.
 - `/access-read`: `readAccess(database, { token, applicationIdentifier })` → `Access` (`id`, `accountId`, `expiresAt`,
   `authenticatedAt`, `authorizations`, `applicationId`, `type`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
   Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `type` and its `actions`: `{
@@ -377,6 +420,8 @@ allowed: true }` or `{ allowed: false, reason }`, in this order: `action` (no su
   (another Application's Access, but a person's sign-in of the parent of a sub-Application, or the way isn't among its
   specific Authorizations); `prohibition` (one of the
   account's Roles there, given by hand or by an issued Punishment in force, prohibits it, whatever another permits);
+  before that, `closed` (the Application isn't open yet and the account doesn't hold its entry Role; read with the
+  Actions, no statement more);
   `authorization` (none permits it); `authentication` (the way requires an Authentication in the last 10 minutes).
   `mayEach(database, { access, applicationIdentifier, ways: [{ actionIdentifier, way }], now? })` answers several at once,
   each as `may` would, in order, with one read of the Actions and one of the Roles' links per way asked and one of the
