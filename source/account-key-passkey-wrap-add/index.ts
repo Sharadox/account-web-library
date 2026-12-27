@@ -5,11 +5,13 @@ import type { AccountKeyPasskeyWrap } from "@sharadox/account-web-library/accoun
 import { readCurrentAccountKey } from "@sharadox/account-web-library/account-key-read";
 import { RANDOM_KEY_SHAPE, SEALED_SHAPE } from "@sharadox/account-web-library/encrypted-value-shape";
 import { readOwnPasskey } from "@sharadox/account-web-library/passkey-owner";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 
 /**
  * Keeps the account key wrapped by one of the account's passkeys (its PRF output through HKDF with `salt`, done in
  * the browser), on the current generation, replacing that passkey's earlier wrap. Its PRF output wrapped the key, so
- * the passkey gives PRF: it is marked so (`passkey_prf`) if its registration didn't say.
+ * the passkey gives PRF: it is marked so (`passkey_prf`) if its registration didn't say. Runs in the caller's
+ * transaction when given one (so its rows record the Application Account of `asActor`), or in its own.
  *
  * @example
  * await addAccountKeyPasskeyWrap(database, { accountId, passkeyId, salt, wrappedKey });
@@ -29,7 +31,7 @@ export async function addAccountKeyPasskeyWrap(
   const current = await readCurrentAccountKey(database, { accountId });
   if (!current) return { added: false, reason: "key" };
   if (!(await readOwnPasskey(database, { accountId, passkeyId }))) return { added: false, reason: "passkey" };
-  await database.transaction().execute(async (transaction) => {
+  await inTransaction(database, async (transaction) => {
     await transaction
       .insertInto("account_key_passkey_wrap")
       .values({

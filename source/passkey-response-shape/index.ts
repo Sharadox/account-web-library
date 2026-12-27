@@ -1,15 +1,41 @@
 import { z } from "zod";
 
-/** Base64url without padding, at most `maximum` characters. */
-const base64Url = (maximum: number) =>
+/** Base64url without padding of at most `bytes` bytes (4 characters for every 3 bytes). */
+const base64Url = (bytes: number) =>
   z
     .string()
     .min(1)
-    .max(maximum)
+    .max(Math.ceil((bytes * 4) / 3))
     .regex(/^[A-Za-z0-9_-]+$/);
 
-/** A credential id: at most 1 023 bytes (WebAuthn), so 1 364 characters. */
-const CREDENTIAL_IDENTIFIER = base64Url(1_364);
+/** A credential id: at most 1 023 bytes (WebAuthn). */
+const CREDENTIAL_IDENTIFIER = base64Url(1_023);
+
+/**
+ * The largest parts of an answer, in bytes, with room for every algorithm offered (`passkeyAlgorithms`): the largest,
+ * post-quantum ML-DSA-87, has 4 627-byte signatures and 2 592-byte public keys, and its attestations may carry
+ * certificates of the same sizes.
+ *
+ * @example
+ * PASSKEY_RESPONSE_MAXIMUM_BYTES.signature; // 8192
+ */
+export const PASSKEY_RESPONSE_MAXIMUM_BYTES = {
+  /** The client data (JSON): its challenge, origin and type. */
+  clientDataJSON: 8 * 1_024,
+  /** A registration's attestation (the authenticator data with the public key, and any signature and certificates). */
+  attestationObject: 64 * 1_024,
+  /** A registration's authenticator data, holding the public key. */
+  registrationAuthenticatorData: 64 * 1_024,
+  /** A registration's public key (SubjectPublicKeyInfo). */
+  publicKey: 8 * 1_024,
+  /** An assertion's authenticator data (no public key: the relying party's hash, flags, counter and extensions). */
+  authenticationAuthenticatorData: 8 * 1_024,
+  /** An assertion's signature. */
+  signature: 8 * 1_024,
+  /** The user handle: at most 64 bytes (WebAuthn). */
+  userHandle: 64,
+} as const;
+const MAXIMUM = PASSKEY_RESPONSE_MAXIMUM_BYTES;
 
 /**
  * What the client may say of PRF: whether the authenticator has it, never its output. The output opens the account
@@ -37,10 +63,10 @@ const common = {
 export const REGISTRATION_RESPONSE_SHAPE = z.object({
   ...common,
   response: z.object({
-    clientDataJSON: base64Url(8_192),
-    attestationObject: base64Url(65_536),
-    authenticatorData: base64Url(65_536).optional(),
-    publicKey: base64Url(8_192).optional(),
+    clientDataJSON: base64Url(MAXIMUM.clientDataJSON),
+    attestationObject: base64Url(MAXIMUM.attestationObject),
+    authenticatorData: base64Url(MAXIMUM.registrationAuthenticatorData).optional(),
+    publicKey: base64Url(MAXIMUM.publicKey).optional(),
     publicKeyAlgorithm: z.number().int().optional(),
     transports: z.array(z.string().max(32)).max(16).optional(),
   }),
@@ -55,10 +81,10 @@ export const REGISTRATION_RESPONSE_SHAPE = z.object({
 export const AUTHENTICATION_RESPONSE_SHAPE = z.object({
   ...common,
   response: z.object({
-    clientDataJSON: base64Url(8_192),
-    authenticatorData: base64Url(8_192),
-    signature: base64Url(1_024),
-    userHandle: base64Url(128).optional(),
+    clientDataJSON: base64Url(MAXIMUM.clientDataJSON),
+    authenticatorData: base64Url(MAXIMUM.authenticationAuthenticatorData),
+    signature: base64Url(MAXIMUM.signature),
+    userHandle: base64Url(MAXIMUM.userHandle).optional(),
   }),
 });
 

@@ -2,6 +2,7 @@ import { decryptAccountName } from "@sharadox/account-web-library/account-name-f
 import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
 import { createHmac } from "node:crypto";
 import { generateRegistrationOptions, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/server";
+import { passkeyAlgorithms } from "@sharadox/account-web-library/passkey-algorithm";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { createPasskeyChallenge } from "@sharadox/account-web-library/passkey-challenge";
 import type { PasskeyRelyingParty } from "@sharadox/account-web-library/passkey-relying-party/type";
@@ -24,7 +25,8 @@ export function passkeyUserHandle(rootSecret: string, accountId: string): string
  * The options of a passkey registration for a signed-in account (give them to `navigator.credentials.create`, or to
  * the `passkey-browser` helper): a discoverable credential (`residentKey: "required"`), the person verified
  * (`userVerification: "required"`), attestation `none`, the PRF extension asked for, the account's own passkeys
- * excluded, under the relying party (the registrable domain). Its challenge is kept, by its hash, for 5 minutes, for
+ * excluded, the library's own algorithms (`passkeyAlgorithms`: post-quantum ML-DSA first), under the relying party
+ * (the registrable domain). Its challenge is kept, by its hash, for 5 minutes, for
  * this account only. Ask for an Authentication first, as for any new Authentication Method.
  *
  * @example
@@ -78,5 +80,6 @@ export async function startPasskeyRegistration(
     })),
     authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
     extensions: { prf: {} },
+    supportedAlgorithmIDs: passkeyAlgorithms(),
   });
 }

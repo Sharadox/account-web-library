@@ -560,7 +560,20 @@ same account), `account_key_recovery_wrap`, `access_device_share`, `access_key`,
 `passkey_challenge_account`.
 
 Passkeys (`relyingParty`: `PasskeyRelyingParty` from `/passkey-relying-party/type`, `{ identifier, name, origins }`:
-the registrable domain, so one passkey works on every application of the domain):
+the registrable domain, so one passkey works on every application of the domain).
+
+**Algorithms**: the library offers and accepts its own list, never a dependency's default (`/passkey-algorithm`:
+`PASSKEY_ALGORITHM`, `passkeyAlgorithms(postQuantum?)`), most preferred first: post-quantum ML-DSA-44 (-48),
+ML-DSA-65 (-49) and ML-DSA-87 (-50) when the runtime verifies ML-DSA (WebCrypto, Node 24.7 and later; checked by
+`@simplewebauthn/server`'s `SettingsService.runtimeSupportsPQC()`), then EdDSA (-8), ES256 (-7), ES384 (-35) and
+RS256 (-257). An authenticator takes the first it supports (Chrome's takes ML-DSA-44). The answers' size caps
+(`PASSKEY_RESPONSE_MAXIMUM_BYTES`, in bytes before base64url) fit the largest, ML-DSA-87 (4 627-byte signatures,
+2 592-byte public keys): signature 8 KiB, client data 8 KiB, an assertion's authenticator data 8 KiB, a registration's
+public key 8 KiB, its attestation and authenticator data 64 KiB each, the user handle 64 bytes, a credential id 1 023
+bytes. The COSE public key is stored as it came (`passkey.public_key`, `bytea` with no length limit).
+
+Every function that writes runs in the caller's transaction when given one (`asActor`, so the rows record the acting
+Application Account), or in its own (database-web-library's `inTransaction`).
 
 - `/passkey-registration-start`: `startPasskeyRegistration(server, { accountId, relyingParty, now? })` →
   `PublicKeyCredentialCreationOptionsJSON` (discoverable, user verification required, attestation `none`, PRF asked
@@ -585,7 +598,7 @@ retryAfterSeconds }` (`server.limits.passkeyAuthenticationsPerAddress`, per addr
   `sharadox-account-key-v1`), the output taken out of the answer before it is sent.
 - Building blocks: `/passkey-challenge` (`createPasskeyChallenge`, `spendPasskeyChallenge`,
   `PASSKEY_CHALLENGE_LIFETIME`), `/passkey-response-shape` (`REGISTRATION_RESPONSE_SHAPE`,
-  `AUTHENTICATION_RESPONSE_SHAPE`, `readClientChallenge`), `/passkey-transport` (`PASSKEY_TRANSPORTS`,
+  `AUTHENTICATION_RESPONSE_SHAPE`, `PASSKEY_RESPONSE_MAXIMUM_BYTES`, `readClientChallenge`), `/passkey-transport` (`PASSKEY_TRANSPORTS`,
   `addPasskeyTransports`, `readPasskeyTransports`), `/passkey-owner` (`readOwnPasskey`).
 
 The account's keys (every function takes the signed-in account's id; the Access ones the id of the Access the
@@ -684,8 +697,9 @@ What the account site passes: `origins` (its own origin and `productOrigins`), `
 and `relyingParty` with the products' origins. What a product does: render `EncryptionUnlock` (or call
 `unlockAccountKey` with `accountSiteAddress(location.origin)`), then `createFolderClient`.
 
-For tests: `/test-passkey` (`createTestPasskey()`: a software P-256 authenticator whose attestations and assertions are
-built byte for byte, `registerTestPasskey(server, accountId, { prf?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
+For tests: `/test-passkey` (`createTestPasskey(algorithm?)`: a software authenticator, P-256 (`"es256"`, the default)
+or post-quantum `"ml-dsa-44"`, `"ml-dsa-65"`, `"ml-dsa-87"`, whose attestations and assertions are built byte for
+byte, `registerTestPasskey(server, accountId, { prf?, algorithm?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
 `/test-account-key` (`TEST_ACCOUNT_KEY`, `TEST_ACCOUNT_SETUP`, `testSealed`).
 
 ## Punishments
