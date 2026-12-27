@@ -37,3 +37,16 @@ test("every column of the account system's schema is in the registry, with a rea
     await memory.close();
   }
 });
+
+test("every reason in the registry has its words in English and Portuguese, a full sentence each", async () => {
+  const { ACCOUNT_WORDS } = await import("@sharadox/account-web-library/account-words");
+  const reasons = [...new Set(ACCOUNT_FIELD_REGISTRY.entries.flatMap(({ reason }) => (reason ? [reason] : [])))];
+  expect(reasons.length).toBeGreaterThan(0);
+  const words: Record<string, { en: string; pt: string } | undefined> = ACCOUNT_WORDS.fieldReason;
+  for (const reason of reasons) {
+    expect(words[reason], reason).toBeDefined();
+    expect(words[reason]!.en).toMatch(/^[A-Z].*\.$/);
+    expect(words[reason]!.pt).toMatch(/^[A-ZÀ-Ú].*\.$/);
+  }
+  expect(Object.keys(words).sort()).toEqual(reasons.sort());
+});

@@ -716,6 +716,57 @@ export const ACCOUNT_WORDS = {
     index: { en: "Index", pt: "Índice" },
     ban: { en: "Banned", pt: "Banido" },
   },
+  /** Why a stored column is protected the way it is (account-field-registry's reasons), for the Encryption area and privacy policy. */
+  fieldReason: {
+    "shown-by-server": {
+      en: "Stored encrypted. Our server opens it only to show it to you and to the people you allow.",
+      pt: "Guardado de forma encriptada. O nosso servidor só o abre para o mostrar a si e a quem autorizar.",
+    },
+    "email-opened-to-send": {
+      en: "Stored encrypted. Our server opens it only to send you an email, like a sign-in code.",
+      pt: "Guardado de forma encriptada. O nosso servidor só o abre para lhe enviar um email, como um código de início de sessão.",
+    },
+    "secret-opened-to-check": {
+      en: "Stored encrypted. Our server opens it only to check the codes your authenticator application makes.",
+      pt: "Guardado de forma encriptada. O nosso servidor só o abre para verificar os códigos da sua aplicação de autenticação.",
+    },
+    "link-used-by-server": {
+      en: "Not encrypted: it is only a reference that connects your records, and holds nothing about you.",
+      pt: "Não encriptado: é só uma referência que liga os seus registos e não diz nada sobre si.",
+    },
+    "time-used-by-server": {
+      en: "Not encrypted: our server needs the times to sort your records, check expiries and send reminders.",
+      pt: "Não encriptado: o nosso servidor precisa das horas para ordenar os seus registos, verificar prazos e enviar lembretes.",
+    },
+    "number-used-by-server": {
+      en: "Not encrypted: our server needs these numbers to count and compare, like how many attempts were made.",
+      pt: "Não encriptado: o nosso servidor precisa destes números para contar e comparar, como quantas tentativas foram feitas.",
+    },
+    "hash-one-way": {
+      en: "Not encrypted, because it is already one-way: nobody, Sharadox included, can turn it back into the original.",
+      pt: "Não encriptado, porque já é irreversível: ninguém, nem a Sharadox, o consegue transformar de volta no original.",
+    },
+    "application-setting": {
+      en: "Not encrypted: it is a setting of the application itself, not information about you.",
+      pt: "Não encriptado: é uma definição da própria aplicação, não informação sobre si.",
+    },
+    "public-key": {
+      en: "Not encrypted: a public key is made to be shared, so others can encrypt for you and check your signature.",
+      pt: "Não encriptado: uma chave pública foi feita para ser partilhada, para que outros possam encriptar para si e verificar a sua assinatura.",
+    },
+    "passkey-identifier": {
+      en: "Not encrypted: your device needs this identifier to find your passkey. It reveals nothing about you.",
+      pt: "Não encriptado: o seu dispositivo precisa deste identificador para encontrar a sua chave de acesso. Não revela nada sobre si.",
+    },
+    "salt-not-secret": {
+      en: "Not encrypted: this random value is not secret by design. It only makes your keys unique.",
+      pt: "Não encriptado: este valor aleatório não é secreto por natureza. Só torna as suas chaves únicas.",
+    },
+    "system-record": {
+      en: "Not encrypted: it is one of the system's own records, like which updates have run, not information about you.",
+      pt: "Não encriptado: é um registo do próprio sistema, como as atualizações já feitas, não informação sobre si.",
+    },
+  },
   error: {
     generic: { en: "Something went wrong. Please try again.", pt: "Algo correu mal. Tente novamente." },
     wait: { en: "Too many tries. Wait", pt: "Demasiadas tentativas. Aguarde" },
