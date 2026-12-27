@@ -6,7 +6,7 @@ import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
 import { WayButton } from "@sharadox/account-web-library/way-button";
 import { Select } from "@sharadox/interface-web-library/select";
-import { ACCESS_TYPES } from "@sharadox/account-web-library/access-type";
+import { ACCESS_TYPES } from "@sharadox/account-web-library/access-type-list";
 import type { AccessType } from "@sharadox/account-web-library/access-type/type";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
 import { EditablePanel } from "@sharadox/account-web-library/editable-field";

@@ -105,6 +105,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0016-account-schema",
     "0017-sub-application",
     "0018-role-identifier-global",
+    "0019-passkey-and-account-key",
   ]);
   const tables = await sql<{
     name: string;
@@ -120,13 +121,18 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "access_application",
     "access_artificial_intelligence",
     "access_authentication",
+    "access_device_share",
     "access_expiry",
     "access_human",
+    "access_key",
     "account",
     "account_activity",
     "account_avatar",
     "account_contact",
     "account_identifier",
+    "account_key",
+    "account_key_passkey_wrap",
+    "account_key_recovery_wrap",
     "account_language",
     "account_migration",
     "account_role",
@@ -177,6 +183,17 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "issued_punishment_end",
     "issued_punishment_identifier",
     "language",
+    "passkey",
+    "passkey_challenge",
+    "passkey_challenge_account",
+    "passkey_prf",
+    "passkey_transport_ble",
+    "passkey_transport_cable",
+    "passkey_transport_hybrid",
+    "passkey_transport_internal",
+    "passkey_transport_nfc",
+    "passkey_transport_smart_card",
+    "passkey_transport_usb",
     "protection_migration",
     "punishment",
     "punishment_review",
@@ -639,9 +656,15 @@ test("Communications and branches are rows of identifiers unique without regard 
       .values({ account_id: ana.accountId })
       .returning("id")
       .executeTakeFirstOrThrow();
-    await transaction
+    // A Device is itself exactly one of its types (0019): here an Authenticator Application.
+    const part = await transaction
       .insertInto("device_authentication_method")
       .values({ authentication_method_id: method.id })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await transaction
+      .insertInto("authenticator_application")
+      .values({ device_authentication_method_id: part.id, secret_ciphertext: "v1.x.y" })
       .execute();
     return method.id;
   });
@@ -1534,6 +1557,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
     // Migrating again changes nothing, and a fresh database ends the same.
     expect(await migrateAccount(old.database)).toEqual([]);
@@ -1702,6 +1726,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
 
     // Actions: the account system's become nouns with ways, the requirement kept per way; account-addition goes.
@@ -1955,6 +1980,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
     for (const table of [
       "account_migration",
@@ -2130,6 +2156,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
     const ways = async (application: string) =>
       (
@@ -2238,6 +2265,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
     // Every value kept under its new name; a row never changed has no last change.
     expect(
@@ -2421,6 +2449,7 @@ test("0011 lets a banned account download its data and read and change its Commu
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
     const links = async (application: string, role: string, effect: "permission" | "prohibition") =>
       (
@@ -2566,6 +2595,7 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
     const types = async () =>
       Object.fromEntries(
@@ -2903,6 +2933,7 @@ test("0015 makes languages rows of one table, carrying every choice over; every 
       "0016-account-schema",
       "0017-sub-application",
       "0018-role-identifier-global",
+      "0019-passkey-and-account-key",
     ]);
     const chosen = await sql<{ account_id: string; identifier: string; id: string; created_at: Date }>`
       select chosen.account_id, language.identifier, chosen.id, chosen.created_at from account_language chosen
@@ -2997,6 +3028,7 @@ test("0016 moves the account system from index into its own schema, account; ind
       "account/0016-account-schema",
       "account/0017-sub-application",
       "account/0018-role-identifier-global",
+      "account/0019-passkey-and-account-key",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index', 'account')`)).toEqual([
@@ -3082,6 +3114,7 @@ test("0016 leaves what isn't the account system's in index (a main site's tables
       "account/0016-account-schema",
       "account/0017-sub-application",
       "account/0018-role-identifier-global",
+      "account/0019-passkey-and-account-key",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(
@@ -3133,6 +3166,7 @@ test("every migration keeps the SQL it was applied with: its checksum never chan
     "0016-account-schema": "80e79556eb976dab9920b9f17f33b4e268112e1f0d5cd2964d31e2c487ae49ce",
     "0017-sub-application": "e1a44c616bd1ceac7313c35446830e275bfc40cbd5a481e29c0205e4e8a87117",
     "0018-role-identifier-global": "ed04752e0f887a39c0fc51202adc27662023b8356015cc7888ddc18039dcf709",
+    "0019-passkey-and-account-key": "b016ff01d9c433bcda4789c0d4f9c4fba8c158d90c2681da0a41abb00101ae9b",
   });
 });
 
@@ -3169,6 +3203,7 @@ test("a database made fresh ends exactly as one carried over by 0017, its rows k
     expect(await migrateAccountSystem(old.database)).toEqual([
       "account/0017-sub-application",
       "account/0018-role-identifier-global",
+      "account/0019-passkey-and-account-key",
     ]);
     expect(await old.database.selectFrom("application").select("id").execute()).toEqual([{ id: site }]);
     expect(await catalog(old.database)).toEqual(await catalog(memory.database));
@@ -3305,7 +3340,10 @@ test("0018 makes a Role's identifier unique across every Application, marking ea
       await role(platform, "ban"),
       await role(platform, "staff"),
     ];
-    expect(await migrateAccountSystem(old.database)).toEqual(["account/0018-role-identifier-global"]);
+    expect(await migrateAccountSystem(old.database)).toEqual([
+      "account/0018-role-identifier-global",
+      "account/0019-passkey-and-account-key",
+    ]);
     // The first Application keeps its identifiers; a later one's repeated identifiers take its own as a prefix.
     const identifiers = await rows(sql<{ id: string; identifier: string }>`select id, identifier from role`);
     expect(Object.fromEntries(identifiers.map(({ id, identifier }) => [id, identifier]))).toEqual({
@@ -3362,4 +3400,285 @@ test("0018: a repeated identifier too long for its Application's prefix is cut t
   } finally {
     await old.close();
   }
+});
+
+/** A database as 0018 left it. */
+const before0019 = async () => {
+  const old = await createMemoryDatabase<AccountServerDatabase>();
+  await migrateProtection(old.database);
+  await migrate(old.database, accountMigrations.slice(0, 18), { table: ACCOUNT_MIGRATION_TABLE });
+  await sql`set search_path to "account", "public"`.execute(old.database);
+  return old;
+};
+
+/** A Device Authentication Method of the account, without its type yet (in the caller's transaction). */
+const device = async (database: Kysely<AccountServerDatabase>, accountId: string) => {
+  const method = await database
+    .insertInto("authentication_method")
+    .values({ account_id: accountId })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const { id } = await database
+    .insertInto("device_authentication_method")
+    .values({ authentication_method_id: method.id })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return { methodId: method.id, deviceId: id };
+};
+
+/** A passkey of the account, as one transaction: its method, its Device and the passkey row. */
+const passkey = (database: Kysely<AccountServerDatabase>, accountId: string, credential: string) =>
+  database.transaction().execute(async (transaction) => {
+    const { methodId, deviceId } = await device(transaction, accountId);
+    const { id } = await transaction
+      .insertInto("passkey")
+      .values({
+        device_authentication_method_id: deviceId,
+        credential_identifier: credential,
+        public_key: new Uint8Array([1, 2, 3]),
+        sign_count: 0,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    return { methodId, deviceId, passkeyId: id };
+  });
+
+test("a database made fresh ends exactly as one carried over by 0019, its Authenticator Applications kept", async () => {
+  const old = await before0019();
+  try {
+    const ana = await createTestAccount(old.database, "Ana");
+    await old.database.transaction().execute(async (transaction) => {
+      const { deviceId } = await device(transaction, ana.accountId);
+      await transaction
+        .insertInto("authenticator_application")
+        .values({ device_authentication_method_id: deviceId, secret_ciphertext: "sealed" })
+        .execute();
+    });
+    expect(await migrateAccountSystem(old.database)).toEqual(["account/0019-passkey-and-account-key"]);
+    expect(await old.database.selectFrom("authenticator_application").select("secret_ciphertext").execute()).toEqual([
+      { secret_ciphertext: "sealed" },
+    ]);
+    expect(await catalog(old.database)).toEqual(await catalog(memory.database));
+    expect(await migrateAccountSystem(old.database)).toEqual([]);
+  } finally {
+    await old.close();
+  }
+});
+
+test("0019 refuses a Device Authentication Method that has no type", async () => {
+  const old = await before0019();
+  try {
+    const ana = await createTestAccount(old.database, "Ana");
+    await old.database.transaction().execute((transaction) => device(transaction, ana.accountId));
+    expect(await failure(() => migrateAccountSystem(old.database))).toBe(
+      "23514: a device authentication method has no single type",
+    );
+  } finally {
+    await old.close();
+  }
+});
+
+test("0019: a Device is exactly one of an Authenticator Application and a passkey, checked at commit", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  // Without a type.
+  expect(
+    await failure(() => database.transaction().execute((transaction) => device(transaction, ana.accountId))),
+  ).toMatch(/^23514: /);
+  // With both.
+  expect(
+    await failure(() =>
+      database.transaction().execute(async (transaction) => {
+        const { deviceId } = await device(transaction, ana.accountId);
+        await transaction
+          .insertInto("authenticator_application")
+          .values({ device_authentication_method_id: deviceId, secret_ciphertext: "sealed" })
+          .execute();
+        await transaction
+          .insertInto("passkey")
+          .values({
+            device_authentication_method_id: deviceId,
+            credential_identifier: "both",
+            public_key: new Uint8Array([1]),
+            sign_count: 0,
+          })
+          .execute();
+      }),
+    ),
+  ).toMatch(/^23514: /);
+  // A passkey alone is one.
+  const first = await passkey(database, ana.accountId, "credential-1");
+  const row = await database
+    .selectFrom("passkey")
+    .select(["public_key", "sign_count"])
+    .where("id", "=", first.passkeyId)
+    .executeTakeFirstOrThrow();
+  expect([...row.public_key]).toEqual([1, 2, 3]);
+  expect(Number(row.sign_count)).toBe(0);
+  // A credential is registered once; a counter never goes below zero.
+  expect(await failure(() => passkey(database, ana.accountId, "credential-1"))).toBe(
+    "passkey_credential_identifier_key",
+  );
+  expect(
+    await failure(() =>
+      database.updateTable("passkey").set({ sign_count: -1 }).where("id", "=", first.passkeyId).execute(),
+    ),
+  ).toBe("passkey_sign_count_check");
+});
+
+test("0019: a passkey goes with its Authentication Method and takes its PRF, transports and wraps with it", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const bea = await createTestAccount(database, "Bea");
+  const one = await passkey(database, ana.accountId, "credential-1");
+  const two = await passkey(database, ana.accountId, "credential-2");
+  const beas = await passkey(database, bea.accountId, "credential-3");
+  for (const { passkeyId } of [one, two]) {
+    await database.insertInto("passkey_prf").values({ passkey_id: passkeyId }).execute();
+    await database.insertInto("passkey_transport_internal").values({ passkey_id: passkeyId }).execute();
+    await database.insertInto("passkey_transport_hybrid").values({ passkey_id: passkeyId }).execute();
+  }
+  expect(await failure(() => database.insertInto("passkey_prf").values({ passkey_id: one.passkeyId }).execute())).toBe(
+    "passkey_prf_passkey_id_key",
+  );
+  const key = await database
+    .insertInto("account_key")
+    .values({
+      account_id: ana.accountId,
+      generation: 1,
+      encryption_public_key: "encryption",
+      signing_public_key: "signing",
+      private_key_ciphertext: "sealed",
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  for (const { passkeyId } of [one, two])
+    await database
+      .insertInto("account_key_passkey_wrap")
+      .values({ account_key_id: key.id, passkey_id: passkeyId, salt: "salt", wrapped_key: "wrapped" })
+      .execute();
+  // One wrap per passkey, and only a passkey of the account the key is.
+  expect(
+    await failure(() =>
+      database
+        .insertInto("account_key_passkey_wrap")
+        .values({ account_key_id: key.id, passkey_id: one.passkeyId, salt: "salt", wrapped_key: "wrapped" })
+        .execute(),
+    ),
+  ).toBe("account_key_passkey_wrap_passkey_id_key");
+  expect(
+    await failure(() =>
+      database
+        .insertInto("account_key_passkey_wrap")
+        .values({ account_key_id: key.id, passkey_id: beas.passkeyId, salt: "salt", wrapped_key: "wrapped" })
+        .execute(),
+    ),
+  ).toBe("23514: a passkey wrap is of a passkey of the account key's own account");
+  // Deleting the method takes everything of its passkey; deleting the passkey takes its method.
+  await database.deleteFrom("authentication_method").where("id", "=", one.methodId).execute();
+  await database.deleteFrom("passkey").where("id", "=", two.passkeyId).execute();
+  for (const table of [
+    "passkey_prf",
+    "passkey_transport_internal",
+    "passkey_transport_hybrid",
+    "account_key_passkey_wrap",
+  ] as const)
+    expect(await database.selectFrom(table).select("id").execute()).toEqual([]);
+  expect(
+    await database
+      .selectFrom("authentication_method")
+      .select("id")
+      .where("id", "in", [one.methodId, two.methodId])
+      .execute(),
+  ).toEqual([]);
+  expect(await database.selectFrom("passkey").select("id").execute()).toEqual([{ id: beas.passkeyId }]);
+});
+
+test("0019: an account's keys are one record per generation, with at most one recovery wrap, going with the account", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const record = (generation: number) =>
+    database
+      .insertInto("account_key")
+      .values({
+        account_id: ana.accountId,
+        generation,
+        encryption_public_key: "encryption",
+        signing_public_key: "signing",
+        private_key_ciphertext: "sealed",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+  const first = await record(1);
+  expect(await failure(() => record(1))).toBe("account_key_generation_key");
+  expect(await failure(() => record(0))).toBe("account_key_generation_check");
+  await record(2);
+  await database
+    .insertInto("account_key_recovery_wrap")
+    .values({ account_key_id: first.id, wrapped_key: "w" })
+    .execute();
+  expect(
+    await failure(() =>
+      database.insertInto("account_key_recovery_wrap").values({ account_key_id: first.id, wrapped_key: "w" }).execute(),
+    ),
+  ).toBe("account_key_recovery_wrap_account_key_id_key");
+  await database.deleteFrom("account").where("id", "=", ana.accountId).execute();
+  expect(await database.selectFrom("account_key").select("id").execute()).toEqual([]);
+  expect(await database.selectFrom("account_key_recovery_wrap").select("id").execute()).toEqual([]);
+});
+
+test("0019: an Access has at most one device share and one pair of public keys, going with it", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const site = await createTestApplication(database, ana.accountId, "site");
+  const { id: accessId } = await humanAccess(ana.accountId, site);
+  await database.insertInto("access_device_share").values({ access_id: accessId, share_ciphertext: "s" }).execute();
+  await database
+    .insertInto("access_key")
+    .values({ access_id: accessId, encryption_public_key: "e", signing_public_key: "s" })
+    .execute();
+  expect(
+    await failure(() =>
+      database.insertInto("access_device_share").values({ access_id: accessId, share_ciphertext: "s" }).execute(),
+    ),
+  ).toBe("access_device_share_access_id_key");
+  expect(
+    await failure(() =>
+      database
+        .insertInto("access_key")
+        .values({ access_id: accessId, encryption_public_key: "e", signing_public_key: "s" })
+        .execute(),
+    ),
+  ).toBe("access_key_access_id_key");
+  await database.deleteFrom("access").where("id", "=", accessId).execute();
+  expect(await database.selectFrom("access_device_share").select("id").execute()).toEqual([]);
+  expect(await database.selectFrom("access_key").select("id").execute()).toEqual([]);
+});
+
+test("0019: a passkey challenge is stored once by its hash; a registration's names its account, going with it", async () => {
+  const { database } = memory;
+  const ana = await createTestAccount(database, "Ana");
+  const challenge = (hash: string) =>
+    database
+      .insertInto("passkey_challenge")
+      .values({ challenge_hash: hash, expires_at: new Date(300_000) })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+  const { id } = await challenge("hash");
+  expect(await failure(() => challenge("hash"))).toBe("passkey_challenge_challenge_hash_key");
+  await database
+    .insertInto("passkey_challenge_account")
+    .values({ passkey_challenge_id: id, account_id: ana.accountId })
+    .execute();
+  expect(
+    await failure(() =>
+      database
+        .insertInto("passkey_challenge_account")
+        .values({ passkey_challenge_id: id, account_id: ana.accountId })
+        .execute(),
+    ),
+  ).toBe("passkey_challenge_account_passkey_challenge_id_key");
+  await database.deleteFrom("account").where("id", "=", ana.accountId).execute();
+  expect(await database.selectFrom("passkey_challenge_account").select("id").execute()).toEqual([]);
+  await database.deleteFrom("passkey_challenge").where("id", "=", id).execute();
 });

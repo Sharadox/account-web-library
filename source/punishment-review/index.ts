@@ -6,13 +6,13 @@ import type {
   PunishmentReviewSummary,
 } from "@sharadox/account-web-library/punishment-review/type";
 import { readPage } from "@sharadox/account-web-library/page";
+import {
+  PUNISHMENT_REVIEW_LIMIT,
+  PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH,
+} from "@sharadox/account-web-library/punishment-review-limit";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
-/** The most Punishment Reviews one Punishment can have. */
-export const PUNISHMENT_REVIEW_LIMIT = 2;
-
-/** The longest statement, in characters. */
-export const PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH = 2000;
+export { PUNISHMENT_REVIEW_LIMIT, PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH };
 
 /**
  * Asks for a Punishment Review of one of the account's issued Punishments in force, with a statement (1 to 2000 characters once

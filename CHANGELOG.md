@@ -2,6 +2,18 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.32.0
+
+Passkeys with the PRF extension and the account's end-to-end keys, server side: migration 0019-passkey-and-account-key (passkey as a Device type, PRF and transports as presence tables, account keys per generation with recovery and passkey wraps, Access device shares and public keys, single-use WebAuthn challenges), registration and sign-in verification with @simplewebauthn/server, passkey list and delete, account key create, read, wrap add and delete, recovery set, public key lookup by Identifier, artificial-intelligence Access keys, device shares, a browser helper keeping the PRF output in the browser, and software-authenticator test helpers. Not yet wired into the sign-in flow or any screen.
+
+## 0.31.22
+
+useSolutions starts its proof-of-work only at the person's first touch, click, key or focus (or the first step asking), never while the page loads: no challenge server action (which woke BotID's script) and no hashing during load, so the sign-in page is fast on phones.
+
+## 0.31.21
+
+Client pieces no longer carry the database into the browser: their constants come from browser-safe modules (role-identifier, access-type-list, punishment-review-limit, account-application-identifier), and a test fails if a client module reaches kysely or the database library.
+
 ## 0.31.20
 
 The Avatar's button is the Sign In button's box (the interface's secondary Button): the account icon without a picture, the picture inside its outline with one, active while the menu is open; the bell's icon is 14 px; AccountAvatar takes empty.

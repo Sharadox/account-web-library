@@ -21,17 +21,13 @@ import type {
 import { WAYS, wayTables } from "@sharadox/account-web-library/way";
 import type { Way } from "@sharadox/account-web-library/way/type";
 import { readPage } from "@sharadox/account-web-library/page";
+import { INDEX_ROLE } from "@sharadox/account-web-library/role-identifier";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
+
+export { INDEX_ROLE };
 
 /** No id: a list that must not be empty for `in`. */
 const NO_ID = "00000000-0000-7000-8000-000000000000";
-
-/**
- * The identifier of the server's Application's Index Role, which every account using it is given. A Role's identifier
- * is unique across every Application, so another Application's Index Role has its own (`platform-index`, `shop-index`),
- * and an Index Role is told by its type (`role_index`), never its identifier.
- */
-export const INDEX_ROLE = "index";
 
 const owns = async (database: Kysely<AccountDatabase>, { actorAccountId, applicationId }: ApplicationActor) =>
   (await ownedApplication(database, { accountId: actorAccountId, applicationId })) !== undefined;

@@ -267,6 +267,21 @@ The pieces underneath: `/authentication-state` `sealAuthentication`, `openAuthen
 `limitCodeSend`; `/verification-limit` `limitVerification(server, { clientAddress })`; `/sealed-ticket`
 `sealTicket(data, { secret, purpose, lifetimeSeconds })`, `openTicket(ticket, { secret, purpose })` (AES-256-GCM).
 
+## Browser-safe modules
+
+Nothing a client component imports reaches the database: a test (`source/client-import`) walks every `"use client"`
+module's imports and fails if one reaches kysely, `@sharadox/database-web-library` or a driver. The constants client
+pieces need live in modules of their own, which the database modules re-export:
+
+- `/role-identifier`: `INDEX_ROLE` (also from `/role`).
+- `/access-type-list`: `ACCESS_TYPES`, `isAccessType(value)` (also from `/access-type`).
+- `/punishment-review-limit`: `PUNISHMENT_REVIEW_LIMIT` (2), `PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH` (2000)
+  (also from `/punishment-review`).
+- `/account-application-identifier`: `BAN_ROLE`, `BAN_PUNISHMENT`, `ACCOUNT_ACTIONS`, `BAN_EXCEPTIONS`,
+  `OBSOLETE_ACCOUNT_ACTIONS` (also from `/account-application`).
+
+Import these from a client component, or from anything a browser bundle reaches.
+
 ## Accesses and Authorization
 
 - `/access-token`: `createAccessToken()` → `{ token, hash }`, `hashAccessToken(token)`.
@@ -475,6 +490,74 @@ hosting, owned }[]`, `deleteApplicationAccount(server, { accountId, applicationI
   `issuedPunishments`, `contacts`, `identifiers`, `rateLimitBuckets`, `usedChallenges`, `inactiveAccountsDeleted`,
   `inactivityWarnings`, `inactivityWarningsFailed`, `orphanObjects`.
 
+## Passkeys and the account's keys (end-to-end encryption, server side)
+
+The server half of the workspace plan `2026-12-26-privacy-encryption` ("Key hierarchy", "Data model"): passkeys with
+the PRF extension, and the account's end-to-end keys, which the server stores but can never open. Every value a client
+sends is checked for its shape only (`/encrypted-value-shape`: `PUBLIC_KEY_SHAPE`, 32 bytes in base64url;
+`RANDOM_KEY_SHAPE`; `SEALED_SHAPE`, `e2e1.<key identifier>.<nonce>.<ciphertext and tag>`; `PUBLIC_KEY_WRAP_SHAPE`,
+`p1.<ephemeral public key>.<sealed>`). Migration `0019-passkey-and-account-key` adds the tables: `passkey` (a second
+Device type: every `device_authentication_method` is now exactly one of `authenticator_application` and `passkey`,
+checked at commit), `passkey_prf`, `passkey_transport_<ble|cable|hybrid|internal|nfc|smart_card|usb>` (presence
+tables), `account_key` (one per generation, the newest current), `account_key_passkey_wrap` (one per passkey, of the
+same account), `account_key_recovery_wrap`, `access_device_share`, `access_key`, `passkey_challenge` and
+`passkey_challenge_account`.
+
+Passkeys (`relyingParty`: `PasskeyRelyingParty` from `/passkey-relying-party/type`, `{ identifier, name, origins }`:
+the registrable domain, so one passkey works on every application of the domain):
+
+- `/passkey-registration-start`: `startPasskeyRegistration(server, { accountId, relyingParty, now? })` →
+  `PublicKeyCredentialCreationOptionsJSON` (discoverable, user verification required, attestation `none`, PRF asked
+  for, the account's passkeys excluded; a single-use challenge kept by its hash for 5 minutes, for this account);
+  `passkeyUserHandle(rootSecret, accountId)` (the opaque user handle).
+- `/passkey-registration-complete`: `completePasskeyRegistration(server, { accountId, relyingParty, response,
+required?, now? })` → `{ added: true, authenticationMethodId, passkeyId, prf }` or `{ added: false, reason:
+"challenge" | "invalid" | "known" }`. An answer carrying a PRF output is refused: it never leaves the browser.
+- `/passkey-authentication-start`: `startPasskeyAuthentication(server, { relyingParty, clientAddress, rule?, now? })` →
+  `{ started: true, options }` or `{ started: false, reason: "rate-limit", retryAfterSeconds }`
+  (`PASSKEY_AUTHENTICATION_LIMIT`, per address group).
+- `/passkey-authentication-verify`: `verifyPasskeyAuthentication(server, { relyingParty, response, now? })` →
+  `{ verified: true, accountId, authenticationMethodId, passkeyId, prf }` or `{ verified: false }` for any refusal
+  (unknown credential, spent or expired challenge, a registration's challenge, a counter gone back, another origin or
+  relying party, a user handle of another account). It signs nobody in: the sign-in flow goes on with what it proves.
+- `/passkey-list`: `listPasskeys(database, { accountId, cursor?, limit? })` → `Page<Passkey>` (newest first;
+  `{ authenticationMethodId, passkeyId, createdAt, prf, required, transports }`). `/passkey-delete`:
+  `deletePasskey(database, { accountId, authenticationMethodId })` → `{ deleted }` (its wrap goes with it).
+- `/passkey-browser` (browser only): `registerPasskey(options)`, `authenticateWithPasskey(options, { browserAutofill?
+})` → `{ response, prfOutput }`: the ceremony with PRF evaluated on `PASSKEY_PRF_INPUT` (SHA-256 of
+  `sharadox-account-key-v1`), the output taken out of the answer before it is sent.
+- Building blocks: `/passkey-challenge` (`createPasskeyChallenge`, `spendPasskeyChallenge`,
+  `PASSKEY_CHALLENGE_LIFETIME`), `/passkey-response-shape` (`REGISTRATION_RESPONSE_SHAPE`,
+  `AUTHENTICATION_RESPONSE_SHAPE`, `readClientChallenge`), `/passkey-transport` (`PASSKEY_TRANSPORTS`,
+  `addPasskeyTransports`, `readPasskeyTransports`), `/passkey-owner` (`readOwnPasskey`).
+
+The account's keys (every function takes the signed-in account's id; the Access ones the id of the Access the
+request's own token gives):
+
+- `/account-key-create`: `createAccountKey(database, { accountId, encryptionPublicKey, signingPublicKey,
+privateKeyCiphertext, recoveryWrappedKey, passkeyWrap?: { passkeyId, salt, wrappedKey }, now? })` →
+  `{ created: true, accountKeyId, generation: 1 }` or refused `invalid` | `passkey` | `exists`, all in one
+  transaction (the recovery wrap is required).
+- `/account-key-read`: `readAccountKey(database, { accountId })` → `{ accountKeyId, generation, encryptionPublicKey,
+signingPublicKey, privateKeyCiphertext, recoveryWrappedKey, passkeyWraps: { passkeyId, salt, wrappedKey }[] }` or
+  undefined; `readCurrentAccountKey`.
+- `/account-key-passkey-wrap-add`: `addAccountKeyPasskeyWrap(database, { accountId, passkeyId, salt, wrappedKey })`
+  (replaces that passkey's wrap; marks it as giving PRF). `/account-key-passkey-wrap-delete`:
+  `deleteAccountKeyPasskeyWrap(database, { accountId, passkeyId })`. `/account-key-recovery-set`:
+  `setAccountKeyRecovery(database, { accountId, wrappedKey })` (the old phrase stops working).
+- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier, rule?, now? })` →
+  `{ allowed: true, publicKey: { generation, encryptionPublicKey, signingPublicKey } | null }` or `{ allowed: false,
+retryAfterSeconds }` (`PUBLIC_KEY_READ_LIMIT`, per caller; nobody and no keys look the same).
+- `/access-key-set`: `setAccessKey(database, { accessId, encryptionPublicKey, signingPublicKey })` (an
+  artificial-intelligence Access only, else `type`), `readAccessKey(database, { accountId, accessId })`.
+- `/access-device-share-create`: `createAccessDeviceShare(server, { accessId, share })` (encrypted with
+  `deriveSecret(server.secret, "device-share")`; goes with its Access). `/access-device-share-read`:
+  `readAccessDeviceShare(server, { accessId })`.
+
+For tests: `/test-passkey` (`createTestPasskey()`: a software P-256 authenticator whose attestations and assertions are
+built byte for byte, `registerTestPasskey(server, accountId, { prf?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
+`/test-account-key` (`TEST_ACCOUNT_KEY`, `TEST_ACCOUNT_SETUP`, `testSealed`).
+
 ## Punishments
 
 - `/punishment`: `createPunishment`, `deletePunishment` (its issued Punishments go too), `addPunishmentRole`,
@@ -600,7 +683,9 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   reaches the browser (the site sets the cookie in `complete`/`createAccount`; a null `expiresAt` takes the longest
   cookie lifetime browsers keep, 400 days). Every action takes its own `solution`.
   `authenticationScreenView(view)` (`/authentication-screen-view`, server) converts an `AuthenticationView`. Proof of
-  work is solved in the background from page load (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
+  work is solved in the background from the person's first touch, click, key or focus on the page, or the first step
+  asking for a solution, never while the page only loads (each challenge is a server action, which wakes the form's
+  bot check, and the work keeps the processor busy) (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
   `SOLUTIONS_READY` 3 kept ready, each renewed after `CHALLENGE_RENEWAL_SECONDS`), so the `challenge` action must
   return a new `issueChallenge(server)` on every call.
 - `goToReturnAddress(address, router, place?)` (`/return-address-go`, browser): goes to a return address after

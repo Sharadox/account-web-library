@@ -46,7 +46,12 @@ test("reads the records where they are, whatever the session's search path: inde
   await migrate(memory.database, accountMigrations.slice(0, 15), { table: ACCOUNT_MIGRATION_TABLE });
   await sql`set search_path to "account", "public"`.execute(memory.database);
   expect(await checkAccountSystemMigrations(memory.database)).toEqual({
-    pending: ["account/0016-account-schema", "account/0017-sub-application", "account/0018-role-identifier-global"],
+    pending: [
+      "account/0016-account-schema",
+      "account/0017-sub-application",
+      "account/0018-role-identifier-global",
+      "account/0019-passkey-and-account-key",
+    ],
     unknown: [],
   });
   await migrateAccountSystem(memory.database);
