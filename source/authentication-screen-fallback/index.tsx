@@ -1,3 +1,4 @@
+"use client";
 import { Button } from "@sharadox/interface-web-library/button";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
 import styles from "./index.module.scss";

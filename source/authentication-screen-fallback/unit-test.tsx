@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { AuthenticationScreen } from "@sharadox/account-web-library/authentication-screen";
@@ -42,4 +43,8 @@ test("the fallback accepts nothing until the screen arrives: its heading at once
   const buttons = screen.getAllByRole("button");
   expect(buttons.map((button) => button.textContent)).toEqual(["Identifier", "Email"]);
   for (const button of buttons) expect((button as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("the fallback is a client component, so a server page can pass it as its Suspense fallback (its buttons take onClick)", () => {
+  expect(readFileSync("source/authentication-screen-fallback/index.tsx", "utf8")).toMatch(/^"use client";\n/);
 });
