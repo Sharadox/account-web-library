@@ -514,6 +514,11 @@ export const ACCOUNT_WORDS = {
   },
   access: {
     current: { en: "Current", pt: "Atual" },
+    accessId: { en: "Access ID", pt: "ID do Acesso" },
+    accessIdText: {
+      en: "What names this Access, not a secret: an agent registers its keys with it, and a person shares a folder with it.",
+      pt: "O que identifica este Acesso, não um segredo: um agente regista as suas chaves com ele, e uma pessoa partilha uma pasta com ele.",
+    },
     createdAt: { en: "Created", pt: "Criado" },
     expiresAt: { en: "Expires", pt: "Expira" },
     noExpiration: { en: "No Expiration", pt: "Sem Expiração" },

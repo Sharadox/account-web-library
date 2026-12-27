@@ -17,7 +17,10 @@ export interface KeyRouteOptions {
   cookieNames?: { access: string; current: string } | undefined;
   /** The visitor's address (`clientAddress(request.headers)`), for the passkey sign-in's limit. */
   clientAddress: string;
-  /** The Application whose Accesses and Actions decide (default: the server's own). */
+  /**
+   * The site's Application (default: the server's own): its session cookie's, and the root of the Applications whose
+   * Bearer tokens are accepted (it and its sub-Applications, each deciding in its own Actions).
+   */
   applicationIdentifier?: string;
   now?: number;
 }

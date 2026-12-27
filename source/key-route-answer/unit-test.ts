@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { serverApplicationId, setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { answerKeyRoute, KEY_ROUTE_PATHS } from "@sharadox/account-web-library/key-route-answer";
@@ -9,6 +9,10 @@ import { TEST_ACCOUNT_KEY, TEST_ACCOUNT_SETUP, testSealed } from "@sharadox/acco
 import { signInByEmail } from "@sharadox/account-web-library/test-authentication";
 import { createTestPasskey, registerTestPasskey } from "@sharadox/account-web-library/test-passkey";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
+import { readAccessKey } from "@sharadox/account-web-library/access-key-set";
+import { readAccountKey } from "@sharadox/account-web-library/account-key-read";
+import { setUpSubApplication } from "@sharadox/account-web-library/sub-application-set-up";
+import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 import { createTestSolution } from "@sharadox/account-web-library/test-solution";
 
@@ -77,6 +81,7 @@ test("every route the sites mount, under /api", () => {
     "account/key/recovery/set",
     "account/public-key/read",
     "access/key/set",
+    "access/self/read",
     // answerAccountKey's, the same handler every product mounts at /api/account/key/[...path].
     "account/key/read",
     "account/key/device-share/create",
@@ -461,4 +466,232 @@ test("an Application's own client_credentials token opens none of the account's 
   expect(await call("account/key/read", undefined, { token, method: "GET" })).toMatchObject(refused);
   for (const path of ["account/public-key/read", "passkey/registration/start", "account/key/create"])
     expect(await call(path, {}, { token })).toMatchObject(refused);
+});
+
+describe("a product's own Accesses (a sub-Application's, by Bearer token)", () => {
+  const FREE = { requiresAuthentication: false } as const;
+  let product: { token: string; accessId: string };
+  let productSetUp: (identifier: string, parentIdentifier?: string) => Promise<string>;
+  beforeEach(async () => {
+    productSetUp = async (identifier, parentIdentifier = "example") =>
+      (
+        await setUpSubApplication(test_.server, {
+          identifier,
+          parentIdentifier,
+          rolePrefix: identifier,
+          // As sharadox-web-library's CALENDAR_APPLICATION: account-key create and read, never write.
+          actions: [{ identifier: "account-key", ways: { create: FREE, read: FREE } }],
+          roles: [{ identifier: `${identifier}-index`, actions: { "account-key": ["create", "read"] } }],
+        })
+      ).applicationId;
+    product = await createAccess(test_.server.database, {
+      type: "artificial-intelligence",
+      accountId: ana.accountId,
+      applicationId: await productSetUp("calendar"),
+    });
+  });
+  const { encryptionPublicKey, signingPublicKey } = TEST_ACCOUNT_KEY;
+  const otherKeys = { encryptionPublicKey: TEST_ACCOUNT_KEY.signingPublicKey, signingPublicKey: encryptionPublicKey };
+
+  test("sets its own public keys (account-key create), readable as the account's Access keys; again replaces them", async () => {
+    expect(
+      await call("access/key/set", { encryptionPublicKey, signingPublicKey }, { token: product.token }),
+    ).toMatchObject({ status: 200, body: { result: { set: true, accessId: product.accessId } } });
+    expect(
+      await readAccessKey(test_.server.database, { accountId: ana.accountId, accessId: product.accessId }),
+    ).toEqual({
+      encryptionPublicKey,
+      signingPublicKey,
+    });
+    expect(await call("access/key/set", otherKeys, { token: product.token })).toMatchObject({ status: 200 });
+    expect(
+      await readAccessKey(test_.server.database, { accountId: ana.accountId, accessId: product.accessId }),
+    ).toEqual(otherKeys);
+    // It opens the account's keys too (answerAccountKey, in its own Application).
+    expect(await call("account/key/read", undefined, { token: product.token, method: "GET" })).toMatchObject({
+      status: 200,
+      body: { result: { accountId: ana.accountId, accessId: product.accessId } },
+    });
+  });
+
+  test("sets only its own keys: another Access named in the body or the query is never touched", async () => {
+    const other = await createAccess(test_.server.database, {
+      type: "artificial-intelligence",
+      accountId: ana.accountId,
+      applicationId: await serverApplicationId(test_.server),
+    });
+    expect(
+      await call("access/key/set", { encryptionPublicKey, signingPublicKey }, { token: other.token }),
+    ).toMatchObject({ status: 200 });
+    for (const field of ["accessId", "access", "id"])
+      expect(
+        await call(
+          "access/key/set",
+          { ...otherKeys, [field]: other.accessId },
+          { token: product.token, query: `?${field}=${other.accessId}` },
+        ),
+      ).toMatchObject({ status: 200 });
+    expect(await readAccessKey(test_.server.database, { accountId: ana.accountId, accessId: other.accessId })).toEqual({
+      encryptionPublicKey,
+      signingPublicKey,
+    });
+    expect(
+      await readAccessKey(test_.server.database, { accountId: ana.accountId, accessId: product.accessId }),
+    ).toEqual(otherKeys);
+  });
+
+  test("is refused (403) on every route that changes the account's keys, wraps or passkeys; nothing stored changes", async () => {
+    const { passkeyId } = await registerTestPasskey(test_.server, ana.accountId);
+    const { salt, wrappedKey } = TEST_ACCOUNT_KEY;
+    expect(
+      await call("account/key/create", { ...TEST_ACCOUNT_SETUP, passkeyWrap: { passkeyId, salt, wrappedKey } }),
+    ).toMatchObject({ status: 200 });
+    // Every POST route, classified: a route added later fails here until it is.
+    const OPEN_TO_PRODUCTS = new Set([
+      "access/key/set",
+      "account/public-key/read",
+      "account/key/device-share/create",
+      "account/key/passkey/authentication/start",
+      "account/key/passkey/authentication/verify",
+    ]);
+    const SIGN_IN = new Set(["passkey/authentication/start", "passkey/authentication/complete"]);
+    const ACCOUNT_CHANGES = [
+      "passkey/registration/start",
+      "passkey/registration/complete",
+      "passkey/delete",
+      "account/key/create",
+      "account/key/wrap/add",
+      "account/key/wrap/delete",
+      "account/key/recovery/set",
+    ];
+    expect(
+      KEY_ROUTE_PATHS.filter((path) => !OPEN_TO_PRODUCTS.has(path) && !SIGN_IN.has(path) && !path.endsWith("/read")),
+    ).toEqual(ACCOUNT_CHANGES);
+    const before = await readAccountKey(test_.server.database, { accountId: ana.accountId });
+    const passkeysBefore = await test_.server.database.selectFrom("passkey").selectAll().execute();
+    const bodies: Record<string, unknown> = {
+      "passkey/registration/complete": { response: {} },
+      "passkey/delete": { authenticationMethodId: passkeyId },
+      "account/key/create": { ...TEST_ACCOUNT_SETUP },
+      "account/key/wrap/add": { passkeyId, salt, wrappedKey },
+      "account/key/wrap/delete": { passkeyId },
+      "account/key/recovery/set": { wrappedKey: testSealed("recovery", 48, 8) },
+    };
+    for (const path of ACCOUNT_CHANGES)
+      expect(await call(path, bodies[path] ?? {}, { token: product.token }), path).toMatchObject({
+        status: 403,
+        body: { reason: "authorization" },
+      });
+    expect(await readAccountKey(test_.server.database, { accountId: ana.accountId })).toEqual(before);
+    expect(await test_.server.database.selectFrom("passkey").selectAll().execute()).toEqual(passkeysBefore);
+  });
+
+  test("an Access of an Application outside the site's tree is no Access (401)", async () => {
+    const { database } = test_.server;
+    const foreignRoot = await createTestApplication(database, ana.accountId, "elsewhere");
+    const foreignProduct = await productSetUp("elsewhere-calendar", "elsewhere");
+    for (const applicationId of [foreignRoot, foreignProduct]) {
+      const foreign = await createAccess(database, {
+        type: "artificial-intelligence",
+        accountId: ana.accountId,
+        applicationId,
+      });
+      for (const path of ["access/key/set", "account/public-key/read"])
+        expect(
+          await call(path, { encryptionPublicKey, signingPublicKey }, { token: foreign.token }),
+          path,
+        ).toMatchObject({ status: 401, body: { reason: "access" } });
+      expect(await call("account/key/read", undefined, { token: foreign.token, method: "GET" })).toMatchObject({
+        status: 401,
+      });
+    }
+  });
+
+  test("a product's client_credentials (noAction) Access is refused everywhere (403)", async () => {
+    const program = await createAccess(test_.server.database, {
+      type: "application",
+      accountId: ana.accountId,
+      applicationId: await productSetUp("credentials"),
+      noAction: true,
+    });
+    expect(
+      await call("access/key/set", { encryptionPublicKey, signingPublicKey }, { token: program.token }),
+    ).toMatchObject({ status: 403, body: { reason: "authorization" } });
+    expect(await call("account/public-key/read", {}, { token: program.token })).toMatchObject({ status: 403 });
+    expect(await call("account/key/read", undefined, { token: program.token, method: "GET" })).toMatchObject({
+      status: 403,
+    });
+  });
+
+  test("the session cookie stays the site's own: the person's sign-in works, a product's token as a cookie doesn't", async () => {
+    expect(
+      await call("account/public-key/read", undefined, { token: null, cookie: ana.token, origin: ORIGIN }),
+    ).toMatchObject({ status: 200 });
+    expect(
+      await call("account/public-key/read", undefined, { token: null, cookie: product.token, origin: ORIGIN }),
+    ).toMatchObject({ status: 401, body: { reason: "access" } });
+  });
+});
+
+describe("access/self/read: the caller's own Access, as its token says", () => {
+  const read = (token: string | null) => call("access/self/read", undefined, { token, method: "GET" });
+
+  test("its own Application's Access, and a product's (a sub-Application's), are read; never a secret", async () => {
+    const own = await createAccess(test_.server.database, {
+      type: "artificial-intelligence",
+      accountId: ana.accountId,
+      applicationId: await serverApplicationId(test_.server),
+    });
+    const answered = await read(own.token);
+    expect(answered).toMatchObject({ status: 200 });
+    expect(answered.body.result).toEqual({
+      accessId: own.accessId,
+      accountId: ana.accountId,
+      applicationIdentifier: "example",
+      type: "artificial-intelligence",
+      createdAt: expect.any(String),
+      expiresAt: null,
+    });
+    expect(JSON.stringify(answered.body)).not.toContain(own.token);
+    const { applicationId } = await setUpSubApplication(test_.server, {
+      identifier: "calendar",
+      parentIdentifier: "example",
+      rolePrefix: "calendar",
+      actions: [],
+      roles: [],
+    });
+    const product = await createAccess(test_.server.database, {
+      type: "artificial-intelligence",
+      accountId: ana.accountId,
+      applicationId,
+    });
+    expect(await read(product.token)).toMatchObject({
+      status: 200,
+      body: { result: { accessId: product.accessId, applicationIdentifier: "calendar", accountId: ana.accountId } },
+    });
+    // A POST reads the same.
+    expect(await call("access/self/read", {}, { token: product.token })).toMatchObject({ status: 200 });
+    // The person's sign-in, from the site's own page.
+    expect(await call("access/self/read", undefined, { token: null, cookie: ana.token, method: "GET" })).toMatchObject({
+      status: 200,
+      body: { result: { accessId: ana.accessId, type: "human" } },
+    });
+  });
+
+  test("no token, a foreign Application's Access, and a noAction Access are refused", async () => {
+    expect(await read(null)).toMatchObject({ status: 401, body: { reason: "access" } });
+    const foreign = await createAccess(test_.server.database, {
+      type: "artificial-intelligence",
+      accountId: ana.accountId,
+      applicationId: await createTestApplication(test_.server.database, ana.accountId, "elsewhere"),
+    });
+    expect(await read(foreign.token)).toMatchObject({ status: 401, body: { reason: "access" } });
+    const program = await createAccess(test_.server.database, {
+      type: "application",
+      accountId: ana.accountId,
+      applicationId: await serverApplicationId(test_.server),
+      noAction: true,
+    });
+    expect(await read(program.token)).toMatchObject({ status: 403, body: { reason: "authorization" } });
+  });
 });
