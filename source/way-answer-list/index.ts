@@ -44,7 +44,8 @@ async function linksOfWay(
 
 /**
  * What `may` answers for every way of every Action of an Application, for one Access, in a few queries (the same
- * checks in the same order: the Access's Application, its specific Authorizations, a Prohibition of any of the
+ * checks in the same order: the Access's Application, its specific Authorizations, the Application not open yet to
+ * an account its entry Role doesn't hold (`closed`), a Prohibition of any of the
  * account's Roles beating any Permission, then a recent Authentication for ways that require one). For screens that
  * disable what the account may not do, and for programs asking the same (`listWayAnswers` behind an API operation).
  * The server still checks every operation with `may`. In the order of `listActions`, ways in `WAYS` order.
@@ -59,8 +60,10 @@ export async function listWayAnswers(
 ): Promise<WayAnswer[]> {
   const application = await database
     .selectFrom("application")
-    .select("id")
-    .where(identifierIs("identifier", applicationIdentifier))
+    .leftJoin("application_closed", "application_closed.application_id", "application.id")
+    .leftJoin("role_entry", "role_entry.application_id", "application.id")
+    .select(["application.id", "application_closed.id as closed_id", "role_entry.role_id as entry_role_id"])
+    .where(identifierIs("application.identifier", applicationIdentifier))
     .executeTakeFirst();
   if (!application) return [];
   const applicationId = application.id;
@@ -73,6 +76,7 @@ export async function listWayAnswers(
     await Promise.all(WAYS.map(async (way) => [way, await linksOfWay(database, way, roleIds)] as const)),
   );
   const recent = isRecentlyAuthenticated(access, now);
+  const shut = application.closed_id !== null && !roleIds.includes(application.entry_role_id!);
   return actions.flatMap(({ id, identifier, ways }) =>
     ways.map(({ way, requiresAuthentication }): WayAnswer => {
       const answer = { actionIdentifier: identifier, way };
@@ -82,6 +86,7 @@ export async function listWayAnswers(
         !access.authorizations.some((authorization) => authorization.actionId === id && authorization.way === way)
       )
         return { ...answer, allowed: false, reason: "authorization" };
+      if (shut) return { ...answer, allowed: false, reason: "closed" };
       const prohibited = links.get(way)!.get(id);
       if (prohibited) return { ...answer, allowed: false, reason: "prohibition" };
       if (prohibited === undefined) return { ...answer, allowed: false, reason: "authorization" };

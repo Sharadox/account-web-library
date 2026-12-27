@@ -165,3 +165,31 @@ test("an Application that isn't there has no ways", async () => {
   const access = await accessOf(owner);
   expect(await listWayAnswers(context.server.database, { access, applicationIdentifier: "nowhere" })).toEqual([]);
 });
+
+test("a closed Application answers closed to an account its entry Role doesn't hold, as may does", async () => {
+  const { database } = context.server;
+  const bea = await createTestAccount(database, "bea");
+  const actor = { actorAccountId: owner, applicationId: shopId };
+  await addAccountRole(database, { ...actor, roleIdentifier: "shop-index", accountId: bea.accountId });
+  const entry = await createRole(database, { ...actor, identifier: "shop-entry" });
+  if (!entry.created) throw new Error(entry.reason);
+  await database.insertInto("role_entry").values({ role_id: entry.roleId, application_id: shopId }).execute();
+  await database.insertInto("application_closed").values({ application_id: shopId }).execute();
+  await addAccountRole(database, { ...actor, roleIdentifier: "shop-entry", accountId: owner });
+  const access = await accessOf(bea.accountId);
+  const answers = await listWayAnswers(database, { access, applicationIdentifier: "shop", now: 1_000 });
+  expect(answers).toEqual(await oneByOne(access, "shop", 1_000));
+  expect(new Set(answers.map((answer) => (answer.allowed ? "allowed" : answer.reason)))).toEqual(new Set(["closed"]));
+  const own = await accessOf(owner);
+  expect(await listWayAnswers(database, { access: own, applicationIdentifier: "shop", now: 1_000 })).toEqual(
+    await oneByOne(own, "shop", 1_000),
+  );
+  expect(
+    (await listWayAnswers(database, { access: own, applicationIdentifier: "shop" })).some((answer) => answer.allowed),
+  ).toBe(true);
+  // Another Application's Access is refused as before.
+  const blog = await accessOf(bea.accountId, { application: "blog" });
+  expect(await listWayAnswers(database, { access: blog, applicationIdentifier: "shop", now: 1_000 })).toEqual(
+    await oneByOne(blog, "shop", 1_000),
+  );
+});

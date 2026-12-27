@@ -1229,6 +1229,29 @@ const declaredCommunicationMigration = `
 `;
 
 /**
+ * 0022: Applications not open yet (owner's decision, 2026-12-27). `application_closed`, a presence table: a row means
+ * the Application admits only the accounts its entry Role holds (its owner's, and the test accounts off production),
+ * every other account refused (`may`'s `closed`). The entry Role is a type of Role (`role_entry`: one per
+ * Application, of that Application, as `role_index`), `<rolePrefix>-entry` for a sub-Application, its members the
+ * accounts let in.
+ */
+const applicationClosedMigration = `
+      create table application_closed (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        application_id uuid not null unique references application (id) on delete cascade
+      );
+      select audit_columns('application_closed');
+      create table role_entry (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        role_id uuid not null constraint role_entry_key unique,
+        application_id uuid not null constraint role_entry_application_key unique,
+        constraint role_entry_role_fkey foreign key (role_id, application_id)
+          references role (id, application_id) on delete cascade
+      );
+      select audit_columns('role_entry');
+`;
+
+/**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
  * warnings, and files under their git branch (`0002-punishment-and-identifier`), then languages (each Application's
@@ -2593,6 +2616,11 @@ export const accountMigrations: (Migration | CodeMigration<AccountMigrateOptions
     // The Communications a sub-Application declares and alone may send: see declaredCommunicationMigration.
     name: "0021-declared-communication",
     sql: declaredCommunicationMigration,
+  },
+  {
+    // Applications not open yet, and their entry Roles: see applicationClosedMigration.
+    name: "0022-application-closed",
+    sql: applicationClosedMigration,
   },
 ];
 

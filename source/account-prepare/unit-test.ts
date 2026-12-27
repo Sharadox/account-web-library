@@ -129,3 +129,39 @@ test("the sub-Applications it hosts the sign-in of, with their preview accounts'
   expect(await roles()).toEqual(seeded);
   expect(await identifiers()).toEqual(["ana", "bea", "upholsterer"]);
 });
+
+test("a closed sub-Application comes back closed after a test data reset, its entry Role given to the owner and the preview accounts", async () => {
+  const subApplications = [
+    {
+      identifier: "calendar",
+      parentIdentifier: "example",
+      rolePrefix: "calendar",
+      closed: true,
+      actions: [{ identifier: "calendar", ways: { read: { requiresAuthentication: false } } }],
+      roles: [],
+      previewAccounts: [{ name: "Tester", identifier: "tester", email: "tester@example.com", roles: [] }],
+    },
+  ];
+  const state = async () => {
+    const { database } = context.server;
+    const closed = await database
+      .selectFrom("application_closed")
+      .innerJoin("application", "application.id", "application_closed.application_id")
+      .select("application.identifier")
+      .execute();
+    const members = await database
+      .selectFrom("role_entry")
+      .innerJoin("role", "role.id", "role_entry.role_id")
+      .innerJoin("account_role", "account_role.role_id", "role.id")
+      .select(["role.identifier", "account_role.account_id"])
+      .execute();
+    return { closed, entry: [...new Set(members.map(({ identifier }) => identifier))], members: members.length };
+  };
+  await prepareAccountSystem(context.server, { owner, rules: [], previewAccounts, subApplications });
+  const seeded = { closed: [{ identifier: "calendar" }], entry: ["calendar-entry"], members: 2 };
+  expect(await state()).toEqual(seeded);
+  expect(await resetAccountSystem(context.server)).toMatchObject({ reset: true });
+  expect(await state()).toEqual({ closed: [], entry: [], members: 0 });
+  await prepareAccountSystem(context.server, { owner, rules: [], previewAccounts, subApplications });
+  expect(await state()).toEqual(seeded);
+});

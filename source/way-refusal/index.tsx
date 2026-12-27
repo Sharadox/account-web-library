@@ -13,13 +13,16 @@ type Refusals = ReadonlyMap<string, string> | null | undefined;
 /** No provider: nothing is known, so nothing is disabled. */
 const RefusalContext = createContext<Refusals>(null);
 
-/** The reasons that disable a control: a Role prohibits it, nothing permits it, or the Application has no such way. */
-const DISABLING = new Set(["prohibition", "authorization", "action"]);
+/**
+ * The reasons that disable a control: a Role prohibits it, nothing permits it, the Application has no such way, or it
+ * isn't open yet to the account.
+ */
+const DISABLING = new Set(["prohibition", "authorization", "action", "closed"]);
 
 /**
  * Gives the controls below it what the account in use may not do, so each disables itself up front with the reason
- * (`useWayRefusal`, `WayButton`, `WayGate`): only a Role's Prohibition, a missing Permission or a missing way disable
- * one; a way that asks for a recent Authentication stays enabled (pressing it asks for one). While the answers are on
+ * (`useWayRefusal`, `WayButton`, `WayGate`): only a Role's Prohibition, a missing Permission, a missing way or an Application not open yet
+ * to the account disable one; a way that asks for a recent Authentication stays enabled (pressing it asks for one). While the answers are on
  * their way, every control with a way is disabled. The server still refuses every operation the account may not do;
  * this is a courtesy.
  *

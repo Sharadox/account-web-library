@@ -17,6 +17,7 @@ const answers: WayAnswer[] = [
   { actionIdentifier: "account-name", way: "write", allowed: true },
   { actionIdentifier: "identifier", way: "write", allowed: false, reason: "authentication" },
   { actionIdentifier: "secret", way: "read", allowed: false, reason: "authorization" },
+  { actionIdentifier: "job", way: "read", allowed: false, reason: "closed" },
 ];
 
 test("without a provider (or without a way) everything is enabled: the server still decides", () => {
@@ -38,11 +39,12 @@ test("disabled while the answers are on their way, then only what a Role prohibi
       <Probe way={{ action: "account-name", way: "write" }} />
       <Probe way={{ action: "identifier", way: "write" }} />
       <Probe way={{ action: "secret", way: "read" }} />
+      <Probe way={{ action: "job", way: "read" }} />
       <Probe way={{ action: "unknown", way: "read" }} />
       <Probe />
     </WayRefusalProvider>,
   );
-  expect(screen.getAllByText("disabled")).toHaveLength(5);
+  expect(screen.getAllByText("disabled")).toHaveLength(6);
   await act(async () => resolve(answers));
   expect(screen.getAllByRole("paragraph").map((line) => line.textContent)).toEqual([
     "disabled: Uma das suas Funções proíbe isso.",
@@ -50,6 +52,8 @@ test("disabled while the answers are on their way, then only what a Role prohibi
     // A way that asks for a recent Authentication stays enabled: pressing it asks for one.
     "enabled",
     expect.stringMatching(/^disabled: .+/),
+    // An Application not open yet to the account.
+    "disabled: Esta aplicação ainda não está aberta para si.",
     // Unknown to the Application: the server answers when it is tried.
     "enabled",
     "enabled",

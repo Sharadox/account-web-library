@@ -300,3 +300,16 @@ test("a Role's identifier is unique across every Application; an Index Role is t
     reason: "none",
   });
 });
+
+test("an Application's entry Role can't be deleted by hand: closed, it would shut its owner out", async () => {
+  const { database } = context.server;
+  const actor = { actorAccountId: owner, applicationId };
+  const entry = await createRole(database, { ...actor, identifier: "shop-entry" });
+  if (!entry.created) throw new Error(entry.reason);
+  await database.insertInto("role_entry").values({ role_id: entry.roleId, application_id: applicationId }).execute();
+  expect(await deleteRole(database, { ...actor, identifier: "shop-entry" })).toEqual({
+    deleted: false,
+    reason: "entry",
+  });
+  expect(await database.selectFrom("role").select("id").where("id", "=", entry.roleId).execute()).toHaveLength(1);
+});

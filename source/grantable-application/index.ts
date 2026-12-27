@@ -4,6 +4,8 @@ import type { ActionReference } from "@sharadox/account-web-library/access-creat
 import { listActions } from "@sharadox/account-web-library/action";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { readEveryPage } from "@sharadox/account-web-library/page";
+import { readAccountApplicationEntry } from "@sharadox/account-web-library/application-entry-read";
+import type { GrantableApplication } from "@sharadox/account-web-library/grantable-application/type";
 
 /** The Application and its sub-Applications (none has its own: one level only), the Application first, then by identifier. */
 async function grantableApplications(
@@ -83,4 +85,34 @@ export async function findGrantableApplicationId(
     )
     .executeTakeFirst();
   return row?.id;
+}
+
+/**
+ * What Create Access answers for an account asking for an Access of an Application on an Application's site
+ * (`findGrantableApplicationId`'s Application), refused with `closed` when that Application isn't open yet and the
+ * account isn't among those its entry Role lets in: no key (artificial-intelligence or Application) ever exists for an
+ * account a closed Application refuses. The route answers 403 for either refusal (`ROUTE_STATUS`).
+ *
+ * @example
+ * const grantable = await findGrantableApplication(database, {
+ *   applicationId: await serverApplicationId(server),
+ *   applicationIdentifier: "sharadox-calendar-web-application",
+ *   accountId,
+ * });
+ * if (!grantable.found) return refused(grantable.reason);
+ */
+export async function findGrantableApplication(
+  database: Kysely<AccountDatabase>,
+  {
+    applicationId,
+    applicationIdentifier,
+    accountId,
+    now = Date.now(),
+  }: { applicationId: string; applicationIdentifier: string; accountId: string; now?: number },
+): Promise<GrantableApplication> {
+  const found = await findGrantableApplicationId(database, { applicationId, applicationIdentifier });
+  if (found === undefined) return { found: false, reason: "application" };
+  if ((await readAccountApplicationEntry(database, { accountId, applicationId: found, now })) === "closed")
+    return { found: false, reason: "closed" };
+  return { found: true, applicationId: found };
 }

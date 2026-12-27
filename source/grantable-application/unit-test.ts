@@ -4,13 +4,18 @@ import { createAccess } from "@sharadox/account-web-library/access-create";
 import { readAccess } from "@sharadox/account-web-library/access-read";
 import { may } from "@sharadox/account-web-library/authorization-check";
 import { defineAction } from "@sharadox/account-web-library/action";
+import { addAccountRole } from "@sharadox/account-web-library/role";
 import { setUpSubApplication } from "@sharadox/account-web-library/sub-application-set-up";
 import type { SubApplicationSetUp } from "@sharadox/account-web-library/sub-application-set-up/type";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
-import { findGrantableApplicationId, listGrantableActions } from "@sharadox/account-web-library/grantable-application";
+import {
+  findGrantableApplication,
+  findGrantableApplicationId,
+  listGrantableActions,
+} from "@sharadox/account-web-library/grantable-application";
 
 let context: TestServer;
 let owner: { accountId: string; contactId: string };
@@ -106,4 +111,25 @@ test("an Access may be made for the Application or a sub-Application of it, neve
       way: "read",
     }),
   ).toEqual({ allowed: true });
+});
+
+test("Create Access for a closed Application: refused (closed) for an account it doesn't let in, so no key exists for one", async () => {
+  const { database } = context.server;
+  const ana = await createTestAccount(database, "ana");
+  const { applicationId: calendarId } = await setUpSubApplication(context.server, { ...CALENDAR, closed: true });
+  const find = (accountId: string, applicationIdentifier: string) =>
+    findGrantableApplication(database, { applicationId: parentId, applicationIdentifier, accountId });
+  expect(await find(owner.accountId, "Calendar-Application")).toEqual({ found: true, applicationId: calendarId });
+  expect(await find(ana.accountId, "calendar-application")).toEqual({ found: false, reason: "closed" });
+  // The site's own Application is never closed; one not listed stays `application`.
+  expect(await find(ana.accountId, "example")).toEqual({ found: true, applicationId: parentId });
+  expect(await find(ana.accountId, "nowhere")).toEqual({ found: false, reason: "application" });
+  // Let in by the owner: allowed.
+  await addAccountRole(database, {
+    actorAccountId: owner.accountId,
+    applicationId: calendarId,
+    roleIdentifier: "calendar-entry",
+    accountId: ana.accountId,
+  });
+  expect(await find(ana.accountId, "calendar-application")).toEqual({ found: true, applicationId: calendarId });
 });

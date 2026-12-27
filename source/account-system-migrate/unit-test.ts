@@ -46,6 +46,7 @@ test("migrates a database still in index (before 0016) from a connection that lo
     "account/0019-passkey-and-account-key",
     "account/0020-field-encryption",
     "account/0021-declared-communication",
+    "account/0022-application-closed",
   ]);
   const { rows } = await sql<{ path: string }>`select current_setting('search_path') as path`.execute(memory.database);
   expect(rows).toEqual([{ path: "account" }]);
@@ -86,6 +87,7 @@ test("0020 encrypts the seeded accounts' Names, Identifiers and Emails, checks e
     expect(await migrateAccountSystem(database, { keyring })).toEqual([
       "account/0020-field-encryption",
       "account/0021-declared-communication",
+      "account/0022-application-closed",
     ]);
     const { rows } = await sql<{ column_name: string }>`select table_name || '.' || column_name as column_name
       from information_schema.columns where table_schema = 'account'
@@ -141,6 +143,7 @@ test("0020 failing rolls everything back, its migration record included", async 
     expect(await migrateAccountSystem(database, { keyring })).toEqual([
       "account/0020-field-encryption",
       "account/0021-declared-communication",
+      "account/0022-application-closed",
     ]);
   } finally {
     await plain.close();

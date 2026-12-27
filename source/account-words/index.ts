@@ -711,6 +711,15 @@ export const ACCOUNT_WORDS = {
       pt: "Para onde o Entrar com… devolve as pessoas: um endereço https completo (http só em localhost), comparado exatamente.",
     },
   },
+  applicationClosed: {
+    title: { en: "Not Open Yet", pt: "Ainda Não Está Aberta" },
+    description: {
+      en: "This application isn't open to everyone yet. Only its owner and the people the owner lets in can use it. Ask the owner if you should have access.",
+      pt: "Esta aplicação ainda não está aberta a todos. Só o seu dono e as pessoas que o dono deixa entrar a podem usar. Pergunte ao dono se deveria ter acesso.",
+    },
+    accountSettings: { en: "Account Settings", pt: "Definições da Conta" },
+    signOut: { en: "Sign Out", pt: "Terminar Sessão" },
+  },
   testData: {
     title: { en: "Test Data", pt: "Dados de Teste" },
     sectionText: {
@@ -1002,6 +1011,7 @@ export const ACCOUNT_WORDS = {
     confirmation: { en: "That isn't your identifier.", pt: "Esse não é o seu identificador." },
     notAllowed: { en: "Your Access isn't allowed to do that.", pt: "O seu Acesso não tem autorização para isso." },
     prohibited: { en: "One of your Roles prohibits that.", pt: "Uma das suas Funções proíbe isso." },
+    closed: { en: "This application isn't open to you yet.", pt: "Esta aplicação ainda não está aberta para si." },
     none: { en: "No code is waiting. Send a new one.", pt: "Nenhum código à espera. Envie um novo." },
     tooSoon: {
       en: "A code was just sent. Wait a minute before sending another.",
@@ -1172,6 +1182,7 @@ const REASONS: Record<string, Words> = {
   confirmation: ACCOUNT_WORDS.error.confirmation,
   authorization: ACCOUNT_WORDS.error.notAllowed,
   prohibition: ACCOUNT_WORDS.error.prohibited,
+  closed: ACCOUNT_WORDS.error.closed,
   action: ACCOUNT_WORDS.error.notAllowed,
   limit: ACCOUNT_WORDS.error.reviewLimit,
   required: ACCOUNT_WORDS.error.requiredCommunication,

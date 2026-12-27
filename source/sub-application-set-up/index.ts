@@ -14,8 +14,12 @@ import { findOrCreateIndexRole, findOrCreateRole } from "@sharadox/account-web-l
 import { WAYS, isWay, wayTables } from "@sharadox/account-web-library/way";
 import { declareCommunication } from "@sharadox/account-web-library/declared-communication";
 
-/** Its Index and Ban Roles' identifiers, from its `rolePrefix`. */
-const ownRoles = ({ rolePrefix }: SubApplicationSetUp) => ({ index: `${rolePrefix}-index`, ban: `${rolePrefix}-ban` });
+/** Its Index, Ban and entry Roles' identifiers, from its `rolePrefix`. */
+const ownRoles = ({ rolePrefix }: SubApplicationSetUp) => ({
+  index: `${rolePrefix}-index`,
+  ban: `${rolePrefix}-ban`,
+  entry: `${rolePrefix}-entry`,
+});
 
 /** Throws on a declaration that can't be set up, before anything is written. */
 const checkDeclaration = (declaration: SubApplicationSetUp) => {
@@ -35,7 +39,7 @@ const checkDeclaration = (declaration: SubApplicationSetUp) => {
   );
   const roleIdentifiers = new Set([own.index, ...roles.map((role) => role.identifier.toLowerCase())]);
   for (const role of roles) {
-    if (role.identifier.toLowerCase() === own.ban)
+    if ([own.ban, own.entry].includes(role.identifier.toLowerCase()))
       throw new Error(`the Role "${role.identifier}" is set up by itself in the Application "${identifier}"`);
     for (const [actionIdentifier, ways] of Object.entries(role.actions))
       for (const way of ways)
@@ -316,6 +320,59 @@ async function writeRoleWays(
 }
 
 /**
+ * Makes the Application closed or open as declared, from what the Application's read found: closed, its row in
+ * `application_closed`, its entry Role (`role_entry`, with this identifier: made when missing, renamed back when
+ * renamed) and that Role given to each of `members` lacking it (one read); open, no closed row, the entry Role and its
+ * members kept for the next closing. Unchanged, it writes nothing.
+ */
+async function writeEntry(
+  transaction: Kysely<AccountDatabase>,
+  {
+    application,
+    closed,
+    identifier,
+    members,
+  }: {
+    application: {
+      id: string;
+      closed_id: string | null;
+      entry_role_id: string | null;
+      entry_role_identifier: string | null;
+    };
+    closed: boolean;
+    identifier: string;
+    members: readonly string[];
+  },
+): Promise<void> {
+  if (!closed) {
+    if (application.closed_id !== null)
+      await transaction.deleteFrom("application_closed").where("id", "=", application.closed_id).execute();
+    return;
+  }
+  if (application.closed_id === null)
+    await transaction.insertInto("application_closed").values({ application_id: application.id }).execute();
+  let entry = application.entry_role_id;
+  if (entry === null) {
+    entry = await findOrCreateRole(transaction, { applicationId: application.id, identifier });
+    await transaction.insertInto("role_entry").values({ role_id: entry, application_id: application.id }).execute();
+  } else if (application.entry_role_identifier !== identifier)
+    await transaction.updateTable("role").set({ identifier }).where("id", "=", entry).execute();
+  const held = await transaction
+    .selectFrom("account_role")
+    .select("account_id")
+    .where("role_id", "=", entry)
+    .where("account_id", "in", members)
+    .execute();
+  const lacking = [...new Set(members)].filter((member) => !held.some(({ account_id }) => account_id === member));
+  if (lacking.length > 0)
+    await transaction
+      .insertInto("account_role")
+      .values(lacking.map((accountId) => ({ account_id: accountId, role_id: entry })))
+      .onConflict((conflict) => conflict.columns(["account_id", "role_id"]).doNothing())
+      .execute();
+}
+
+/**
  * Sets up a sub-Application of an Application already set up (its parent: the one whose site people sign in on, the
  * domain's account site), once (running it again changes nothing): the Application, owned by the parent's owner, made
  * a sub-Application of it, so a person's sign-in there works here (`may`); its Actions and their ways; each declared
@@ -324,11 +381,16 @@ async function writeRoleWays(
  * can't use it; every account given the Index Role (accounts made later get it on sign-up, `createAccount`); the
  * languages it speaks; the Communications it sends through the account site (`communications`, each declared by it
  * alone); and off production (`server.application.branch` not `index`) the preview accounts, made when
- * missing, with their Roles. Set up again unchanged, it only reads, in as many statements whatever it declares (an
+ * missing, with their Roles. Declared `closed` (not open yet: owner's decision, 2026-12-27), only the accounts its entry
+ * Role (`<rolePrefix>-entry`) holds get in (`may` answers the others `closed`): it is given to the Application's
+ * owner on every branch and to the preview accounts off production, never to accounts by themselves (the owner lets
+ * others in through Roles, `addAccountRole` on `<rolePrefix>-entry`); declared open again, the entry Role and its
+ * members stay for the next closing. Set up again unchanged, it only reads, in as many statements whatever it declares (an
  * application runs it at every server start). What it doesn't declare stays (Roles and Actions defined in Account Settings, accounts'
  * other Roles). A Role's identifier is unique across every Application, so its Index and Ban Roles carry its
  * `rolePrefix` (Index and Ban Roles it had under other identifiers, `index` and `ban` or as 0018 renamed them, are
- * renamed). It writes nothing when the declaration is wrong, and throws: a Role permitting an undeclared way, a
+ * renamed). It writes nothing when the declaration is wrong, and throws: a declared Role named as its Ban or entry Role
+ * (`<rolePrefix>-ban`, `<rolePrefix>-entry`, set up by itself), a Role permitting an undeclared way, a
  * preview account given an undeclared Role, a Role identifier another Application has, a parent not set up, an
  * Application of another owner or of another parent.
  *
@@ -337,6 +399,7 @@ async function writeRoleWays(
  *   identifier: "luis-pires-decor-platform-web-application",
  *   parentIdentifier: "luis-pires-decor-web-application",
  *   rolePrefix: "platform",
+ *   closed: true,
  *   actions: [{ identifier: "job", ways: { read: { requiresAuthentication: false } } }],
  *   roles: [{ identifier: "manufacturer", actions: { job: ["read"] } }],
  *   languages: ["pt"],
@@ -355,6 +418,7 @@ export async function setUpSubApplication(
     languages = [],
     previewAccounts = [],
     communications = [],
+    closed = false,
   } = declaration;
   checkDeclaration(declaration);
   const own = ownRoles(declaration);
@@ -376,7 +440,17 @@ export async function setUpSubApplication(
     const application = await transaction
       .selectFrom("application")
       .leftJoin("sub_application", "sub_application.application_id", "application.id")
-      .select(["application.id", "application.owner_account_id", "sub_application.parent_application_id"])
+      .leftJoin("application_closed", "application_closed.application_id", "application.id")
+      .leftJoin("role_entry", "role_entry.application_id", "application.id")
+      .leftJoin("role as entry", "entry.id", "role_entry.role_id")
+      .select([
+        "application.id",
+        "application.owner_account_id",
+        "sub_application.parent_application_id",
+        "application_closed.id as closed_id",
+        "entry.id as entry_role_id",
+        "entry.identifier as entry_role_identifier",
+      ])
       .where(identifierIs("application.identifier", identifier))
       .executeTakeFirstOrThrow();
     if (application.owner_account_id !== parent.owner_account_id)
@@ -444,6 +518,7 @@ export async function setUpSubApplication(
       )
       .onConflict((conflict) => conflict.columns(["account_id", "role_id"]).doNothing())
       .execute();
+    const previewAccountIds: string[] = [];
     if (server.application.branch !== "index")
       for (const account of previewAccounts) {
         const accountId = await findOrCreatePreparedAccount(transaction, {
@@ -452,6 +527,7 @@ export async function setUpSubApplication(
           what: `the preview account "${account.identifier}"`,
           applicationIdentifier: parentIdentifier,
         });
+        previewAccountIds.push(accountId);
         for (const role of [own.index, ...account.roles])
           await transaction
             .insertInto("account_role")
@@ -459,6 +535,12 @@ export async function setUpSubApplication(
             .onConflict((conflict) => conflict.columns(["account_id", "role_id"]).doNothing())
             .execute();
       }
+    await writeEntry(transaction, {
+      application,
+      closed,
+      identifier: own.entry,
+      members: [application.owner_account_id, ...previewAccountIds],
+    });
     return { applicationId: application.id };
   });
   await setApplicationLanguages(server.database, { applicationId: prepared.applicationId, languages });

@@ -20,10 +20,13 @@ const NO_ID = "00000000-0000-7000-8000-000000000000";
  *    is a sub-Application (one sign-in on the domain's account site works on every application of the domain; an
  *    artificial-intelligence or Application Access works only in its own), and if it has specific Authorizations the
  *    way is among them (`authorization`);
- * 3. among the Roles the account has in the Application of the Action (by hand, the Index Role included, and by its issued Punishments in force),
+ * 3. the Application isn't closed (`application_closed`: not open yet), or the account holds its entry Role
+ *    (`role_entry`, among the Roles below: its owner, the test accounts off production, those the owner lets in), else
+ *    `closed`, with nothing more (read with the Actions, once per call);
+ * 4. among the Roles the account has in the Application of the Action (by hand, the Index Role included, and by its issued Punishments in force),
  *    any that prohibits the way refuses it (`prohibition`), whatever another permits; none that permits it refuses it
  *    (`authorization`);
- * 4. a way that requires Authentication needs one completed on the Access in the last 10 minutes (`authentication`).
+ * 5. a way that requires Authentication needs one completed on the Access in the last 10 minutes (`authentication`).
  *
  * @example
  * const answer = await may(database, { access, applicationIdentifier: "luis-pires-decor", actionIdentifier: "identifier", way: "write" });
@@ -63,8 +66,12 @@ export async function mayEach(
           .innerJoin("action", "action.id", `${tables.action}.action_id`)
           .innerJoin("application", "application.id", "action.application_id")
           .leftJoin("sub_application", "sub_application.application_id", "action.application_id")
+          .leftJoin("application_closed", "application_closed.application_id", "action.application_id")
+          .leftJoin("role_entry", "role_entry.application_id", "action.application_id")
           .select((expression) => [
             "action.identifier",
+            "application_closed.id as closed_id",
+            "role_entry.role_id as entry_role_id",
             "sub_application.parent_application_id",
             `${tables.action}.id as action_way_id`,
             "action.id as action_id",
@@ -98,6 +105,12 @@ export async function mayEach(
       ? []
       : await accountRoles(database, { accountId: access.accountId, applicationId, now });
   const roleIds = [...roles.map(({ id }) => id), NO_ID];
+  // Closed (not open yet), the Application lets in only its entry Role's accounts: read with its Actions.
+  const application = found.find((action) => action !== undefined);
+  const shut =
+    application !== undefined &&
+    application.closed_id !== null &&
+    !roles.some(({ id }) => id === application.entry_role_id);
   const links = new Map(
     await Promise.all(
       asked.map(async (way) => {
@@ -144,6 +157,7 @@ export async function mayEach(
       )
     )
       return { allowed: false, reason: "authorization" };
+    if (shut) return { allowed: false, reason: "closed" };
     const held = links.get(way)!.filter((link) => link.action_way_id === action.action_way_id);
     if (held.some(({ prohibited }) => prohibited)) return { allowed: false, reason: "prohibition" };
     if (held.length === 0) return { allowed: false, reason: "authorization" };
