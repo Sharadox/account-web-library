@@ -971,6 +971,10 @@ export const ACCOUNT_WORDS = {
     ticket: { en: "That took too long. Please start again.", pt: "Demorou demasiado. Comece novamente." },
     email: { en: "That email doesn't look right.", pt: "Esse email não parece correto." },
     unavailable: { en: "Sending is paused for now. Please try later.", pt: "O envio está em pausa. Tente mais tarde." },
+    unconfirmed: {
+      en: "We couldn't confirm this came from a person. Please try again.",
+      pt: "Não conseguimos confirmar que isto veio de uma pessoa. Tente novamente.",
+    },
     nameInvalid: { en: "A name has 1 to 50 characters.", pt: "Um nome tem 1 a 50 caracteres." },
     identifierInvalid: {
       en: "Use letters and digits, with - _ or . between them, up to 50.",
@@ -1136,6 +1140,7 @@ const REASONS: Record<string, Words> = {
   ticket: ACCOUNT_WORDS.error.ticket,
   address: ACCOUNT_WORDS.error.email,
   unavailable: ACCOUNT_WORDS.error.unavailable,
+  unconfirmed: ACCOUNT_WORDS.error.unconfirmed,
   name: ACCOUNT_WORDS.error.nameInvalid,
   identifier: ACCOUNT_WORDS.error.identifierInvalid,
   invalid: ACCOUNT_WORDS.error.identifierInvalid,

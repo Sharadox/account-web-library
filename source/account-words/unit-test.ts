@@ -139,6 +139,14 @@ test("every type of Access has its words, the Type field its label, and Create A
   expect(ACCOUNT_WORDS.action["access-type"]).toEqual({ en: "Access Types", pt: "Tipos de Acesso" });
   expect(explainRefusal({ reason: "access-type" }, "en")).toBe("Choose the Access's type.");
   expect(explainRefusal({ reason: "access-type" }, "pt")).toBe("Escolha o tipo do Acesso.");
+  // A bot check that couldn't confirm a person: a hint to try again, never a pause in sending.
+  expect(explainRefusal({ reason: "unconfirmed" }, "en")).toBe(
+    "We couldn't confirm this came from a person. Please try again.",
+  );
+  expect(explainRefusal({ reason: "unconfirmed" }, "pt")).toBe(
+    "Não conseguimos confirmar que isto veio de uma pessoa. Tente novamente.",
+  );
+  expect(explainRefusal({ reason: "unavailable" }, "en")).toBe("Sending is paused for now. Please try later.");
 });
 
 test("every section and every area of Account Settings has its words saying what it is", () => {
