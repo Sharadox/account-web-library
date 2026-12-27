@@ -513,9 +513,10 @@ the registrable domain, so one passkey works on every application of the domain)
 - `/passkey-registration-complete`: `completePasskeyRegistration(server, { accountId, relyingParty, response,
 required?, now? })` → `{ added: true, authenticationMethodId, passkeyId, prf }` or `{ added: false, reason:
 "challenge" | "invalid" | "known" }`. An answer carrying a PRF output is refused: it never leaves the browser.
-- `/passkey-authentication-start`: `startPasskeyAuthentication(server, { relyingParty, clientAddress, rule?, now? })` →
-  `{ started: true, options }` or `{ started: false, reason: "rate-limit", retryAfterSeconds }`
-  (`PASSKEY_AUTHENTICATION_LIMIT`, per address group).
+- `/passkey-authentication-start`: `startPasskeyAuthentication(server, { relyingParty, clientAddress,
+credentialIdentifiers?, now? })` → `{ started: true, options }` or `{ started: false, reason: "rate-limit",
+retryAfterSeconds }` (`server.limits.passkeyAuthenticationsPerAddress`, per address group; `credentialIdentifiers`
+  restricts which passkeys may answer, none: any discoverable one).
 - `/passkey-authentication-verify`: `verifyPasskeyAuthentication(server, { relyingParty, response, now? })` →
   `{ verified: true, accountId, authenticationMethodId, passkeyId, prf }` or `{ verified: false }` for any refusal
   (unknown credential, spent or expired challenge, a registration's challenge, a counter gone back, another origin or
@@ -545,14 +546,35 @@ signingPublicKey, privateKeyCiphertext, recoveryWrappedKey, passkeyWraps: { pass
   (replaces that passkey's wrap; marks it as giving PRF). `/account-key-passkey-wrap-delete`:
   `deleteAccountKeyPasskeyWrap(database, { accountId, passkeyId })`. `/account-key-recovery-set`:
   `setAccountKeyRecovery(database, { accountId, wrappedKey })` (the old phrase stops working).
-- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier, rule?, now? })` →
+- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier, now? })` →
   `{ allowed: true, publicKey: { generation, encryptionPublicKey, signingPublicKey } | null }` or `{ allowed: false,
-retryAfterSeconds }` (`PUBLIC_KEY_READ_LIMIT`, per caller; nobody and no keys look the same).
+retryAfterSeconds }` (`server.limits.publicKeyReadsPerAccount`, per caller; nobody and no keys look the same).
 - `/access-key-set`: `setAccessKey(database, { accessId, encryptionPublicKey, signingPublicKey })` (an
   artificial-intelligence Access only, else `type`), `readAccessKey(database, { accountId, accessId })`.
 - `/access-device-share-create`: `createAccessDeviceShare(server, { accessId, share })` (encrypted with
   `deriveSecret(server.secret, "device-share")`; goes with its Access). `/access-device-share-read`:
   `readAccessDeviceShare(server, { accessId })`.
+
+- `/passkey-unlock-start`: `startPasskeyUnlock(server, { accountId, passkeyId?, clientAddress, now? })` → `{ started:
+true, options }` (only the account's own passkeys, or the one named, may answer) or refused `passkey` (none, or no
+  `server.relyingParty`) | `rate-limit`; `/passkey-unlock-verify`: `verifyPasskeyUnlock(server, { accountId, response
+})` → `{ verified: true, passkeyId }` or `{ verified: false }`: a signed-in account proves a passkey again to unwrap
+  its key with that passkey's PRF output (which stays in the browser).
+- `/encryption-state-read`: `readEncryptionState(database, { accountId })` → `{ accountId, setUp, generation,
+recoveryPhraseMadeAt, passkeys: { passkeyId, authenticationMethodId, createdAt, prf, opensData }[] }` for the
+  Encryption area. `/account-stored-data`: `ACCOUNT_STORED_DATA` (`StoredData[]`: every field the account system
+  stores and how: `end-to-end`, `server`, `not-yet` with its reason, `none` with its reason).
+- **The routes, for pages and programs alike:** `/key-route-answer`: `answerKeyRoute(request, { server, path, origins,
+cookieToken?, clientAddress, applicationIdentifier?, now? })` answers every path of `KEY_ROUTE_PATHS` under
+  `/api/`: `passkey/registration/start|complete`, `passkey/authentication/start|complete` (Sign In With a Passkey
+  for programs: it answers the Access token, or the next step when Required methods remain), `passkey/delete`,
+  `account/key/read|create`, `account/key/wrap/add|delete`, `account/key/recovery/set`, `account/public-key/read`
+  (without `identifier`: the caller's own), `access/key/set`, `access/device-share/read|create`. The Access is a Bearer
+  token, else the site's cookie with an Origin among `origins` (a GET read without one is the site's own page); each
+  route checks its way with `may` (Actions `passkey` create and delete, after a recent Authentication; `account-key`
+  create, read, write, delete). Answers `{ status: "done", result }` (200) or `{ status: "refused", reason,
+retryAfterSeconds? }`: 400 input, 401 access, 403 not allowed, 404 no route, 429 with `Retry-After`, 422 otherwise;
+  `private, no-store`. A site mounts one catch-all per prefix (`src/app/api/[...path]/route.ts`, or one per route).
 
 For tests: `/test-passkey` (`createTestPasskey()`: a software P-256 authenticator whose attestations and assertions are
 built byte for byte, `registerTestPasskey(server, accountId, { prf?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
@@ -695,13 +717,21 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   by CORS. `ReturnAddressJump({ address })` (`/return-address-jump`, client) does it at once for someone already
   signed in who opens the sign-in page: render it in place of a `redirect()` (inside a `Suspense`, the browser's router
   would follow the redirect across origins).
+- **Passkeys:** with `startPasskey({ solution }) → { status: "started", view } | refusal` the screen shows "Sign In With
+  a Passkey" (no Identifier needed: `startAuthentication` with `identification: { type: "passkey" }`, giving
+  `view.passkeyOptions`); every passkey among an identified account's methods is a card with Use Passkey, which asks
+  `startAuthenticationPasskey(server, { ticket, reference, clientAddress, solution })` (`/authentication-passkey-start`)
+  for its options; `prove` takes the device's `response` in place of a `code`. `onPasskeyUnlock(prfOutput, accountId)`
+  gets the PRF output in the browser, to open the account key at once: it is never sent. Required methods, proof of
+  work, rate limits and decoys work as for every other method.
 - `CodeDialog({ locale, open, onClose, title, text, onSubmit, expiresAt?, resendAt?, onResend? })`, `useCountdown(until)`
   and `formatClock(seconds)` (`/account-countdown`).
 
 ### Account Settings: `/<locale>` (on `account.<domain>`)
 
-- Layout: `accountAreas({ locale })` (Profile at `/<locale>`; Authentication `/authentication-methods`,
-  Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
+- Layout: `accountAreas({ locale })` (Profile at `/<locale>`; Authentication `/authentication-methods` (Emails,
+  Passkeys, Authenticator Applications), Encryption `/encryption` (`encryption-keys`, `encryption-passkeys`,
+  `stored-data`), Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
   under it; each area has a `description` saying what it is, shown under its title),
   `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
   `accountAuthenticationPath(locale, returnAddress?)`, `accountAddPath(locale, returnAddress?)` (Add Account:
@@ -726,8 +756,24 @@ removeEmail(contactId), setRequired({ authenticationMethodId, required }) })` (t
   `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<Page<{ authenticationMethodId, required,
 createdAt }>>, readAuthenticatorApplicationPage, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
 confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticatorApplication(id), setRequired })`
+  `PasskeyPanel({ locale, passkeys: Promise<Page<ListedPasskey>>, readPasskeyPage, startPasskeyRegistration() → {
+options } | refusal, completePasskeyRegistration({ response, required }), deletePasskey(authenticationMethodId),
+setRequired, onPasskeyAdded?(prfOutput) })` (`/passkey-panel`; Add Passkey runs the browser's ceremony, each passkey
+  says whether it can open encrypted data, Delete asks first; optimistic with rollback);
   (QR code from `QrCode({ value, label })`, `/qr-code`, which re-exports `@sharadox/qr-code-web-library/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
+- **Encryption:** `EncryptionPanel({ locale, applicationName, state: Promise<EncryptionScreenState>, encryption?,
+readAccountKey, createAccountKey, setAccountKeyRecovery, addAccountKeyPasskeyWrap, startPasskeyUnlock,
+verifyPasskeyUnlock, onUnlock?, onLock? })` (`/encryption-panel`, types at `/encryption-panel/type`): the keys'
+  state (set up or not, generation, the phrase's date, locked or unlocked on this device), Set Up Encryption, Unlock
+  With a Passkey, Use the Recovery Phrase, New Recovery Phrase, Lock, and each passkey's "Let It Open Your Data". The
+  cryptography is `encryption` (`EncryptionFunctions`: the functions of `@sharadox/end-to-end-encryption-web-library`
+  the site passes in); without it the actions are hidden. `RecoveryPhraseDialog({ locale, applicationName, open,
+phrase, onSave, onClose })` (`/recovery-phrase-dialog`): the warning with the Application's name, "I Understand That
+  <Name> Can't Recover My Data", the words (copy, download as a text file), then three of them typed back before
+  saving. `StoredDataList({ locale, applicationName, fields? })` (`/stored-data-list`): what is stored, field by field,
+  in three groups (end-to-end, encrypted by the server, not encrypted) with why. Words: `sayNamed(words, locale, name)`
+  (`/account-words`) puts the Application's name in.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
 deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, creation date, expiration, "Current", Sign Out of All; the details are one grid of labels and values per card, so no
   pair reflows on its own, and on a phone every label sits above its value); `AccessCreatePanel({ locale,

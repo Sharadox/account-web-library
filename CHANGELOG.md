@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.33.0
+
+Passkey sign-in (Sign In With a Passkey without an Identifier, and passkeys among an account's methods), the Passkeys card, the Encryption area (keys, passkeys that open the data, the recovery phrase, what is stored and how), the key routes (answerKeyRoute), passkeys and encryption in the data download, and the passkey and public-key limits in AccountLimits.
+
 ## 0.32.0
 
 Passkeys with the PRF extension and the account's end-to-end keys, server side: migration 0019-passkey-and-account-key (passkey as a Device type, PRF and transports as presence tables, account keys per generation with recovery and passkey wraps, Access device shares and public keys, single-use WebAuthn challenges), registration and sign-in verification with @simplewebauthn/server, passkey list and delete, account key create, read, wrap add and delete, recovery set, public key lookup by Identifier, artificial-intelligence Access keys, device shares, a browser helper keeping the PRF output in the browser, and software-authenticator test helpers. Not yet wired into the sign-in flow or any screen.

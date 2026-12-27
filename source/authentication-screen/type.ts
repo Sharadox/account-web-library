@@ -1,3 +1,4 @@
+import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import type { Challenge, Solution } from "@sharadox/protection-web-library/proof-of-work/type";
 import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
 
@@ -5,8 +6,8 @@ import type { AccountLocale } from "@sharadox/account-web-library/account-words/
 export interface AuthenticationScreenMethod {
   /** Names the method within this Authentication only. */
   reference: string;
-  type: "email" | "authenticator-application";
-  /** The Email, in full or hinted; empty for an Authenticator Application. */
+  type: "email" | "authenticator-application" | "passkey";
+  /** The Email, in full or hinted; empty for an Authenticator Application or a passkey. */
   hint: string;
   required: boolean;
   proven: boolean;
@@ -23,10 +24,13 @@ export interface AuthenticationScreenView {
   /** Prove every method listed, or any one of them. */
   rule: "all" | "any";
   methods: AuthenticationScreenMethod[];
+  /** Sign In With a Passkey's options, when the start asked for them (the ceremony then begins at once). */
+  passkeyOptions?: PublicKeyCredentialRequestOptionsJSON;
 }
 
-/** How the person identifies the Account. */
-export type AuthenticationIdentification = { type: "identifier"; value: string } | { type: "email"; address: string };
+/** How the person identifies the Account: by Identifier, by Email, or by a passkey (Sign In With a Passkey). */
+export type AuthenticationIdentification =
+  { type: "identifier"; value: string } | { type: "email"; address: string } | { type: "passkey" };
 
 /** Why an action was refused (the reasons `explainRefusal` words; `ticket` starts again). */
 export interface AuthenticationRefusal {
@@ -42,8 +46,13 @@ export type AuthenticationStartAnswer = { status: "started"; view: Authenticatio
 export type AuthenticationCodeAnswer =
   { status: "sent"; view: AuthenticationScreenView; expiresAt: string; resendAt: string } | AuthenticationRefusal;
 
-/** The method proven, with the new view, or refused. */
-export type AuthenticationProofAnswer = { status: "proven"; view: AuthenticationScreenView } | AuthenticationRefusal;
+/** The method proven, with the new view (and, proven by a passkey, its account's id), or refused. */
+export type AuthenticationProofAnswer =
+  { status: "proven"; view: AuthenticationScreenView; accountId?: string } | AuthenticationRefusal;
+
+/** A passkey method's options for the browser's ceremony (`startAuthenticationPasskey`), or refused. */
+export type AuthenticationPasskeyAnswer =
+  { status: "started"; options: PublicKeyCredentialRequestOptionsJSON } | AuthenticationRefusal;
 
 /** Signed in (the site keeps the new Access's token in its cookie), the Action's Access authenticated, or refused. */
 export type AuthenticationCompleteAnswer =
@@ -80,11 +89,21 @@ export interface AuthenticationScreenActions {
     reference: string;
     solution: Solution;
   }) => Promise<AuthenticationCodeAnswer>;
-  /** `proveAuthenticationMethod`. */
+  /**
+   * `startAuthenticationPasskey` (with the visitor's address): a passkey method's options. Given, the screen offers
+   * Sign In With a Passkey and the account's passkeys; without it, no passkey can be used.
+   */
+  startPasskey?: (request: {
+    ticket: string;
+    reference: string;
+    solution: Solution;
+  }) => Promise<AuthenticationPasskeyAnswer>;
+  /** `proveAuthenticationMethod`: an Email's or Authenticator Application's `code`, or a passkey's `response`. */
   prove: (proof: {
     ticket: string;
     reference: string;
-    code: string;
+    code?: string;
+    response?: unknown;
     solution: Solution;
   }) => Promise<AuthenticationProofAnswer>;
   /**
@@ -118,4 +137,10 @@ export interface AuthenticationScreenProperties extends AuthenticationScreenActi
   returnAddress: string;
   /** The Rules, linked under Create Account. */
   rulesHref?: string;
+  /**
+   * Called when a passkey that gives PRF proves the account: its PRF output (32 bytes, which opens the account's
+   * encrypted data) and the account's id. The output is held in memory only and never sent; the site hands it to its
+   * end-to-end encryption.
+   */
+  onPasskeyUnlock?: (prfOutput: Uint8Array, accountId: string) => void;
 }

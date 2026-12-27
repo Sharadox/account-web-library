@@ -46,6 +46,7 @@ export const ACCOUNT_WORDS = {
     sections: { en: "Sections", pt: "Secções" },
     profile: { en: "Profile", pt: "Perfil" },
     authentication: { en: "Authentication", pt: "Autenticação" },
+    encryption: { en: "Encryption", pt: "Encriptação" },
     access: { en: "Access", pt: "Acesso" },
     communications: { en: "Communications", pt: "Comunicações" },
     applications: { en: "Applications", pt: "Aplicações" },
@@ -59,7 +60,11 @@ export const ACCOUNT_WORDS = {
     language: { en: "Language", pt: "Idioma" },
     roles: { en: "Roles", pt: "Funções" },
     emails: { en: "Emails", pt: "Emails" },
+    passkeys: { en: "Passkeys", pt: "Chaves de Acesso" },
     authenticatorApplications: { en: "Authenticator Applications", pt: "Aplicações de Autenticação" },
+    encryptionKeys: { en: "Your Keys", pt: "As Suas Chaves" },
+    encryptionPasskeys: { en: "Passkeys That Open Your Data", pt: "Chaves de Acesso Que Abrem os Seus Dados" },
+    storedData: { en: "What We Store", pt: "O Que Guardamos" },
     accesses: { en: "Accesses", pt: "Acessos" },
     createAccess: { en: "Create Access", pt: "Criar Acesso" },
     inbox: { en: "Inbox", pt: "Caixa de Entrada" },
@@ -80,6 +85,10 @@ export const ACCOUNT_WORDS = {
     authentication: {
       en: "The ways you prove it's you when you sign in: your Emails, and the apps that show you a code.",
       pt: "As formas de provar que é você quando entra: os seus Emails, e as aplicações que lhe mostram um código.",
+    },
+    encryption: {
+      en: "The key that locks your data so only you can read it, the ways to open it, and how each piece of your data is kept.",
+      pt: "A chave que tranca os seus dados para que só você os possa ler, as formas de os abrir, e como é guardado cada dado seu.",
     },
     access: {
       en: "Every device and program signed in to your Account right now, and keys you give to others to use it.",
@@ -125,9 +134,25 @@ export const ACCOUNT_WORDS = {
       en: "Your email addresses. When you sign in, we send a code to one of them to check it's really you. A Required one is always asked for.",
       pt: "Os seus endereços de email. Quando entra, enviamos um código para um deles para confirmar que é mesmo você. Um Obrigatório é sempre pedido.",
     },
+    passkeys: {
+      en: "A passkey lets you sign in with your fingerprint, your face or your device's screen lock, with no code to type. It stays on your device: we never see it.",
+      pt: "Uma chave de acesso permite-lhe entrar com a sua impressão digital, o seu rosto ou o bloqueio do ecrã do seu dispositivo, sem código para escrever. Fica no seu dispositivo: nunca a vemos.",
+    },
     authenticatorApplications: {
       en: "An app on your phone (such as Google Authenticator or Proton Pass) that shows a new code every 30 seconds. You can sign in with that code instead of an Email.",
       pt: "Uma aplicação no seu telemóvel (como o Google Authenticator ou o Proton Pass) que mostra um novo código a cada 30 segundos. Pode entrar com esse código em vez de um Email.",
+    },
+    encryptionKeys: {
+      en: "Your data is locked with a key only you hold. Your passkeys and your recovery phrase open it; we can't.",
+      pt: "Os seus dados são trancados com uma chave que só você tem. As suas chaves de acesso e a sua frase de recuperação abrem-nos; nós não conseguimos.",
+    },
+    encryptionPasskeys: {
+      en: "Each of your passkeys, and whether it opens your data. Some devices can sign you in but can't open data.",
+      pt: "Cada uma das suas chaves de acesso, e se abre os seus dados. Alguns dispositivos conseguem iniciar sessão mas não abrir dados.",
+    },
+    storedData: {
+      en: "Everything the account system keeps about you, piece by piece, and how each one is protected.",
+      pt: "Tudo o que o sistema de contas guarda sobre si, dado a dado, e como cada um está protegido.",
     },
     accesses: {
       en: "Every phone, computer or program signed in to your Account. If you don't recognize one, delete it: it is signed out at once.",
@@ -179,6 +204,13 @@ export const ACCOUNT_WORDS = {
     pick: { en: "Identify Your Account With", pt: "Identificar a Sua Conta com" },
     byIdentifier: { en: "Identifier", pt: "Identificador" },
     byEmail: { en: "Email", pt: "Email" },
+    byPasskey: { en: "Sign In With a Passkey", pt: "Entrar com uma Chave de Acesso" },
+    usePasskey: { en: "Use Passkey", pt: "Usar Chave de Acesso" },
+    passkeyText: {
+      en: "Your fingerprint, your face or your screen lock.",
+      pt: "A sua impressão digital, o seu rosto ou o bloqueio do ecrã.",
+    },
+    passkeyWaiting: { en: "Waiting for Your Passkey…", pt: "À Espera da Sua Chave de Acesso…" },
     identifierLabel: { en: "Identifier", pt: "Identificador" },
     emailLabel: { en: "Email", pt: "Email" },
     other: { en: "Use Another Way", pt: "Usar Outra Forma" },
@@ -319,6 +351,147 @@ export const ACCOUNT_WORDS = {
       pt: "Tem de Manter pelo Menos um Método de Autenticação de Contacto",
     },
     noAuthenticators: { en: "No Authenticator Application yet.", pt: "Ainda nenhuma Aplicação de Autenticação." },
+  },
+  passkeys: {
+    add: { en: "Add Passkey", pt: "Adicionar Chave de Acesso" },
+    waiting: { en: "Waiting for Your Device…", pt: "À Espera do Seu Dispositivo…" },
+    none: { en: "No passkey yet.", pt: "Ainda nenhuma chave de acesso." },
+    opensData: { en: "Can Open Your Encrypted Data", pt: "Pode Abrir os Seus Dados Encriptados" },
+    cannotOpenData: { en: "Can't Open Your Encrypted Data", pt: "Não Pode Abrir os Seus Dados Encriptados" },
+    deleteTitle: { en: "Delete This Passkey?", pt: "Eliminar Esta Chave de Acesso?" },
+    deleteText: {
+      en: "You won't be able to sign in with it any more, and it won't open your data. Delete it from your device too.",
+      pt: "Deixará de poder entrar com ela, e ela deixará de abrir os seus dados. Elimine-a também do seu dispositivo.",
+    },
+  },
+  encryption: {
+    title: { en: "End-to-End Encryption", pt: "Encriptação Ponta a Ponta" },
+    setUp: { en: "Set Up", pt: "Configurada" },
+    notSetUp: { en: "Not Set Up", pt: "Não Configurada" },
+    generation: { en: "Generation", pt: "Geração" },
+    recoveryPhrase: { en: "Recovery Phrase", pt: "Frase de Recuperação" },
+    madeOn: { en: "Made On", pt: "Criada em" },
+    thisDevice: { en: "This Device", pt: "Este Dispositivo" },
+    unlocked: { en: "Unlocked", pt: "Desbloqueado" },
+    locked: { en: "Locked", pt: "Bloqueado" },
+    notSetUpText: {
+      en: "Set it up to lock your data with a key only you hold. You'll get a recovery phrase to keep.",
+      pt: "Configure-a para trancar os seus dados com uma chave que só você tem. Receberá uma frase de recuperação para guardar.",
+    },
+    lockedText: {
+      en: "Your data is locked on this device. Open it with a passkey or your recovery phrase.",
+      pt: "Os seus dados estão bloqueados neste dispositivo. Abra-os com uma chave de acesso ou a sua frase de recuperação.",
+    },
+    setUpEncryption: { en: "Set Up Encryption", pt: "Configurar Encriptação" },
+    unlockWithPasskey: { en: "Unlock With a Passkey", pt: "Desbloquear com uma Chave de Acesso" },
+    useRecoveryPhrase: { en: "Use Your Recovery Phrase", pt: "Usar a Sua Frase de Recuperação" },
+    newRecoveryPhrase: { en: "Make a New Recovery Phrase", pt: "Criar uma Nova Frase de Recuperação" },
+    lock: { en: "Lock This Device", pt: "Bloquear Este Dispositivo" },
+    letPasskeyOpen: { en: "Let It Open Your Data", pt: "Deixar Que Abra os Seus Dados" },
+    opens: { en: "Opens Your Data", pt: "Abre os Seus Dados" },
+    notYetOpens: { en: "Doesn't Open Your Data Yet", pt: "Ainda Não Abre os Seus Dados" },
+    cannotOpen: { en: "Can't Open Data", pt: "Não Pode Abrir Dados" },
+    unlockedText: {
+      en: "Your data is open on this device until you lock it or leave the page.",
+      pt: "Os seus dados estão abertos neste dispositivo até o bloquear ou sair da página.",
+    },
+    passkeysNotSetUp: {
+      en: "No passkey can open your data until encryption is set up.",
+      pt: "Nenhuma chave de acesso pode abrir os seus dados até a encriptação estar configurada.",
+    },
+    passkeyText: { en: "Added On", pt: "Adicionada em" },
+    noPasskeys: {
+      en: "No passkey yet. Add one in Authentication.",
+      pt: "Ainda nenhuma chave de acesso. Adicione uma em Autenticação.",
+    },
+    phraseTitle: { en: "Your Recovery Phrase", pt: "A Sua Frase de Recuperação" },
+    warning: {
+      en: "Keep these 24 words somewhere safe. They and your passkeys are the only ways to open your data. If you lose them all, your data is gone for good: {name} can't recover it, and nobody else can.",
+      pt: "Guarde estas 24 palavras num lugar seguro. Elas e as suas chaves de acesso são as únicas formas de abrir os seus dados. Se as perder todas, os seus dados perdem-se para sempre: {name} não os consegue recuperar, e mais ninguém consegue.",
+    },
+    understand: {
+      en: "I Understand That {name} Can't Recover My Data",
+      pt: "Compreendo Que {name} Não Pode Recuperar os Meus Dados",
+    },
+    showWords: { en: "Show the Words", pt: "Mostrar as Palavras" },
+    wordsText: {
+      en: "Write these words down in order, or download them, and keep them where only you can find them.",
+      pt: "Escreva estas palavras por ordem, ou transfira-as, e guarde-as onde só você as encontre.",
+    },
+    download: { en: "Download as a Text File", pt: "Transferir como Ficheiro de Texto" },
+    keptThem: { en: "I Kept Them", pt: "Já as Guardei" },
+    confirmText: {
+      en: "Type these three words of your phrase to show you kept it.",
+      pt: "Escreva estas três palavras da sua frase para mostrar que a guardou.",
+    },
+    word: { en: "Word", pt: "Palavra" },
+    phraseText: { en: "Type your 24 words, in order.", pt: "Escreva as suas 24 palavras, por ordem." },
+    unlock: { en: "Unlock", pt: "Desbloquear" },
+    setUpDone: { en: "Encryption set up.", pt: "Encriptação configurada." },
+    unlockedDone: { en: "Unlocked.", pt: "Desbloqueado." },
+    lockedDone: { en: "This device is locked.", pt: "Este dispositivo está bloqueado." },
+    phraseSaved: {
+      en: "New recovery phrase saved. The old one no longer works.",
+      pt: "Nova frase de recuperação guardada. A antiga deixou de funcionar.",
+    },
+    passkeyAdded: { en: "That passkey now opens your data.", pt: "Essa chave de acesso já abre os seus dados." },
+  },
+  stored: {
+    endToEnd: { en: "End-to-End Encrypted", pt: "Encriptado Ponta a Ponta" },
+    endToEndText: {
+      en: "Only you can read these: they are locked on your device before they reach us. {name} can't read them.",
+      pt: "Só você os pode ler: são trancados no seu dispositivo antes de nos chegarem. {name} não os consegue ler.",
+    },
+    server: { en: "Encrypted on Our Servers", pt: "Encriptado nos Nossos Servidores" },
+    serverText: {
+      en: "Stored encrypted. Our server opens it only to do its work, like sending you a code.",
+      pt: "Guardado encriptado. O nosso servidor só o abre para fazer o seu trabalho, como enviar-lhe um código.",
+    },
+    none: { en: "Not Encrypted", pt: "Não Encriptado" },
+    noneText: {
+      en: "Readable by our server, each one for the reason given.",
+      pt: "Legível pelo nosso servidor, cada um pela razão indicada.",
+    },
+    notYet: { en: "Not Encrypted Yet", pt: "Ainda Não Encriptado" },
+    notYetReason: {
+      en: "Its encryption on our servers is on its way. Until then, our server keeps it as you wrote it.",
+      pt: "A sua encriptação nos nossos servidores está a caminho. Até lá, o nosso servidor guarda-o tal como o escreveu.",
+    },
+    privateKeys: { en: "Your Private Keys", pt: "As Suas Chaves Privadas" },
+    wrappedKeys: {
+      en: "Your Account Key, Locked by Your Passkeys and Recovery Phrase",
+      pt: "A Chave da Sua Conta, Trancada pelas Suas Chaves de Acesso e Frase de Recuperação",
+    },
+    authenticatorSecret: { en: "Authenticator Application Secrets", pt: "Segredos das Aplicações de Autenticação" },
+    name: { en: "Name", pt: "Nome" },
+    identifier: { en: "Identifier", pt: "Identificador" },
+    email: { en: "Emails", pt: "Emails" },
+    punishmentReviewStatement: { en: "Punishment Review Statements", pt: "Declarações de Revisões de Punição" },
+    ids: { en: "Record Numbers", pt: "Números dos Registos" },
+    idsReason: {
+      en: "They only link your records together and say nothing on their own.",
+      pt: "Só ligam os seus registos entre si e não dizem nada por si.",
+    },
+    times: { en: "Dates and Times", pt: "Datas e Horas" },
+    timesReason: {
+      en: "Our server sorts by them and deletes old data on time.",
+      pt: "O nosso servidor ordena por elas e elimina os dados antigos a tempo.",
+    },
+    hashes: {
+      en: "Access Tokens, Codes and Application Secrets",
+      pt: "Tokens de Acesso, Códigos e Segredos de Aplicações",
+    },
+    hashesReason: { en: "Only a fingerprint is kept.", pt: "Só é guardada uma impressão digital." },
+    publicKeys: { en: "Your Public Keys", pt: "As Suas Chaves Públicas" },
+    publicKeysReason: {
+      en: "Others need them to share with you, and they open nothing.",
+      pt: "Os outros precisam delas para partilhar consigo, e não abrem nada.",
+    },
+    settings: { en: "Roles, Rules and Punishments", pt: "Funções, Regras e Punições" },
+    settingsReason: {
+      en: "They are an Application's settings, not words of yours.",
+      pt: "São definições de uma Aplicação, não palavras suas.",
+    },
   },
   access: {
     current: { en: "Current", pt: "Atual" },
@@ -601,6 +774,7 @@ export const ACCOUNT_WORDS = {
     authenticationMethod: { en: "Authentication Method", pt: "Método de Autenticação" },
     device: { en: "Device", pt: "Dispositivo" },
     authenticatorApplication: { en: "Authenticator Application", pt: "Aplicação de Autenticação" },
+    passkey: { en: "Passkey", pt: "Chave de Acesso" },
     required: { en: "Required", pt: "Obrigatório" },
     authentication: { en: "Authentication", pt: "Autenticação" },
     authenticationCode: { en: "Authentication Code", pt: "Código de Autenticação" },
@@ -625,6 +799,7 @@ export const ACCOUNT_WORDS = {
     "access-type": { en: "Access Types", pt: "Tipos de Acesso" },
     account: { en: "The Account", pt: "A Conta" },
     "account-export": { en: "The Account's Data", pt: "Os Dados da Conta" },
+    "account-key": { en: "The Account's Encryption Keys", pt: "As Chaves de Encriptação da Conta" },
     "account-language": { en: "The Language", pt: "O Idioma" },
     "account-name": { en: "The Name", pt: "O Nome" },
     "account-punishment": { en: "The Account's Punishments", pt: "As Punições da Conta" },
@@ -649,6 +824,7 @@ export const ACCOUNT_WORDS = {
     identifier: { en: "The Identifier", pt: "O Identificador" },
     "identifier-availability": { en: "Identifier Availability", pt: "Disponibilidade de Identificadores" },
     "issued-punishment": { en: "Issued Punishments", pt: "Punições Aplicadas" },
+    passkey: { en: "Passkeys", pt: "Chaves de Acesso" },
     punishment: { en: "Punishments", pt: "Punições" },
     "punishment-review": { en: "Punishment Reviews", pt: "Revisões de Punição" },
     "punishment-review-decision": { en: "Punishment Review Decisions", pt: "Decisões de Revisões de Punição" },
@@ -836,6 +1012,28 @@ export const ACCOUNT_WORDS = {
     },
     expiration: { en: "Choose a moment in the future.", pt: "Escolha um momento no futuro." },
     accessType: { en: "Choose the Access's type.", pt: "Escolha o tipo do Acesso." },
+    passkeyUnavailable: { en: "Passkeys can't be used here.", pt: "As chaves de acesso não podem ser usadas aqui." },
+    passkeyKnown: {
+      en: "That passkey is already on your Account.",
+      pt: "Essa chave de acesso já está na sua Conta.",
+    },
+    passkeyInvalid: {
+      en: "Your device's answer couldn't be checked. Please try again.",
+      pt: "Não foi possível verificar a resposta do seu dispositivo. Tente novamente.",
+    },
+    passkeyCanceled: {
+      en: "Your passkey didn't answer. Try again, or use another way.",
+      pt: "A sua chave de acesso não respondeu. Tente novamente, ou use outra forma.",
+    },
+    passkeyCannotOpen: {
+      en: "That passkey can't open your data.",
+      pt: "Essa chave de acesso não consegue abrir os seus dados.",
+    },
+    phrase: {
+      en: "That recovery phrase doesn't open your data.",
+      pt: "Essa frase de recuperação não abre os seus dados.",
+    },
+    encryptionExists: { en: "Encryption is already set up.", pt: "A encriptação já está configurada." },
   },
 } as const;
 
@@ -847,6 +1045,16 @@ export const ACCOUNT_WORDS = {
  */
 export function say(words: Words, locale: AccountLocale): string {
   return words[locale];
+}
+
+/**
+ * Words naming the Application (`{name}` in them), in the reader's language, with its name.
+ *
+ * @example
+ * sayNamed(ACCOUNT_WORDS.encryption.understand, "en", "Sharadox"); // "I Understand That Sharadox Can't Recover My Data"
+ */
+export function sayNamed(words: Words, locale: AccountLocale, name: string): string {
+  return say(words, locale).replaceAll("{name}", name);
 }
 
 /** The words for each reason the account system gives when it refuses something. */
@@ -903,6 +1111,14 @@ const REASONS: Record<string, Words> = {
   incomplete: ACCOUNT_WORDS.error.incomplete,
   expiration: ACCOUNT_WORDS.error.expiration,
   "access-type": ACCOUNT_WORDS.error.accessType,
+  passkey: ACCOUNT_WORDS.error.passkeyUnavailable,
+  "passkey-known": ACCOUNT_WORDS.error.passkeyKnown,
+  "passkey-invalid": ACCOUNT_WORDS.error.passkeyInvalid,
+  "passkey-canceled": ACCOUNT_WORDS.error.passkeyCanceled,
+  "passkey-cannot-open": ACCOUNT_WORDS.error.passkeyCannotOpen,
+  challenge: ACCOUNT_WORDS.error.ticket,
+  phrase: ACCOUNT_WORDS.error.phrase,
+  exists: ACCOUNT_WORDS.error.encryptionExists,
 };
 
 /**
