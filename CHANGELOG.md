@@ -8,6 +8,8 @@ Post-quantum passkeys work: ML-DSA-44, -65 and -87 signatures fit the size caps 
 
 New: readAccountPublicKeysById (/account-public-key-batch-read), the current public keys of up to 500 accounts by id in one query, for folder servers. readAccountPublicKey and the public-key read route look up by Identifier (blind index) or by account id (`?account=<uuid>`, one rate limit for both) and answer `{ accountId, identifier, generation, encryptionPublicKey, signingPublicKey, fingerprint }` (the Identifier decrypted, the fingerprint end-to-end-encryption-web-library's; never the Name), so products show the handle and fingerprint and share to the account's id; findAccountPublicKey is the same lookup without the limit.
 
+Uses @sharadox/interface-web-library 0.7.1-development.134 (exact): ButtonGroup measures each button's words, so EncryptionUnlock's buttons no longer turn to icons only after an unlock attempt under the pointer.
+
 **Breaking for products' own tokens:** answerAccountKey now asks may() for the account-key Action (read for read, device-share/read and the passkey unlock; create for device-share/create) in the Access's own Application. Session cookies use the account site's Application (its Index Role permits it); a product's Bearer tokens need the product to declare account-key (create, read) and permit it in its Index Role. An Access narrowed to other Authorizations, or under a Role prohibiting it, is refused (403).
 
 ## 0.35.0
