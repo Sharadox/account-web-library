@@ -23,7 +23,7 @@ const ownRoles = ({ rolePrefix }: SubApplicationSetUp) => ({
 
 /** Throws on a declaration that can't be set up, before anything is written. */
 const checkDeclaration = (declaration: SubApplicationSetUp) => {
-  const { identifier, actions, roles, previewAccounts = [], communications = [] } = declaration;
+  const { identifier, actions, roles, previewAccounts = [], communications = [], banExceptions = [] } = declaration;
   const own = ownRoles(declaration);
   const communicationIdentifiers = new Set<string>();
   for (const communication of communications) {
@@ -48,6 +48,9 @@ const checkDeclaration = (declaration: SubApplicationSetUp) => {
             `the Role "${role.identifier}" permits "${actionIdentifier}:${way}", which isn't a declared way of a declared Action`,
           );
   }
+  for (const { action, way } of banExceptions)
+    if (!declared.has(`${action.toLowerCase()}:${way}`))
+      throw new Error(`the ban exception "${action}:${way}" isn't a declared way of a declared Action`);
   for (const account of previewAccounts)
     for (const role of account.roles)
       if (!roleIdentifiers.has(role.toLowerCase()))
@@ -213,7 +216,7 @@ async function writeActionWays(
 
 /**
  * Makes the declared Roles' links to one way of the declared Actions exactly as declared, from what is there (one
- * read): the Ban Role prohibits each; each declared Role (the Index Role among them) permits those it lists and has no
+ * read): the Ban Role prohibits each but the ban exceptions (and has no link to those); each declared Role (the Index Role among them) permits those it lists and has no
  * link to the others. Links to what isn't declared stay. Unchanged, it writes nothing.
  */
 async function writeRoleWays(
@@ -222,11 +225,13 @@ async function writeRoleWays(
   {
     actionWayIds,
     ban,
+    banExcepted,
     roleIds,
     permitted,
   }: {
     actionWayIds: ReadonlyMap<string, string>;
     ban: string;
+    banExcepted: ReadonlySet<string>;
     roleIds: ReadonlyMap<string, string>;
     permitted: ReadonlyMap<string, ReadonlySet<string>>;
   },
@@ -266,7 +271,7 @@ async function writeRoleWays(
   // What each declared Role's link to each declared way should be: its effect, or none.
   const wanted: { roleId: string; actionWayId: string; effect: Effect | undefined }[] = [];
   for (const [action, actionWayId] of actionWayIds) {
-    wanted.push({ roleId: ban, actionWayId, effect: "prohibition" });
+    wanted.push({ roleId: ban, actionWayId, effect: banExcepted.has(`${action}:${way}`) ? undefined : "prohibition" });
     for (const [role, roleId] of roleIds)
       wanted.push({
         roleId,
@@ -492,9 +497,12 @@ export async function setUpSubApplication(
         ),
       ]),
     );
+    const banExcepted = new Set(
+      (declaration.banExceptions ?? []).map(({ action, way }) => `${action.toLowerCase()}:${way}`),
+    );
     for (const way of WAYS) {
       const actionWayIds = await writeActionWays(transaction, way, actions, actionIds);
-      await writeRoleWays(transaction, way, { actionWayIds, ban, roleIds, permitted });
+      await writeRoleWays(transaction, way, { actionWayIds, ban, banExcepted, roleIds, permitted });
     }
     // The parent's Ban gives this Ban Role too.
     const banPunishment = await transaction
