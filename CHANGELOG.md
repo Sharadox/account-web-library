@@ -2,7 +2,7 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
-## 0.35.1
+## 0.36.0
 
 Post-quantum passkeys work: ML-DSA-44, -65 and -87 signatures fit the size caps (8 KiB signatures, PASSKEY_RESPONSE_MAXIMUM_BYTES), and the offered algorithms are the library's own list (passkeyAlgorithms: ML-DSA first, then EdDSA, ES256, ES384, RS256). completePasskeyRegistration, createAccountKey and addAccountKeyPasskeyWrap join the caller's transaction (asActor), so their rows record the acting Application Account.
 
