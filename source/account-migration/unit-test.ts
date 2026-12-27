@@ -1,3 +1,10 @@
+import { encryptAccountName } from "@sharadox/account-web-library/account-name-field";
+import { encryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
+import { encryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
+import { createPlainTestAccount } from "@sharadox/account-web-library/test-plain-database";
+import type { PlainAccountServerDatabase } from "@sharadox/account-web-library/test-plain-database/type";
+import { readTestEmails, readTestIdentifiers } from "@sharadox/account-web-library/test-stored-value";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { sql, type Kysely } from "kysely";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
@@ -27,6 +34,20 @@ let memory: MemoryDatabase<AccountServerDatabase>;
 beforeEach(async () => (memory = await createTestAccountDatabase()));
 afterEach(() => memory.close());
 
+/** A database before 0020 seen with its plain columns (Names, Identifiers, Emails, statements). */
+const plainly = (database: Kysely<AccountServerDatabase>) => database as unknown as Kysely<PlainAccountServerDatabase>;
+
+/**
+ * Every migration before 0020, the way the carry tests of 0005 to 0015 bring an old database up (they check what those
+ * migrations leave, plain columns included; 0020 is tested on its own, in account-system-migrate).
+ */
+const migrateBeforeFieldEncryption = (database: Kysely<AccountServerDatabase>) =>
+  migrate(
+    database,
+    accountMigrations.filter(({ name }) => name < "0020"),
+    { table: ACCOUNT_MIGRATION_TABLE },
+  );
+
 /** A database as an earlier migration left it: its tables as they were then, untyped. */
 type EarlierDatabase = Record<string, Record<string, unknown>>;
 
@@ -45,7 +66,10 @@ const failure = async (run: () => Promise<unknown>) => {
 const contact = async (database: Kysely<AccountServerDatabase>, address: string): Promise<string> => {
   if (!database.isTransaction) return database.transaction().execute((transaction) => contact(transaction, address));
   const { id } = await database.insertInto("contact").defaultValues().returning("id").executeTakeFirstOrThrow();
-  await database.insertInto("email").values({ contact_id: id, address }).execute();
+  await database
+    .insertInto("email")
+    .values({ contact_id: id, ...(await encryptEmailAddress(keyring, address)) })
+    .execute();
   return id;
 };
 
@@ -54,12 +78,12 @@ const account = (value: string) =>
   memory.database.transaction().execute(async (transaction) => {
     const { id } = await transaction
       .insertInto("account")
-      .values({ name: "A Person" })
+      .values({ name_ciphertext: await encryptAccountName(keyring, "A Person") })
       .returning("id")
       .executeTakeFirstOrThrow();
     const identifier = await transaction
       .insertInto("identifier")
-      .values({ value })
+      .values(await encryptIdentifierValue(keyring, value))
       .returning("id")
       .executeTakeFirstOrThrow();
     await transaction
@@ -85,7 +109,7 @@ const account = (value: string) =>
   });
 
 test("applies once, tracked in its own table, creating exactly the model's tables", async () => {
-  expect(await migrateAccount(memory.database)).toEqual([]);
+  expect(await migrateAccount(memory.database, { keyring })).toEqual([]);
   expect(accountMigrations.map(({ name }) => name)).toEqual([
     "0001-account-model",
     "0002-punishment-and-identifier",
@@ -106,6 +130,7 @@ test("applies once, tracked in its own table, creating exactly the model's table
     "0017-sub-application",
     "0018-role-identifier-global",
     "0019-passkey-and-account-key",
+    "0020-field-encryption",
   ]);
   const tables = await sql<{
     name: string;
@@ -318,6 +343,21 @@ test("applies once, tracked in its own table, creating exactly the model's table
   expect(nullable.rows).toEqual([{ name: "created_by" }, { name: "last_updated_at" }, { name: "last_updated_by" }]);
 });
 
+test("migrating refuses without the field keyring, before touching anything", async () => {
+  const fresh = await createMemoryDatabase<AccountServerDatabase>();
+  try {
+    await expect(migrateAccount(fresh.database, {} as { keyring: typeof keyring })).rejects.toThrow(
+      "migrateAccount needs the field keyring (readFieldKeyring(): FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY)",
+    );
+    const { rows } = await sql<{
+      found: string | null;
+    }>`select to_regclass('account_migration')::text as found`.execute(fresh.database);
+    expect(rows).toEqual([{ found: null }]);
+  } finally {
+    await fresh.close();
+  }
+});
+
 test("ids are UUIDv7, made by the database", async () => {
   const { accountId } = await account("ana");
   expect(accountId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
@@ -329,20 +369,25 @@ test("ids are UUIDv7, made by the database", async () => {
 });
 
 test("an account needs exactly one identifier and a contact authentication method, checked at commit", async () => {
-  expect(await failure(() => memory.database.insertInto("account").values({ name: "Alone" }).execute())).toMatch(
-    /an account needs an identifier/,
-  );
+  expect(
+    await failure(async () =>
+      memory.database
+        .insertInto("account")
+        .values({ name_ciphertext: await encryptAccountName(keyring, "Alone") })
+        .execute(),
+    ),
+  ).toMatch(/an account needs an identifier/);
   expect(
     await failure(() =>
       memory.database.transaction().execute(async (transaction) => {
         const { id } = await transaction
           .insertInto("account")
-          .values({ name: "No Contact" })
+          .values({ name_ciphertext: await encryptAccountName(keyring, "No Contact") })
           .returning("id")
           .executeTakeFirstOrThrow();
         const identifier = await transaction
           .insertInto("identifier")
-          .values({ value: "nobody" })
+          .values(await encryptIdentifierValue(keyring, "nobody"))
           .returning("id")
           .executeTakeFirstOrThrow();
         await transaction
@@ -354,10 +399,10 @@ test("an account needs exactly one identifier and a contact authentication metho
   ).toMatch(/an account needs a contact authentication method/);
   const ana = await account("ana");
   expect(
-    await failure(() =>
+    await failure(async () =>
       memory.database
         .insertInto("identifier")
-        .values({ value: "second" })
+        .values(await encryptIdentifierValue(keyring, "second"))
         .returning("id")
         .executeTakeFirstOrThrow()
         .then(({ id }) =>
@@ -378,26 +423,25 @@ test("an account needs exactly one identifier and a contact authentication metho
   ).toMatch(/needs a contact authentication method/);
   // Deleting the account takes its links; the Identifier and Contact themselves stay.
   await memory.database.deleteFrom("account").where("id", "=", ana.accountId).execute();
-  expect(await memory.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
-    { value: "ana" },
-    { value: "second" },
-  ]);
-  expect(await memory.database.selectFrom("email").select("address").execute()).toEqual([
-    { address: "ana@example.com" },
-  ]);
+  expect(await readTestIdentifiers(memory.database)).toEqual(["ana", "second"]);
+  expect(await readTestEmails(memory.database)).toEqual(["ana@example.com"]);
   expect(await memory.database.selectFrom("authentication_method").selectAll().execute()).toEqual([]);
 });
 
-test("identifiers and emails are unique without regard to case, and keep their shapes", async () => {
+test("identifiers and emails are unique without regard to case, by their blind indexes; the code keeps their shapes", async () => {
   await account("Ana");
-  expect(await failure(() => memory.database.insertInto("identifier").values({ value: "ANA" }).execute())).toBe(
-    "identifier_value_key",
-  );
-  expect(await failure(() => memory.database.insertInto("identifier").values({ value: "a--b" }).execute())).toBe(
-    "identifier_value_check",
-  );
-  expect(await failure(() => contact(memory.database, "Big@Example.com"))).toBe("email_address_check");
-  expect(await failure(() => contact(memory.database, "ana@example.com"))).toBe("email_address_key");
+  expect(
+    await failure(async () =>
+      memory.database
+        .insertInto("identifier")
+        .values(await encryptIdentifierValue(keyring, "ANA"))
+        .execute(),
+    ),
+  ).toBe("identifier_value_index_unique");
+  expect(await failure(() => contact(memory.database, "ana@example.com"))).toBe("email_address_index_unique");
+  // Since 0020 the shapes are the writing code's rules (the database sees only ciphertext).
+  expect(await failure(() => encryptIdentifierValue(keyring, "a--b"))).toMatch(/account\.identifier\.value: /);
+  expect(await failure(() => contact(memory.database, "Big@Example.com"))).toMatch(/account\.email\.address: /);
 });
 
 test("a method goes with its contact or device, and a contact method stays within its account", async () => {
@@ -547,18 +591,18 @@ test("an issued Punishment keeps its Identifier and Contacts, is of its Rule's A
   );
   await memory.database
     .insertInto("punishment_review")
-    .values({ issued_punishment_id: issued.id, statement: "One" })
+    .values({ issued_punishment_id: issued.id, statement_ciphertext: "sealed-one" })
     .execute();
   const second = await memory.database
     .insertInto("punishment_review")
-    .values({ issued_punishment_id: issued.id, statement: "Two" })
+    .values({ issued_punishment_id: issued.id, statement_ciphertext: "sealed-two" })
     .returning("id")
     .executeTakeFirstOrThrow();
   expect(
     await failure(() =>
       memory.database
         .insertInto("punishment_review")
-        .values({ issued_punishment_id: issued.id, statement: "Three" })
+        .values({ issued_punishment_id: issued.id, statement_ciphertext: "sealed-three" })
         .execute(),
     ),
   ).toMatch(/at most two reviews/);
@@ -1519,7 +1563,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
   try {
     await migrateProtection(old.database);
     await migrate(old.database, accountMigrations.slice(0, 4), { table: ACCOUNT_MIGRATION_TABLE });
-    await old.database.insertInto("identifier").values({ value: "Ana" }).execute();
+    await plainly(old.database).insertInto("identifier").values({ value: "Ana" }).execute();
     // 0005 alone (0016 later moves everything again, into account).
     expect(await migrate(old.database, accountMigrations.slice(0, 5), { table: ACCOUNT_MIGRATION_TABLE })).toEqual([
       "0005-index-schema",
@@ -1534,16 +1578,16 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       await rows(sql`select table_name as name from information_schema.tables
         where table_name in ('account_migration', 'protection_migration', 'identifier') and table_schema = 'index' order by 1`),
     ).toEqual([{ name: "account_migration" }, { name: "identifier" }, { name: "protection_migration" }]);
-    expect(await old.database.selectFrom("identifier").select("value").execute()).toEqual([{ value: "Ana" }]);
+    expect(await plainly(old.database).selectFrom("identifier").select("value").execute()).toEqual([{ value: "Ana" }]);
     // Every function that pinned a search path now pins index, and still works (identifiers unique without regard to case).
     expect(
       await rows(sql`select count(*)::int as count from pg_proc where pronamespace = 'index'::regnamespace
         and array_to_string(proconfig, ',') like '%search_path%' and array_to_string(proconfig, ',') <> 'search_path=index'`),
     ).toEqual([{ count: 0 }]);
-    expect(await failure(() => old.database.insertInto("identifier").values({ value: "ANA" }).execute())).toMatch(
-      /identifier/,
-    );
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(
+      await failure(() => plainly(old.database).insertInto("identifier").values({ value: "ANA" }).execute()),
+    ).toMatch(/identifier/);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0006-punishment-lifted",
       "0007-role-and-way",
       "0008-audit-everywhere",
@@ -1560,7 +1604,7 @@ test("0005 moves everything into the index schema, its functions pinned to it, a
       "0019-passkey-and-account-key",
     ]);
     // Migrating again changes nothing, and a fresh database ends the same.
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
     expect(await migrateProtection(old.database)).toEqual([]);
   } finally {
     await old.close();
@@ -1713,7 +1757,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
     await run(sql`insert into punishment_review_decision (punishment_review_id, punishment_review_outcome_id, decided_at)
       select ${review.id}, id, '2026-03-01T00:30:00Z' from punishment_review_outcome`);
 
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0007-role-and-way",
       "0008-audit-everywhere",
       "0009-granular-punishment-actions",
@@ -1880,7 +1924,7 @@ test("0007 carries a database made by 0006 over: Roles, Actions with ways, Punis
         or name in ('punishment_identifier', 'access_action', 'authentication_required_action', 'duration_seconds',
           'read_at', 'sent_at', 'decided_at')`),
     ).toEqual([]);
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
   } finally {
     await old.close();
   }
@@ -1968,7 +2012,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       .insertInto("rate_limit_bucket")
       .values({ key: "k", tokens: 1, updated_at: new Date(5_000) })
       .execute();
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0008-audit-everywhere",
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
@@ -2008,7 +2052,7 @@ test("0008 audits the migration and protection libraries' tables, keeping their 
       }>`select created_at, last_updated_at from rate_limit_bucket`.execute(old.database)
     ).rows[0]!;
     expect(bucket.last_updated_at.getTime()).toBeGreaterThanOrEqual(bucket.created_at.getTime());
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
     expect(await migrateProtection(old.database)).toEqual([]);
   } finally {
     await old.close();
@@ -2145,7 +2189,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
       }
       return made;
     });
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0009-granular-punishment-actions",
       "0010-audit-column-rename",
       "0011-ban-exception-add",
@@ -2197,7 +2241,7 @@ test("0009 gives the account system's Punishment work its own Actions and ways, 
     expect(await links("ban", "prohibition")).toBe(5);
     expect(await links("index", "prohibition")).toBe(0);
     expect(await links("ban", "permission")).toBe(0);
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
   } finally {
     await old.close();
   }
@@ -2255,7 +2299,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       old.database,
     );
 
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0010-audit-column-rename",
       "0011-ban-exception-add",
       "0012-access-kind",
@@ -2359,7 +2403,7 @@ test("0010 names the audit columns created_at, created_by, last_updated_at and l
       await rows(sql`select string_agg(column_name || ':' || is_nullable, ',' order by column_name) as names
         from information_schema.columns where table_schema = 'account' and table_name = 'note'`),
     ).toEqual([{ names: "created_at:NO,created_by:YES,id:NO,last_updated_at:YES,last_updated_by:YES" }]);
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
   } finally {
     await old.close();
   }
@@ -2440,7 +2484,7 @@ test("0011 lets a banned account download its data and read and change its Commu
       }
       return made;
     });
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0011-ban-exception-add",
       "0012-access-kind",
       "0013-type-table",
@@ -2473,7 +2517,7 @@ test("0011 lets a banned account download its data and read and change its Commu
     expect(await links(shop!, "shop-ban", "prohibition")).toEqual(
       all.filter((link) => link !== "issued-punishment:read"),
     );
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
   } finally {
     await old.close();
   }
@@ -2588,7 +2632,7 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
       await failure(() => sql`delete from access_kind where identifier = 'application'`.execute(old.database)),
     ).toBe("access_access_kind_id_fkey");
     // 0013 carries the kinds over as type tables.
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0013-type-table",
       "0014-access-type-authentication",
       "0015-language-record",
@@ -2613,7 +2657,7 @@ test("0012 gives every Access exactly one kind for good: sign-ins human, Create 
       [keyWithExpiry]: "application",
       [keyAuthenticatedLater]: "application",
     });
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
   } finally {
     await old.close();
   }
@@ -2820,7 +2864,7 @@ test("0013 makes every type value a table of its own, carrying every row over; r
           values ('file-pdf', 'application/pdf', 'pdf') returning id)
           update file set file_type_id = (select id from made)`.execute(refused.old.database);
       else await sql`update file_thing set identifier = 'document'`.execute(refused.old.database);
-      expect(await failure(() => migrateAccount(refused.old.database))).toMatch(message);
+      expect(await failure(() => migrateAccount(refused.old.database, { keyring }))).toMatch(message);
       expect(
         await migrate(refused.old.database, accountMigrations.slice(0, 12), { table: ACCOUNT_MIGRATION_TABLE }),
       ).toEqual([]);
@@ -2928,7 +2972,7 @@ test("0015 makes languages rows of one table, carrying every choice over; every 
       old.database,
     );
     await sql`insert into application_language_portuguese (application_id) values (${site})`.execute(old.database);
-    expect(await migrateAccount(old.database)).toEqual([
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([
       "0015-language-record",
       "0016-account-schema",
       "0017-sub-application",
@@ -2978,7 +3022,7 @@ test("0015 makes languages rows of one table, carrying every choice over; every 
     expect(
       await failure(() => sql`delete from account_language where account_id = ${dan}`.execute(old.database)),
     ).toMatch(/account has 0 type rows \(exactly-one\)/);
-    expect(await migrateAccount(old.database)).toEqual([]);
+    expect(await migrateBeforeFieldEncryption(old.database)).toEqual([]);
   } finally {
     await old.close();
   }
@@ -3018,17 +3062,18 @@ const before0016 = async () => {
 test("0016 moves the account system from index into its own schema, account; index and its defaults go once empty", async () => {
   const old = await before0016();
   try {
-    await old.database.insertInto("identifier").values({ value: "Ana" }).execute();
+    await plainly(old.database).insertInto("identifier").values({ value: "Ana" }).execute();
     await sql`create role backup_reader`.execute(old.database);
     await sql`grant usage on schema index to backup_reader; grant select on all tables in schema index to backup_reader;
       alter default privileges in schema index grant select on tables to backup_reader`.execute(old.database);
     // What createDatabase({ schema: "account" }) gives every connection of the account site.
     await sql`set search_path to "account", "public"`.execute(old.database);
-    expect(await migrateAccountSystem(old.database)).toEqual([
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([
       "account/0016-account-schema",
       "account/0017-sub-application",
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
+      "account/0020-field-encryption",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(await rows(sql`select nspname from pg_namespace where nspname in ('public', 'index', 'account')`)).toEqual([
@@ -3045,7 +3090,7 @@ test("0016 moves the account system from index into its own schema, account; ind
       { name: "protection_migration" },
       { name: "rate_limit_bucket" },
     ]);
-    expect(await old.database.selectFrom("identifier").select("value").execute()).toEqual([{ value: "Ana" }]);
+    expect(await readTestIdentifiers(old.database)).toEqual(["Ana"]);
     // Every function is in account, each one that pins a search path pins account, and none still names index.
     expect(
       await rows(sql`select count(*)::int as count from pg_proc where pronamespace = 'account'::regnamespace
@@ -3077,19 +3122,33 @@ test("0016 moves the account system from index into its own schema, account; ind
     ).toEqual([{ schema: true, moved: true, later: true }]);
     await sql`drop table account.later`.execute(old.database);
     // The constraints still hold: identifiers unique without regard to case, an account's parts checked at commit.
-    expect(await failure(() => old.database.insertInto("identifier").values({ value: "ANA" }).execute())).toMatch(
-      /identifier/,
-    );
-    expect(await failure(() => old.database.insertInto("account").values({ name: "Nobody" }).execute())).toMatch(
-      /an account needs an identifier/,
-    );
+    expect(
+      await failure(async () =>
+        old.database
+          .insertInto("identifier")
+          .values(await encryptIdentifierValue(keyring, "ANA"))
+          .execute(),
+      ),
+    ).toMatch(/identifier/);
+    expect(
+      await failure(async () =>
+        old.database
+          .insertInto("account")
+          .values({ name_ciphertext: await encryptAccountName(keyring, "Nobody") })
+          .execute(),
+      ),
+    ).toMatch(/an account needs an identifier/);
     // The audit trigger still knows who acts (asActor's setting, account.actor).
     const ana = await createTestAccount(old.database, "Bea");
     const site = await createTestApplication(old.database, ana.accountId);
     await joinTestApplication(old.database, { accountId: ana.accountId, applicationId: site });
     await asActor(old.database, { accountId: ana.accountId, applicationId: site }, async (transaction) => {
       expect(await readActor(transaction)).not.toBeNull();
-      await transaction.updateTable("account").set({ name: "Bea B" }).where("id", "=", ana.accountId).execute();
+      await transaction
+        .updateTable("account")
+        .set({ name_ciphertext: await encryptAccountName(keyring, "Bea B") })
+        .where("id", "=", ana.accountId)
+        .execute();
     });
     const changed = await old.database
       .selectFrom("account")
@@ -3098,7 +3157,7 @@ test("0016 moves the account system from index into its own schema, account; ind
       .executeTakeFirstOrThrow();
     expect(changed.last_updated_by).not.toBeNull();
     // Migrating again changes nothing.
-    expect(await migrateAccountSystem(old.database)).toEqual([]);
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([]);
   } finally {
     await old.close();
   }
@@ -3110,11 +3169,12 @@ test("0016 leaves what isn't the account system's in index (a main site's tables
     await sql`create table index.page (id uuid primary key default uuidv7()); insert into index.page default values`.execute(
       old.database,
     );
-    expect(await migrateAccountSystem(old.database)).toEqual([
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([
       "account/0016-account-schema",
       "account/0017-sub-application",
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
+      "account/0020-field-encryption",
     ]);
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
     expect(
@@ -3134,7 +3194,7 @@ test("0016 leaves what isn't the account system's in index (a main site's tables
 test("a database made fresh ends exactly as one carried over by 0016", async () => {
   const old = await before0016();
   try {
-    await migrateAccountSystem(old.database);
+    await migrateAccountSystem(old.database, { keyring });
     expect(await catalog(old.database)).toEqual(await catalog(memory.database));
     expect((await catalog(memory.database)).schemas).toEqual([{ nspname: "account" }]);
   } finally {
@@ -3142,10 +3202,13 @@ test("a database made fresh ends exactly as one carried over by 0016", async () 
   }
 });
 
-test("every migration keeps the SQL it was applied with: its checksum never changes", () => {
+test("every migration keeps the SQL it was applied with, or a code migration its checksum: it never changes", () => {
   expect(
     Object.fromEntries(
-      accountMigrations.map(({ name, sql: text }) => [name, createHash("sha256").update(text).digest("hex")]),
+      accountMigrations.map((migration) => [
+        migration.name,
+        "sql" in migration ? createHash("sha256").update(migration.sql).digest("hex") : `code:${migration.checksum}`,
+      ]),
     ),
   ).toEqual({
     "0001-account-model": "d0eeaeeadefecf13e84b929d837cf71591cdd178d5b278e63f191c00f21baf0f",
@@ -3167,6 +3230,7 @@ test("every migration keeps the SQL it was applied with: its checksum never chan
     "0017-sub-application": "e1a44c616bd1ceac7313c35446830e275bfc40cbd5a481e29c0205e4e8a87117",
     "0018-role-identifier-global": "ed04752e0f887a39c0fc51202adc27662023b8356015cc7888ddc18039dcf709",
     "0019-passkey-and-account-key": "b016ff01d9c433bcda4789c0d4f9c4fba8c158d90c2681da0a41abb00101ae9b",
+    "0020-field-encryption": "code:1",
   });
 });
 
@@ -3198,16 +3262,17 @@ test("a database made fresh ends exactly as one carried over by 0017, its rows k
   const old = await before0017();
   try {
     await sql`set search_path to "account", "public"`.execute(old.database);
-    const ana = await createTestAccount(old.database, "Ana");
+    const ana = await createPlainTestAccount(plainly(old.database), "Ana");
     const site = await createTestApplication(old.database, ana.accountId, "site");
-    expect(await migrateAccountSystem(old.database)).toEqual([
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([
       "account/0017-sub-application",
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
+      "account/0020-field-encryption",
     ]);
     expect(await old.database.selectFrom("application").select("id").execute()).toEqual([{ id: site }]);
     expect(await catalog(old.database)).toEqual(await catalog(memory.database));
-    expect(await migrateAccountSystem(old.database)).toEqual([]);
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([]);
   } finally {
     await old.close();
   }
@@ -3321,7 +3386,7 @@ test("0018 makes a Role's identifier unique across every Application, marking ea
   const old = await before0018();
   try {
     const rows = async <Row>(query: ReturnType<typeof sql<Row>>) => (await query.execute(old.database)).rows;
-    const ana = await createTestAccount(old.database, "Ana");
+    const ana = await createPlainTestAccount(plainly(old.database), "Ana");
     const site = await createTestApplication(old.database, ana.accountId, "site");
     const platform = await createTestApplication(old.database, ana.accountId, "platform");
     const role = async (applicationId: string, identifier: string) =>
@@ -3340,9 +3405,10 @@ test("0018 makes a Role's identifier unique across every Application, marking ea
       await role(platform, "ban"),
       await role(platform, "staff"),
     ];
-    expect(await migrateAccountSystem(old.database)).toEqual([
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
+      "account/0020-field-encryption",
     ]);
     // The first Application keeps its identifiers; a later one's repeated identifiers take its own as a prefix.
     const identifiers = await rows(sql<{ id: string; identifier: string }>`select id, identifier from role`);
@@ -3379,7 +3445,7 @@ test("0018 makes a Role's identifier unique across every Application, marking ea
     ).toBe("role_index_role_fkey");
     // A fresh database ends the same; migrating again changes nothing.
     expect(await catalog(old.database)).toEqual(await catalog(memory.database));
-    expect(await migrateAccountSystem(old.database)).toEqual([]);
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([]);
   } finally {
     await old.close();
   }
@@ -3388,12 +3454,12 @@ test("0018 makes a Role's identifier unique across every Application, marking ea
 test("0018: a repeated identifier too long for its Application's prefix is cut to the 100 characters an identifier may have", async () => {
   const old = await before0018();
   try {
-    const ana = await createTestAccount(old.database, "Ana");
+    const ana = await createPlainTestAccount(plainly(old.database), "Ana");
     const site = await createTestApplication(old.database, ana.accountId, "site");
     const long = await createTestApplication(old.database, ana.accountId, "a".repeat(98));
     for (const applicationId of [site, long])
       await old.database.insertInto("role").values({ application_id: applicationId, identifier: "staff" }).execute();
-    await migrateAccountSystem(old.database);
+    await migrateAccountSystem(old.database, { keyring });
     const { rows } = await sql<{ identifier: string }>`
       select identifier from role where application_id = ${long}`.execute(old.database);
     expect(rows).toEqual([{ identifier: `${"a".repeat(98)}-s` }]);
@@ -3446,7 +3512,7 @@ const passkey = (database: Kysely<AccountServerDatabase>, accountId: string, cre
 test("a database made fresh ends exactly as one carried over by 0019, its Authenticator Applications kept", async () => {
   const old = await before0019();
   try {
-    const ana = await createTestAccount(old.database, "Ana");
+    const ana = await createPlainTestAccount(plainly(old.database), "Ana");
     await old.database.transaction().execute(async (transaction) => {
       const { deviceId } = await device(transaction, ana.accountId);
       await transaction
@@ -3454,12 +3520,15 @@ test("a database made fresh ends exactly as one carried over by 0019, its Authen
         .values({ device_authentication_method_id: deviceId, secret_ciphertext: "sealed" })
         .execute();
     });
-    expect(await migrateAccountSystem(old.database)).toEqual(["account/0019-passkey-and-account-key"]);
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([
+      "account/0019-passkey-and-account-key",
+      "account/0020-field-encryption",
+    ]);
     expect(await old.database.selectFrom("authenticator_application").select("secret_ciphertext").execute()).toEqual([
       { secret_ciphertext: "sealed" },
     ]);
     expect(await catalog(old.database)).toEqual(await catalog(memory.database));
-    expect(await migrateAccountSystem(old.database)).toEqual([]);
+    expect(await migrateAccountSystem(old.database, { keyring })).toEqual([]);
   } finally {
     await old.close();
   }
@@ -3468,9 +3537,9 @@ test("a database made fresh ends exactly as one carried over by 0019, its Authen
 test("0019 refuses a Device Authentication Method that has no type", async () => {
   const old = await before0019();
   try {
-    const ana = await createTestAccount(old.database, "Ana");
+    const ana = await createPlainTestAccount(plainly(old.database), "Ana");
     await old.database.transaction().execute((transaction) => device(transaction, ana.accountId));
-    expect(await failure(() => migrateAccountSystem(old.database))).toBe(
+    expect(await failure(() => migrateAccountSystem(old.database, { keyring }))).toBe(
       "23514: a device authentication method has no single type",
     );
   } finally {

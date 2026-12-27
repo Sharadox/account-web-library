@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   accountLanguage,
@@ -94,7 +95,7 @@ test("a Contact is written to in its account's language, or else the one asked f
   expect(await contactLanguage(server, { contactId, requested: "pt-PT" })).toBe("en");
   await setAccountLanguage(server, { accountId, language: "pt" });
   expect(await contactLanguage(server, { contactId, requested: "en" })).toBe("pt");
-  const stranger = await findOrCreateEmailContact(server.database, "stranger@example.com");
+  const stranger = await findOrCreateEmailContact(server.database, keyring, "stranger@example.com");
   expect(await contactLanguage(server, { contactId: stranger.contactId, requested: "pt-PT" })).toBe("pt");
   expect(await contactLanguage(server, { contactId: stranger.contactId })).toBe("en");
 });

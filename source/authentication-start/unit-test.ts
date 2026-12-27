@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
@@ -60,7 +61,7 @@ test("by Email: one method, the Email itself, the same whether or not an account
 
 test("by Identifier: the account's methods, hinted; an unknown Identifier looks like a known one", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  const second = await findOrCreateEmailContact(test_.server.database, "second@gmail.com");
+  const second = await findOrCreateEmailContact(test_.server.database, keyring, "second@gmail.com");
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId });
   const known = await startAuthentication(test_.server, {
     solution: await solve(),
@@ -109,7 +110,7 @@ test("by Identifier: the account's methods, hinted; an unknown Identifier looks 
 
 test("Required methods are the ones listed, all to prove", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
+  const second = await findOrCreateEmailContact(test_.server.database, keyring, "second@example.com");
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId, required: true });
   const started = await startAuthentication(test_.server, {
     solution: await solve(),

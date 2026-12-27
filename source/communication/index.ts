@@ -1,3 +1,4 @@
+import { decryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { accountLanguage } from "@sharadox/account-web-library/account-language";
@@ -99,20 +100,23 @@ export async function communicate(
   const contacts = await database
     .selectFrom("account_contact")
     .innerJoin("email", "email.contact_id", "account_contact.contact_id")
-    .select(["account_contact.contact_id", "email.address"])
+    .select(["account_contact.contact_id", "email.address_ciphertext"])
     .where("account_contact.account_id", "=", accountId)
-    .orderBy("email.address")
+    .orderBy("email.created_at")
+    .orderBy("email.id")
     .execute();
   const required = await isCommunicationRequired(database, identifier);
   const language = await accountLanguage(server, { accountId });
   let sent = 0;
   try {
-    for (const { contact_id: contactId, address } of contacts) {
+    for (const { contact_id: contactId, address_ciphertext } of contacts) {
       if (exceptContactIds.includes(contactId)) continue;
       if (!(await isCommunicationEnabled(database, { accountId, identifier, type: "contact", contactId }))) continue;
       const ticket = required
         ? {}
         : { disablingTicket: sealCommunicationDisable(server, { accountId, identifier, contactId, now }) };
+      // Opened only to send to it.
+      const address = await decryptEmailAddress(server.keyring, address_ciphertext);
       await server.emailChannel.communicate({ address, language, content, ...ticket });
       sent += 1;
     }

@@ -10,6 +10,7 @@ import type {
 import type { AuthenticationState } from "@sharadox/account-web-library/authentication-state/type";
 import { normalizeEmail } from "@sharadox/account-web-library/email-address";
 import { checkIdentifier } from "@sharadox/account-web-library/identifier";
+import { identifierValueIndex } from "@sharadox/account-web-library/identifier-value-field";
 import { checkProofOfWork } from "@sharadox/account-web-library/proof-of-work-check";
 
 const nonce = () => randomBytes(16).toString("base64url");
@@ -54,7 +55,7 @@ export async function startAuthentication(
     .selectFrom("identifier")
     .innerJoin("account_identifier", "account_identifier.identifier_id", "identifier.id")
     .select("account_identifier.account_id")
-    .where((expression) => expression(expression.fn("lower", ["identifier.value"]), "=", check.key))
+    .where("identifier.value_index", "=", await identifierValueIndex(server.keyring, check.key))
     .executeTakeFirst();
   const state: AuthenticationState = {
     ...base,

@@ -2,7 +2,7 @@ import { limitRate } from "@sharadox/protection-web-library/rate-limit";
 import type { TokenBucketRule } from "@sharadox/protection-web-library/token-bucket/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import type { AccountPublicKeyRead } from "@sharadox/account-web-library/account-public-key-read/type";
-import { identifierIs } from "@sharadox/account-web-library/identifier-match";
+import { identifierValueIndex } from "@sharadox/account-web-library/identifier-value-field";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 
 /** How many public keys one signed-in account may look up: 60 at once, then one a second. */
@@ -37,7 +37,7 @@ export async function readAccountPublicKey(
     .innerJoin("account_identifier", "account_identifier.identifier_id", "identifier.id")
     .innerJoin("account_key", "account_key.account_id", "account_identifier.account_id")
     .select(["account_key.generation", "account_key.encryption_public_key", "account_key.signing_public_key"])
-    .where(identifierIs("identifier.value", identifier))
+    .where("identifier.value_index", "=", await identifierValueIndex(server.keyring, identifier))
     .orderBy("account_key.generation", "desc")
     .limit(1)
     .executeTakeFirst();

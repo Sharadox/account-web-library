@@ -2,7 +2,10 @@ import type { Kysely } from "kysely";
 import { createTypeTable } from "@sharadox/database-web-library/type-table-create";
 import { createTypeCheck } from "@sharadox/database-web-library/type-check-create";
 import { migrate } from "@sharadox/database-web-library/migration";
-import type { Migration } from "@sharadox/database-web-library/migration/type";
+import type { CodeMigration, Migration } from "@sharadox/database-web-library/migration/type";
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { encryptAccountFields } from "@sharadox/account-web-library/account-field-encrypt";
+import type { AccountMigrateOptions } from "@sharadox/account-web-library/account-migration/type";
 
 /** The table that records which account migrations a database has applied (apart from the application's own). */
 export const ACCOUNT_MIGRATION_TABLE = "account_migration";
@@ -1216,7 +1219,7 @@ const passkeyAndAccountKeyMigration = `
  * Contacts, a stored file keeps its object), and, checked at commit, every account with exactly one Identifier and
  * at least one Contact Authentication Method.
  */
-export const accountMigrations: Migration[] = [
+export const accountMigrations: (Migration | CodeMigration<AccountMigrateOptions>)[] = [
   {
     name: "0001-account-model",
     sql: `
@@ -2559,14 +2562,38 @@ export const accountMigrations: Migration[] = [
     name: "0019-passkey-and-account-key",
     sql: passkeyAndAccountKeyMigration,
   },
+  {
+    // The four personal columns encrypted on our servers (Name, Identifier, Email, Punishment Review statement), every
+    // value checked before the plain columns go, with the migration context's keyring: see encryptAccountFields. A
+    // code migration: its checksum is a version set by hand, never changed once applied.
+    name: "0020-field-encryption",
+    checksum: "1",
+    run: (transaction, { keyring }) => encryptAccountFields(transaction, { keyring }).then(() => undefined),
+  },
 ];
 
+/** Refuses to migrate without a keyring (a deployment missing its variables), before anything is touched. */
+export function requireFieldKeyring(options: Partial<AccountMigrateOptions> | undefined, what: string): FieldKeyring {
+  if (!options?.keyring)
+    throw new Error(
+      `${what} needs the field keyring (readFieldKeyring(): FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY): ` +
+        "0020-field-encryption encrypts the account system's personal columns with it",
+    );
+  return options.keyring;
+}
+
 /**
- * Creates or updates the account tables, tracked in their own migration table. Returns the names applied.
+ * Creates or updates the account tables, tracked in their own migration table, with the server's field keyring
+ * (`0020-field-encryption` encrypts with it; without one it refuses, before touching anything). Returns the names
+ * applied.
  *
  * @example
- * await migrateAccount(database);
+ * await migrateAccount(database, { keyring: readFieldKeyring() });
  */
-export function migrateAccount<Schema>(database: Kysely<Schema>): Promise<string[]> {
-  return migrate(database, accountMigrations, { table: ACCOUNT_MIGRATION_TABLE });
+export async function migrateAccount<Schema>(
+  database: Kysely<Schema>,
+  options: AccountMigrateOptions,
+): Promise<string[]> {
+  const keyring = requireFieldKeyring(options, "migrateAccount");
+  return migrate(database, accountMigrations, { table: ACCOUNT_MIGRATION_TABLE, context: { keyring } });
 }

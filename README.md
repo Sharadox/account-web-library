@@ -47,6 +47,9 @@ import {
   fileStorageBranch,
 } from "@sharadox/account-web-library/amazon-s3-file-storage";
 import { createEmailChannel } from "@sharadox/account-web-library/email-channel";
+import { readFieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring";
+
+const keyring = readFieldKeyring(); // FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY, server only
 
 const server: AccountServer = {
   database, // Kysely<AccountServerDatabase>, already migrated by the deploy (migrateAccountSystem)
@@ -54,16 +57,17 @@ const server: AccountServer = {
   emailChannel: createEmailChannel({ sender, from, design, siteAddress: "https://account.example.com", logos }),
   fileStorage: amazonS3FileStorageFromEnvironment(),
   secret: process.env.ACCOUNT_SECRET!, // 32 characters or more; every key is derived from it
+  keyring, // the personal columns are encrypted with it (see Field encryption)
   // languages: the ones it speaks besides English (BCP 47), which accounts may choose
   application: { identifier: "luis-pires-decor", branch: fileStorageBranch(), languages: ["pt"] },
   limits: {}, // any of DEFAULT_ACCOUNT_LIMITS
 };
 
-await migrateAccountSystem(database); // at deploy, in the build, before the new code serves anyone
+await migrateAccountSystem(database, { keyring }); // at deploy, in the build, before the new code serves anyone
 await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when the server starts
 ```
 
-- `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
+- `/account-system-migrate`: `migrateAccountSystem(database, { keyring })` → the migrations it applied, each `<library>/<name>`
   (`account/0016-account-schema`): the protection migrations, then the account ones, each library in one
   transaction behind an advisory lock, on one connection that looks first where the migration records are now
   (`findAccountSystemSchema`), and is left looking in `account` (where it looked before, when a migration fails). A
@@ -111,8 +115,8 @@ actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every iden
   throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban`, a preview account
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
-- `/verified-email-read`: `readVerifiedEmails(database, accountId)` → the account's Emails, each proven by a code,
-  lowercase, in order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
+- `/verified-email-read`: `readVerifiedEmails(database, keyring, accountId)` → the account's Emails, each proven by a code,
+  lowercase, opened with the field keyring, in alphabetical order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
   clients) to the account.
 
 - `TestDataResetCard({ locale, href, dependentHrefs?, signInHref })` (`/test-data-reset-card`): Reset Test Data for
@@ -146,7 +150,7 @@ test-data-reset` does; the first refusal stops it, as `dependent-site` when one 
 
 ## Storage
 
-`migrateAccount(database)` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`; their type tables and checks are built with database-web-library's schema helpers, `createTypeTable` and `createTypeCheck`, which, like `auditMigration` and `typeCountMigration`, write the account system's own SQL word for word for the schema `account`):
+`migrateAccount(database, { keyring })` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`; their type tables and checks are built with database-web-library's schema helpers, `createTypeTable` and `createTypeCheck`, which, like `auditMigration` and `typeCountMigration`, write the account system's own SQL word for word for the schema `account`):
 `0001-account-model` to `0007-role-and-way` (each with a carry test). Every id is a UUIDv7; foreign keys
 cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
 `account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),
@@ -220,6 +224,57 @@ and Contacts from being deleted; an issued Punishment has at most two reviews; a
 and a file's branch, area, thing and type can't go before the file; a required Communication can't be turned off
 (making one required turns it back on for everyone). Types:
 `AccountDatabase`, `AccountServerDatabase` at `/account-database/type`.
+
+### Field encryption (Encrypted on Our Servers)
+
+Since `0020-field-encryption`, the four personal columns are stored encrypted at rest with
+[`@sharadox/field-encryption-web-library`](https://github.com/Sharadox/field-encryption-web-library) (AES-256-GCM
+under the server's versioned master keys, a data key per column): `account.name` (`name_ciphertext`),
+`identifier.value` (`value_ciphertext`, and `value_index`, a unique lowercase blind index), `email.address`
+(`address_ciphertext`, and `address_index`, a unique lowercase blind index) and `punishment_review.statement`
+(`statement_ciphertext`). The database, its backups and dumps hold only ciphertext; the server opens a value to show
+it or, for an Email, only to send to it.
+
+- **The keys**: `AccountServer.keyring`, a `FieldKeyring` from field-encryption-web-library's `readFieldKeyring()`,
+  which reads two server-only variables: `FIELD_ENCRYPTION_KEYS` (a JSON list of `{ "identifier": "…", "key": "…" }`,
+  the current key first) and `FIELD_INDEX_KEY` (the blind-index key), each 32 random bytes as base64url. One pair per
+  project and environment (production and development never share keys), recorded in the credentials manager before
+  they are set. Losing a key loses its values.
+- **The migration**: `migrateAccountSystem(database, { keyring })` and `migrateAccount(database, { keyring })` take
+  the keyring and give it to `0020-field-encryption`, a code migration (database-web-library's `CodeMigration`,
+  checksum `code:1`) that runs `/account-field-encrypt` `encryptAccountFields(transaction, { keyring, dryRun? })` in
+  the migration's transaction: each column encrypted in batches, every value opened again and compared, the unique
+  blind indexes added (`identifier_value_index_unique`, `email_address_index_unique`), then the plain columns
+  dropped (with their checks and indexes). Any failure rolls back everything, the migration's record included.
+  Without a keyring both refuse at once, before touching anything. `encryptAccountFields` with `dryRun: true` runs it
+  all and rolls back, reporting counts only (`AccountFieldEncryptReport`).
+- **The way back**: `/account-field-decrypt` `decryptAccountFields(transaction, { keyring, dryRun? })` opens the four
+  columns back into plain ones and puts back their checks and indexes exactly as they were; tested (encrypt, decrypt,
+  compare) but never shipped as a migration unless field encryption has to be undone (then as the next forward one).
+- **Reading and writing** go through one module per column, each with its column name and the rule the database
+  checked before (now checked by the writing code, which throws a message naming the column, never the value):
+  `/account-name-field` (`ACCOUNT_NAME_COLUMN`, `encryptAccountName`, `decryptAccountName`; 1–50 characters, trimmed,
+  no control characters), `/identifier-value-field` (`IDENTIFIER_VALUE_COLUMN`, `encryptIdentifierValue` →
+  `{ value_ciphertext, value_index }`, `identifierValueIndex`, `decryptIdentifierValue`; `checkIdentifier`'s rule),
+  `/email-address-field` (`EMAIL_ADDRESS_COLUMN`, `encryptEmailAddress` → `{ address_ciphertext, address_index }`,
+  `emailAddressIndex`, `decryptEmailAddress`; 3–320 characters, lowercase, trimmed, one `@`),
+  `/punishment-review-statement-field` (`PUNISHMENT_REVIEW_STATEMENT_COLUMN`, `encryptPunishmentReviewStatement`,
+  `decryptPunishmentReviewStatement`; 1–2,000 characters). Every function reading or writing them takes the keyring
+  (`server.keyring`, or `keyring` in its options: `createAccount`, `claimIdentifier`, `identifierStatus`,
+  `identifierAvailability`, `setAccountIdentifier`, `setAccountName`, `readAccount`, `exportAccount`,
+  `requestPunishmentReview`, `listPunishmentReviews`, `listIssuedPunishments`, `listCommunicationSettings`,
+  `listRoleMembers`, `listAuthenticationMethods`, `findOrCreatePreparedAccount`; the second argument of
+  `findEmailContact`, `findOrCreateEmailContact` and `readVerifiedEmails`). Sign-in by Email or Identifier,
+  Identifier availability and uniqueness look up the blind index. The database can't sort what it can't read: lists
+  of Emails are sorted once opened, and Communications go to an account's Emails in the order they were added.
+  `exportAccount` opens everything: the download holds the values in plain text.
+- **The registry**: `/account-field-registry` `ACCOUNT_FIELD_REGISTRY`, field-encryption-web-library's
+  `FieldRegistry` of every column of the `account` schema (the protection library's tables too): the four above
+  Encrypted on Our Servers (`shown-by-server`; the Email `email-opened-to-send`), an Authenticator Application's
+  secret too (`secret-opened-to-check`), the account keys' wraps and device shares Encrypted End to End, and every
+  other column Not Encrypted with its reason (`link-used-by-server`, `time-used-by-server`, `number-used-by-server`,
+  `hash-one-way`, `application-setting`, `public-key`, `passkey-identifier`, `salt-not-secret`, `system-record`), for
+  the Encryption area and the privacy policy. A test checks it lists every column the migrations make.
 
 ## Authentication
 
@@ -383,17 +438,18 @@ accessId }`).
 ## The account
 
 - `/account-name`: `checkAccountName(name)` (1–50 characters, `ACCOUNT_NAME_MAXIMUM_LENGTH`). `/account-name-set`:
-  `setAccountName(database, { accountId, name })`.
+  `setAccountName(database, { keyring, accountId, name })`.
 - `/identifier`: `checkIdentifier(value)`, `identifierKey(value)`, `IDENTIFIER_MAXIMUM_LENGTH` (letters, digits, single
   `-`, `_` or `.` between them, 1–50). `/identifier-availability`: `identifierStatus`, `identifierAvailability(database,
-{ value, accountId?, contactIds? })` → `{ available: true }` or `{ available: false, reason: "invalid" | "taken" |
-"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-set` `setAccountIdentifier(database, { accountId,
+{ keyring, value, accountId?, contactIds? })` → `{ available: true }` or `{ available: false, reason: "invalid" | "taken" |
+"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-set` `setAccountIdentifier(database, { keyring, accountId,
 value })` (any time, a Ban too: every issued Punishment on the old Identifier moves to the new one, and the old one
   goes).
-- `/account-create`: `createAccount(database, { name, identifier, contactId, applicationIdentifier? })`.
-  `/account-read`: `readAccount(database, { accountId })` → Name, Identifier, Emails.
+- `/account-create`: `createAccount(database, { keyring, name, identifier, contactId, applicationIdentifier? })`.
+  `/account-read`: `readAccount(database, { keyring, accountId })` → Name, Identifier, creation date.
 - `/email-address` `normalizeEmail(address)`; `/email-hint` `hintEmail(address)` (`a•••@g•••.com`);
-  `/email-contact` `findEmailContact`, `findOrCreateEmailContact`; `/contact-link` `linkContact(database, { accountId,
+  `/email-contact` `findEmailContact(database, keyring, address)`, `findOrCreateEmailContact(database, keyring, address)`
+  (by the Email's blind index); `/contact-link` `linkContact(database, { accountId,
 contactId, required? })`.
 - `/contact-add`: `requestContactAdd(server, { accountId, address, clientAddress, solution })`,
   `confirmContactAdd(server, { accountId, contactId, code, required?, clientAddress })` (the code and the account's
@@ -403,7 +459,7 @@ contactId, required? })`.
   `accountLanguage(server, { accountId })`, `setAccountLanguage(server, { accountId, language })` → `{ changed: true }`
   or refused `language-unsupported`, `contactLanguage(server, { contactId, requested? })`. `/contact-remove`: `removeContact(database, { accountId, contactId })`
   (never the last Email).
-- `/authentication-method`: `listAuthenticationMethods(database, { accountId })`. `/authentication-method-require`:
+- `/authentication-method`: `listAuthenticationMethods(database, { keyring, accountId })`. `/authentication-method-require`:
   `setAuthenticationMethodRequired(database, { accountId, authenticationMethodId, required })`.
 - `/authenticator-application-set-up`: `startAuthenticatorApplication(server, { accountId, issuer })` → `{ ticket, uri,
 secret }` (the secret lives only in the sealed ticket until confirmed), `confirmAuthenticatorApplication(server, {
@@ -631,9 +687,14 @@ roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/emai
 sender, from, design, siteAddress, logos? })` → `ContactChannel { send, communicate }`; Communications: `contact-added`,
 `inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`).
 
-For unit tests only (never a deployment): `/test-database` `createTestAccountDatabase()`, `/test-server`
+For unit tests only (never a deployment): `/test-database` `createTestAccountDatabase()` (encrypted with
+`TEST_FIELD_KEYRING`, field-encryption-web-library's fixed public test keys, which `/test-server`'s server and
+`createTestAccount` use too), `/test-plain-database` `createPlainTestAccountDatabase()` and
+`createPlainTestAccount(database, identifier)` (a database and an account as they were before `0020-field-encryption`,
+for testing migrations over existing data; type `PlainAccountServerDatabase`), `/test-stored-value` `readTestNames`,
+`readTestIdentifiers`, `readTestEmails`, `readTestStatements` (every stored value of a column, opened, sorted), `/test-server`
 `createTestServer()` → `{ server, codes, communications, close }` (Application `example` on `development`), `/test-account`
-`createTestAccount(database, identifier)`, `/test-application` `createTestApplication(database, ownerAccountId)`,
+`createTestAccount(database, identifier, { keyring? })`, `/test-application` `createTestApplication(database, ownerAccountId)`,
 `/test-application` `createTestAction(database, { applicationId, identifier, ways?, requiring? })`, `/test-rule`
 `createTestRule(database, { applicationId, identifier, punishment?, seconds? })` (the Punishment and its same-named Role
 made when missing), `issueTestPunishment`, `/test-file`

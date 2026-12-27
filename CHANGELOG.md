@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.33.0
+
+Field encryption: account.name, identifier.value, email.address and punishment_review.statement are stored encrypted (0020-field-encryption, a code migration run with the server's field keyring; blind indexes for Identifier and Email lookups and uniqueness). AccountServer takes a keyring (readFieldKeyring: FIELD_ENCRYPTION_KEYS, FIELD_INDEX_KEY); migrateAccountSystem(database, { keyring }) refuses without one; every function reading or writing these columns takes the keyring. New: the four field modules, account-field-encrypt, account-field-decrypt (the tested way back), account-field-registry, test-plain-database, test-stored-value.
+
 ## 0.32.0
 
 Passkeys with the PRF extension and the account's end-to-end keys, server side: migration 0019-passkey-and-account-key (passkey as a Device type, PRF and transports as presence tables, account keys per generation with recovery and passkey wraps, Access device shares and public keys, single-use WebAuthn challenges), registration and sign-in verification with @simplewebauthn/server, passkey list and delete, account key create, read, wrap add and delete, recovery set, public key lookup by Identifier, artificial-intelligence Access keys, device shares, a browser helper keeping the PRF output in the browser, and software-authenticator test helpers. Not yet wired into the sign-in flow or any screen.

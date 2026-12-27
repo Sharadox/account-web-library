@@ -1,3 +1,5 @@
+import { encryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -14,7 +16,7 @@ afterEach(() => memory.close());
 const orphanUnderPunishment = async (ownerId: string, value: string, contactId?: string) => {
   const identifier = await memory.database
     .insertInto("identifier")
-    .values({ value })
+    .values(await encryptIdentifierValue(keyring, value))
     .returning("id")
     .executeTakeFirstOrThrow();
   const application = await memory.database
@@ -38,16 +40,16 @@ const orphanUnderPunishment = async (ownerId: string, value: string, contactId?:
 
 test("free, invalid, taken by another account, or the account's own", async () => {
   const ana = await createTestAccount(memory.database, "Ana");
-  expect(await identifierAvailability(memory.database, { value: "bea" })).toEqual({ available: true });
-  expect(await identifierAvailability(memory.database, { value: "a--b" })).toEqual({
+  expect(await identifierAvailability(memory.database, { keyring, value: "bea" })).toEqual({ available: true });
+  expect(await identifierAvailability(memory.database, { keyring, value: "a--b" })).toEqual({
     available: false,
     reason: "invalid",
   });
-  expect(await identifierAvailability(memory.database, { value: "ANA" })).toEqual({
+  expect(await identifierAvailability(memory.database, { keyring, value: "ANA" })).toEqual({
     available: false,
     reason: "taken",
   });
-  expect(await identifierAvailability(memory.database, { value: "ANA", accountId: ana.accountId })).toEqual({
+  expect(await identifierAvailability(memory.database, { keyring, value: "ANA", accountId: ana.accountId })).toEqual({
     available: true,
   });
 });
@@ -55,24 +57,29 @@ test("free, invalid, taken by another account, or the account's own", async () =
 test("an Identifier without an account is free, unless an active Punishment of someone else holds it", async () => {
   const owner = await createTestAccount(memory.database, "owner");
   const ana = await createTestAccount(memory.database, "ana");
-  await memory.database.insertInto("identifier").values({ value: "left" }).execute();
-  expect(await identifierAvailability(memory.database, { value: "Left" })).toEqual({ available: true });
+  await memory.database
+    .insertInto("identifier")
+    .values(await encryptIdentifierValue(keyring, "left"))
+    .execute();
+  expect(await identifierAvailability(memory.database, { keyring, value: "Left" })).toEqual({ available: true });
   await orphanUnderPunishment(owner.accountId, "held");
-  expect(await identifierAvailability(memory.database, { value: "held", now: 5_000 })).toEqual({
+  expect(await identifierAvailability(memory.database, { keyring, value: "held", now: 5_000 })).toEqual({
     available: false,
     reason: "punishment",
   });
   // Once the Punishment ended, it is free again.
-  expect(await identifierAvailability(memory.database, { value: "held", now: 20_000 })).toEqual({ available: true });
+  expect(await identifierAvailability(memory.database, { keyring, value: "held", now: 20_000 })).toEqual({
+    available: true,
+  });
   // The person the Punishment is also attached to (by a Contact) may take it back.
   await orphanUnderPunishment(owner.accountId, "mine", ana.contactId);
   expect(
-    await identifierAvailability(memory.database, { value: "mine", contactIds: [ana.contactId], now: 5_000 }),
+    await identifierAvailability(memory.database, { keyring, value: "mine", contactIds: [ana.contactId], now: 5_000 }),
   ).toEqual({
     available: true,
   });
   expect(
-    await identifierAvailability(memory.database, { value: "mine", accountId: ana.accountId, now: 5_000 }),
+    await identifierAvailability(memory.database, { keyring, value: "mine", accountId: ana.accountId, now: 5_000 }),
   ).toEqual({
     available: true,
   });

@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { decodeBase32 } from "@sharadox/account-web-library/base-32";
 import {
@@ -41,7 +42,7 @@ test("a new secret to scan or type, kept nowhere until a right code turns it on"
     now: 0,
   });
   expect(added).toEqual({ added: true, authenticationMethodId: expect.any(String) });
-  const methods = (await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId })).items;
+  const methods = (await listAuthenticationMethods(test_.server.database, { keyring, accountId: ana.accountId })).items;
   expect(methods.find(({ type }) => type === "authenticator-application")).toMatchObject({
     type: "authenticator-application",
     required: true,

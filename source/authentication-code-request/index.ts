@@ -49,7 +49,7 @@ export async function requestAuthenticationCode(
   } else {
     const contact =
       subject.type === "identifying-email"
-        ? await findOrCreateEmailContact(server.database, subject.address)
+        ? await findOrCreateEmailContact(server.database, server.keyring, subject.address)
         : {
             contactId: (subject.method as { contactId: string }).contactId,
             address: (subject.method as { address: string }).address,

@@ -1,3 +1,5 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { decryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { AuthenticationMethod } from "@sharadox/account-web-library/authentication-method/type";
@@ -10,11 +12,16 @@ import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
  * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
- * const methods = await listAuthenticationMethods(database, { accountId });
+ * const methods = await listAuthenticationMethods(database, { keyring, accountId });
  */
 export async function listAuthenticationMethods(
   database: Kysely<AccountDatabase>,
-  { accountId, type, ...page }: { accountId: string; type?: AuthenticationMethod["type"] } & PageInput,
+  {
+    keyring,
+    accountId,
+    type,
+    ...page
+  }: { keyring: FieldKeyring; accountId: string; type?: AuthenticationMethod["type"] } & PageInput,
 ): Promise<Page<AuthenticationMethod>> {
   let query = database
     .selectFrom("authentication_method")
@@ -35,10 +42,10 @@ export async function listAuthenticationMethods(
       "authentication_method.id",
       "authentication_method.created_at",
       "email.contact_id",
-      "email.address",
+      "email.address_ciphertext",
     ])
     .where("authentication_method.account_id", "=", accountId);
-  if (type !== undefined) query = query.where("email.address", type === "email" ? "is not" : "is", null);
+  if (type !== undefined) query = query.where("email.address_ciphertext", type === "email" ? "is not" : "is", null);
   const { items: rows, nextCursor } = await readPage(
     query,
     [
@@ -47,17 +54,19 @@ export async function listAuthenticationMethods(
     ],
     page,
   );
-  const items = rows.map((row): AuthenticationMethod =>
-    row.contact_id !== null && row.address !== null
-      ? {
-          id: row.id,
-          type: "email",
-          contactId: row.contact_id,
-          address: row.address,
-          required: row.required,
-          createdAt: row.created_at,
-        }
-      : { id: row.id, type: "authenticator-application", required: row.required, createdAt: row.created_at },
+  const items = await Promise.all(
+    rows.map(async (row): Promise<AuthenticationMethod> =>
+      row.contact_id !== null && row.address_ciphertext !== null
+        ? {
+            id: row.id,
+            type: "email",
+            contactId: row.contact_id,
+            address: await decryptEmailAddress(keyring, row.address_ciphertext),
+            required: row.required,
+            createdAt: row.created_at,
+          }
+        : { id: row.id, type: "authenticator-application", required: row.required, createdAt: row.created_at },
+    ),
   );
   return { items, nextCursor };
 }

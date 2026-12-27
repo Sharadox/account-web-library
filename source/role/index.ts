@@ -1,3 +1,6 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { decryptAccountName } from "@sharadox/account-web-library/account-name-field";
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
 import { sql, type Kysely } from "kysely";
 import { identifierConflict, identifierIs } from "@sharadox/account-web-library/identifier-match";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -445,11 +448,17 @@ export async function listApplicationRoles(
  * Name and Identifier: for the Application's owner only (undefined for anyone else; an unknown Role has none).
  *
  * @example
- * const members = await listRoleMembers(database, { actorAccountId, applicationId, roleIdentifier: "staff" });
+ * const members = await listRoleMembers(database, { keyring, actorAccountId, applicationId, roleIdentifier: "staff" });
  */
 export async function listRoleMembers(
   database: Kysely<AccountDatabase>,
-  { roleIdentifier, cursor, limit, ...actor }: ApplicationActor & { roleIdentifier: string } & PageInput,
+  {
+    keyring,
+    roleIdentifier,
+    cursor,
+    limit,
+    ...actor
+  }: ApplicationActor & { keyring: FieldKeyring; roleIdentifier: string } & PageInput,
 ): Promise<Page<RoleMember> | undefined> {
   if (!(await owns(database, actor))) return undefined;
   const query = database
@@ -458,7 +467,7 @@ export async function listRoleMembers(
     .innerJoin("account", "account.id", "account_role.account_id")
     .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select(["account.id as account_id", "account.name", "identifier.value as identifier"])
+    .select(["account.id as account_id", "account.name_ciphertext", "identifier.value_ciphertext"])
     .where("role.application_id", "=", actor.applicationId)
     .where(identifierIs("role.identifier", roleIdentifier));
   const { items, nextCursor } = await readPage(
@@ -467,7 +476,13 @@ export async function listRoleMembers(
     { cursor, limit },
   );
   return {
-    items: items.map(({ account_id, name, identifier }) => ({ accountId: account_id, name, identifier })),
+    items: await Promise.all(
+      items.map(async ({ account_id, name_ciphertext, value_ciphertext }) => ({
+        accountId: account_id,
+        name: await decryptAccountName(keyring, name_ciphertext),
+        identifier: await decryptIdentifierValue(keyring, value_ciphertext),
+      })),
+    ),
     nextCursor,
   };
 }

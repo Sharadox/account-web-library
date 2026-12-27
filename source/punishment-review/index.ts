@@ -1,3 +1,9 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
+import {
+  decryptPunishmentReviewStatement,
+  encryptPunishmentReviewStatement,
+} from "@sharadox/account-web-library/punishment-review-statement-field";
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { activeIssuedPunishments } from "@sharadox/account-web-library/punishment-list";
@@ -19,16 +25,17 @@ export { PUNISHMENT_REVIEW_LIMIT, PUNISHMENT_REVIEW_STATEMENT_MAXIMUM_LENGTH };
  * trimmed); at most two per Punishment (the database refuses a third too, should two arrive at once).
  *
  * @example
- * await requestPunishmentReview(database, { accountId, issuedPunishmentId, statement: "It was someone else." });
+ * await requestPunishmentReview(database, { keyring, accountId, issuedPunishmentId, statement: "It was someone else." });
  */
 export async function requestPunishmentReview(
   database: Kysely<AccountDatabase>,
   {
+    keyring,
     accountId,
     issuedPunishmentId,
     statement,
     now = Date.now(),
-  }: { accountId: string; issuedPunishmentId: string; statement: string; now?: number },
+  }: { keyring: FieldKeyring; accountId: string; issuedPunishmentId: string; statement: string; now?: number },
 ): Promise<PunishmentReviewRequest> {
   const punishment = (await activeIssuedPunishments(database, { accountId, now })).find(
     (active) => active.issuedPunishmentId === issuedPunishmentId,
@@ -40,7 +47,11 @@ export async function requestPunishmentReview(
   if (punishment.reviewCount >= PUNISHMENT_REVIEW_LIMIT) return { requested: false, reason: "limit" };
   const review = await database
     .insertInto("punishment_review")
-    .values({ issued_punishment_id: issuedPunishmentId, statement: text, created_at: new Date(now) })
+    .values({
+      issued_punishment_id: issuedPunishmentId,
+      statement_ciphertext: await encryptPunishmentReviewStatement(keyring, text),
+      created_at: new Date(now),
+    })
     .returning("id")
     .executeTakeFirstOrThrow();
   return { requested: true, punishmentReviewId: review.id };
@@ -51,11 +62,11 @@ export async function requestPunishmentReview(
  * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
- * const reviews = await listPunishmentReviews(database, { actorAccountId });
+ * const reviews = await listPunishmentReviews(database, { keyring, actorAccountId });
  */
 export async function listPunishmentReviews(
   database: Kysely<AccountDatabase>,
-  { actorAccountId, ...page }: { actorAccountId: string } & PageInput,
+  { keyring, actorAccountId, ...page }: { keyring: FieldKeyring; actorAccountId: string } & PageInput,
 ): Promise<Page<PunishmentReviewSummary>> {
   const query = database
     .selectFrom("punishment_review")
@@ -67,7 +78,7 @@ export async function listPunishmentReviews(
     .select((expression) => [
       "punishment_review.id",
       "punishment_review.issued_punishment_id",
-      "punishment_review.statement",
+      "punishment_review.statement_ciphertext",
       "punishment_review.created_at",
       "application.identifier as application_identifier",
       "punishment.identifier as punishment_identifier",
@@ -76,7 +87,7 @@ export async function listPunishmentReviews(
       expression
         .selectFrom("issued_punishment_identifier")
         .innerJoin("identifier", "identifier.id", "issued_punishment_identifier.identifier_id")
-        .select("identifier.value")
+        .select("identifier.value_ciphertext")
         .whereRef("issued_punishment_identifier.issued_punishment_id", "=", "issued_punishment.id")
         .limit(1)
         .as("identifier"),
@@ -91,16 +102,18 @@ export async function listPunishmentReviews(
     ],
     page,
   );
-  const items = rows.map((row) => ({
-    id: row.id,
-    issuedPunishmentId: row.issued_punishment_id,
-    applicationIdentifier: row.application_identifier,
-    punishmentIdentifier: row.punishment_identifier,
-    ruleIdentifier: row.rule_identifier,
-    identifier: row.identifier,
-    statement: row.statement,
-    createdAt: row.created_at,
-    decision: row.decided_at === null ? null : { outcome: "upheld" as const, decidedAt: row.decided_at },
-  }));
+  const items = await Promise.all(
+    rows.map(async (row) => ({
+      id: row.id,
+      issuedPunishmentId: row.issued_punishment_id,
+      applicationIdentifier: row.application_identifier,
+      punishmentIdentifier: row.punishment_identifier,
+      ruleIdentifier: row.rule_identifier,
+      identifier: row.identifier === null ? null : await decryptIdentifierValue(keyring, row.identifier),
+      statement: await decryptPunishmentReviewStatement(keyring, row.statement_ciphertext),
+      createdAt: row.created_at,
+      decision: row.decided_at === null ? null : { outcome: "upheld" as const, decidedAt: row.decided_at },
+    })),
+  );
   return { items, nextCursor };
 }

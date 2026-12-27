@@ -6,6 +6,7 @@ import { checkAccountName } from "@sharadox/account-web-library/account-name";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { claimIdentifier } from "@sharadox/account-web-library/identifier-claim";
+import { encryptAccountName } from "@sharadox/account-web-library/account-name-field";
 
 /** Thrown inside the transaction to undo it, carrying the reason to answer with. */
 class Refusal extends Error {
@@ -23,11 +24,11 @@ class Refusal extends Error {
  * Authentication flow calls it once the Contact's code was proven and a valid Name and Identifier were given.
  *
  * @example
- * const result = await createAccount(database, { name: "Ana", identifier: "ana", contactId, applicationIdentifier: "shop" });
+ * const result = await createAccount(database, { keyring, name: "Ana", identifier: "ana", contactId, applicationIdentifier: "shop" });
  */
 export async function createAccount(
   database: Kysely<AccountDatabase>,
-  { name, identifier, contactId, applicationIdentifier, now = Date.now() }: AccountCreate,
+  { keyring, name, identifier, contactId, applicationIdentifier, now = Date.now() }: AccountCreate,
 ): Promise<AccountCreateResult> {
   const checked = checkAccountName(name);
   if (!checked.valid) return { created: false, reason: "name" };
@@ -35,12 +36,12 @@ export async function createAccount(
     return await inTransaction(database, async (transaction): Promise<AccountCreateResult> => {
       const account = await transaction
         .insertInto("account")
-        .values({ name: checked.name, created_at: new Date(now) })
+        .values({ name_ciphertext: await encryptAccountName(keyring, checked.name), created_at: new Date(now) })
         .returning("id")
         .executeTakeFirstOrThrow();
       const link = await linkContact(transaction, { accountId: account.id, contactId });
       if (!link.linked) throw new Refusal("contact-taken");
-      const claim = await claimIdentifier(transaction, { value: identifier, contactIds: [contactId], now });
+      const claim = await claimIdentifier(transaction, { keyring, value: identifier, contactIds: [contactId], now });
       if (!claim.claimed) throw new Refusal(`identifier-${claim.reason}`);
       await transaction
         .insertInto("account_identifier")

@@ -62,7 +62,7 @@ export async function proveAuthenticationMethod(
     );
     return { status: "refused", reason: attempt.allowed ? "incorrect" : "none" };
   } else if (subject.type === "identifying-email") {
-    const contact = await findEmailContact(server.database, subject.address);
+    const contact = await findEmailContact(server.database, server.keyring, subject.address);
     if (!contact) return { status: "refused", reason: "none" };
     const verification = await verifyAuthenticationCode(server.database, {
       contactId: contact.contactId,

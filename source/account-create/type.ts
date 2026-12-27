@@ -1,5 +1,9 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+
 /** What a new account is made of. */
 export interface AccountCreate {
+  /** The server's field keyring: the Name, Identifier and Email are stored encrypted. */
+  keyring: FieldKeyring;
   name: string;
   identifier: string;
   /** The proven Contact (its Authentication Code), the account's first Contact Authentication Method. */

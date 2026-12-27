@@ -1,3 +1,5 @@
+import { readTestEmails, readTestIdentifiers, readTestNames } from "@sharadox/account-web-library/test-stored-value";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { deleteAccount } from "@sharadox/account-web-library/account-delete";
 import { setAvatar } from "@sharadox/account-web-library/avatar-set";
@@ -27,11 +29,9 @@ test("deletes the Avatar's object and rows, then the account, its Identifier and
   expect(await deleteAccount(test_.server, { accountId: ana.accountId })).toEqual({ deleted: true });
   expect(test_.server.fileStorage.objects.size).toBe(0);
   expect(await test_.server.database.selectFrom("file").select("id").execute()).toEqual([]);
-  expect(await test_.server.database.selectFrom("account").select("name").execute()).toEqual([{ name: "owner" }]);
-  expect(await test_.server.database.selectFrom("identifier").select("value").execute()).toEqual([{ value: "owner" }]);
-  expect(await test_.server.database.selectFrom("email").select("address").execute()).toEqual([
-    { address: "owner@example.com" },
-  ]);
+  expect(await readTestNames(test_.server.database)).toEqual(["owner"]);
+  expect(await readTestIdentifiers(test_.server.database)).toEqual(["owner"]);
+  expect(await readTestEmails(test_.server.database)).toEqual(["owner@example.com"]);
 });
 
 test("an Identifier or Contact with a Punishment stays, so deleting the account doesn't escape it", async () => {
@@ -42,7 +42,7 @@ test("an Identifier or Contact with a Punishment stays, so deleting the account 
     .returning("id")
     .executeTakeFirstOrThrow();
   const ana = await createTestAccount(test_.server.database, "ana");
-  const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
+  const second = await findOrCreateEmailContact(test_.server.database, keyring, "second@example.com");
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId });
   const rule = await createTestRule(test_.server.database, {
     applicationId: application.id,
@@ -55,14 +55,8 @@ test("an Identifier or Contact with a Punishment stays, so deleting the account 
     contactIds: [ana.contactId],
   });
   expect(await deleteAccount(test_.server, { accountId: ana.accountId })).toEqual({ deleted: true });
-  expect(await test_.server.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
-    { value: "ana" },
-    { value: "owner" },
-  ]);
-  expect(await test_.server.database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
-    { address: "ana@example.com" },
-    { address: "owner@example.com" },
-  ]);
+  expect(await readTestIdentifiers(test_.server.database)).toEqual(["ana", "owner"]);
+  expect(await readTestEmails(test_.server.database)).toEqual(["ana@example.com", "owner@example.com"]);
 });
 
 test("deletes every Application it owns with everything in them, their files' objects first", async () => {
@@ -101,10 +95,7 @@ test("deletes every Application it owns with everything in them, their files' ob
     { identifier: "example" },
   ]);
   expect(await server.database.selectFrom("punishment").select("id").execute()).toEqual([]);
-  expect(await server.database.selectFrom("account").select("name").orderBy("name").execute()).toEqual([
-    { name: "ana" },
-    { name: "bea" },
-  ]);
+  expect(await readTestNames(server.database)).toEqual(["ana", "bea"]);
 });
 
 test("stops when an object can't be deleted, keeping the account", async () => {
@@ -133,10 +124,7 @@ test("stops when an object can't be deleted, keeping the account", async () => {
     deleted: false,
     reason: "file-storage",
   });
-  expect(await server.database.selectFrom("account").select("name").orderBy("name").execute()).toEqual([
-    { name: "ana" },
-    { name: "owner" },
-  ]);
+  expect(await readTestNames(server.database)).toEqual(["ana", "owner"]);
 });
 
 test("refuses an account that doesn't exist", async () => {

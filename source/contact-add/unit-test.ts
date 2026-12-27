@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { confirmContactAdd, requestContactAdd } from "@sharadox/account-web-library/contact-add";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
@@ -72,7 +73,7 @@ test("an Email joins the account once its code is proven, and the account's othe
       })
     ).items,
   ).toEqual([expect.objectContaining({ identifier: "contact-added" })]);
-  const methods = (await listAuthenticationMethods(test_.server.database, { accountId: ana.accountId })).items;
+  const methods = (await listAuthenticationMethods(test_.server.database, { keyring, accountId: ana.accountId })).items;
   expect(methods.map((method) => (method.type === "email" ? [method.address, method.required] : []))).toEqual([
     ["ana@example.com", false],
     ["new@example.com", true],

@@ -383,6 +383,7 @@ export async function setUpSubApplication(
     if (server.application.branch !== "index")
       for (const account of previewAccounts) {
         const accountId = await findOrCreatePreparedAccount(transaction, {
+          keyring: server.keyring,
           account,
           what: `the preview account "${account.identifier}"`,
           applicationIdentifier: parentIdentifier,

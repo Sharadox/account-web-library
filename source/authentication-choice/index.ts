@@ -86,7 +86,10 @@ export async function authenticationChoices(
     }
     const key = decoyKey(server, (identification as { value: string }).value);
     // The same work as for a real account, so the answer takes as long.
-    await listAuthenticationMethods(server.database, { accountId: "00000000-0000-7000-8000-000000000000" });
+    await listAuthenticationMethods(server.database, {
+      keyring: server.keyring,
+      accountId: "00000000-0000-7000-8000-000000000000",
+    });
     const bytes = keyed(server, "authentication-decoy-hint", key);
     const made = `${String.fromCharCode(97 + (bytes[0]! % 26))}x@${DECOY_DOMAINS[bytes[1]! % DECOY_DOMAINS.length]}`;
     return {
@@ -106,7 +109,9 @@ export async function authenticationChoices(
   }
   // Every method at once: confirming it's you lists them all.
   const { accountId } = state;
-  const methods = await readEveryPage((page) => listAuthenticationMethods(server.database, { accountId, ...page }));
+  const methods = await readEveryPage((page) =>
+    listAuthenticationMethods(server.database, { keyring: server.keyring, accountId, ...page }),
+  );
   const signedIn = state.purpose === "action";
   const identifying = identification.type === "email" ? identification.address : undefined;
   const choices = methods.map((method) => {

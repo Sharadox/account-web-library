@@ -1,3 +1,5 @@
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { sql } from "kysely";
 import { recordActivity } from "@sharadox/account-web-library/account-activity";
@@ -36,7 +38,7 @@ const idle = async (identifier: string, activeOn: string) => {
 const warnings = async () => {
   const found: string[] = [];
   for (const { table, monthsBeforeDeletion } of INACTIVITY_WARNING_STAGES)
-    for (const { value } of await context.server.database
+    for (const { value_ciphertext } of await context.server.database
       .selectFrom(table)
       .innerJoin(
         "account_identifier",
@@ -44,9 +46,9 @@ const warnings = async () => {
         `${table}.account_id` as "inactivity_warning_one_month.account_id",
       )
       .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-      .select("identifier.value")
+      .select("identifier.value_ciphertext")
       .execute())
-      found.push(`${value}:${monthsBeforeDeletion}`);
+      found.push(`${await decryptIdentifierValue(keyring, value_ciphertext)}:${monthsBeforeDeletion}`);
   return found.sort();
 };
 
@@ -72,7 +74,7 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   await joinTestApplication(server.database, { accountId: quiet, applicationId });
   await disableCommunication(server.database, { ...off, type: "application", applicationId });
   await disableCommunication(server.database, { ...off, type: "contact", contactId: quietAccount.contactId });
-  const second = await findOrCreateEmailContact(server.database, "six-too@example.com");
+  const second = await findOrCreateEmailContact(server.database, keyring, "six-too@example.com");
   await linkContact(server.database, { accountId: six, contactId: second.contactId });
   // Each account in its own language: "six" chose European Portuguese, the others none (English).
   server.application = { ...server.application, languages: ["pt"] };
@@ -85,25 +87,31 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   });
   expect(await server.database.selectFrom("account").select("id").where("id", "=", gone).execute()).toEqual([]);
   expect(await warnings()).toEqual(["one:1", "one:3", "one:6", "quiet:6", "six:6", "three:3", "three:6"]);
-  // Account by account, in the order they were created; the most urgent warning only.
+  // Account by account, in the order they were created, each account's Emails in the order they were added (the
+  // database can't sort encrypted addresses); the most urgent warning only.
   expect(communications.map(({ address, language, content }) => ({ address, language, ...content }))).toEqual(
     [
-      { address: "six-too@example.com", language: "pt", monthsLeft: 6, deletionOn: "2030-12-15" },
       { address: "six@example.com", language: "pt", monthsLeft: 6, deletionOn: "2030-12-15" },
+      { address: "six-too@example.com", language: "pt", monthsLeft: 6, deletionOn: "2030-12-15" },
       { address: "three@example.com", language: "en", monthsLeft: 3, deletionOn: "2030-09-15" },
       { address: "one@example.com", language: "en", monthsLeft: 1, deletionOn: "2030-07-01" },
     ].map((expected) => ({ ...expected, type: "inactivity-warning" })),
   );
   // And in the bell of each warned account but "quiet".
   expect(
-    await server.database
-      .selectFrom("application_communication")
-      .innerJoin("account_identifier", "account_identifier.account_id", "application_communication.account_id")
-      .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-      .select("identifier.value")
-      .orderBy("identifier.value")
-      .execute(),
-  ).toEqual([{ value: "one" }, { value: "six" }, { value: "three" }]);
+    (
+      await Promise.all(
+        (
+          await server.database
+            .selectFrom("application_communication")
+            .innerJoin("account_identifier", "account_identifier.account_id", "application_communication.account_id")
+            .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
+            .select("identifier.value_ciphertext")
+            .execute()
+        ).map(({ value_ciphertext }) => decryptIdentifierValue(keyring, value_ciphertext)),
+      )
+    ).sort(),
+  ).toEqual(["one", "six", "three"]);
   // Each warning once, whatever runs again.
   communications.length = 0;
   expect(await handleInactiveAccounts(server, { now: JUNE_FIFTEENTH_2030 + 86_400_000 })).toEqual({
@@ -125,7 +133,7 @@ test("warns 6, 3 and 1 months before, each once, and deletes accounts idle for t
   expect(
     await disableCommunicationFromLink(server, { ticket: toSix!.disablingTicket!, now: Date.UTC(2030, 8, 15) }),
   ).toEqual({ disabled: true, identifier: "inactivity-warning" });
-  const sixContact = await findOrCreateEmailContact(server.database, "six@example.com");
+  const sixContact = await findOrCreateEmailContact(server.database, keyring, "six@example.com");
   const sixWarning = { accountId: six, identifier: "inactivity-warning" };
   expect(
     await isCommunicationEnabled(server.database, { ...sixWarning, type: "contact", contactId: sixContact.contactId }),

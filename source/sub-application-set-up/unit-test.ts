@@ -1,3 +1,5 @@
+import { emailAddressIndex } from "@sharadox/account-web-library/email-address-field";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { createAccess } from "@sharadox/account-web-library/access-create";
@@ -89,7 +91,7 @@ test("sets up a sub-Application owned by its parent's owner: its Actions, Roles,
     .selectFrom("account_contact")
     .innerJoin("email", "email.contact_id", "account_contact.contact_id")
     .select("account_contact.account_id")
-    .where("email.address", "=", "administration+upholsterer@sharadox.com")
+    .where("email.address_index", "=", await emailAddressIndex(keyring, "administration+upholsterer@sharadox.com"))
     .executeTakeFirstOrThrow();
   expect(await rolesOf(upholsterer)).toEqual(["example.index", "platform.platform-index", "platform.upholsterer"]);
   // The Roles permit what they declare, nothing more.
@@ -148,7 +150,7 @@ test("running it again changes nothing; a changed declaration changes what it de
       .selectFrom("account_contact")
       .innerJoin("email", "email.contact_id", "account_contact.contact_id")
       .select("account_contact.account_id")
-      .where("email.address", "=", "administration+upholsterer@sharadox.com")
+      .where("email.address_index", "=", await emailAddressIndex(keyring, "administration+upholsterer@sharadox.com"))
       .executeTakeFirstOrThrow()
   ).account_id;
   expect(await signedIn(upholsterer, "job", "write")).toEqual({ allowed: false, reason: "authorization" });
@@ -177,8 +179,8 @@ test("preview accounts only off production; an account made later gets the Index
   expect(
     await database
       .selectFrom("email")
-      .select("address")
-      .where("address", "=", "administration+upholsterer@sharadox.com")
+      .select("id")
+      .where("address_index", "=", await emailAddressIndex(keyring, "administration+upholsterer@sharadox.com"))
       .execute(),
   ).toEqual([]);
   // Nothing declared yet but itself.
@@ -191,8 +193,9 @@ test("preview accounts only off production; an account made later gets the Index
       roles: [],
     }),
   ).toEqual({ applicationId: expect.any(String) });
-  const { contactId } = await findOrCreateEmailContact(database, "later@example.com");
+  const { contactId } = await findOrCreateEmailContact(database, keyring, "later@example.com");
   const later = await createAccount(database, {
+    keyring,
     name: "Later",
     identifier: "later",
     contactId,
@@ -256,7 +259,11 @@ test("refuses what it can't set up", async () => {
   ).toEqual({ applicationId: expect.any(String) });
   // Nothing half set up: a refusal leaves no trace of the declaration that failed.
   expect(
-    await database.selectFrom("email").select("address").where("address", "=", "ana@example.com").execute(),
+    await database
+      .selectFrom("email")
+      .select("id")
+      .where("address_index", "=", await emailAddressIndex(keyring, "ana@example.com"))
+      .execute(),
   ).toEqual([]);
 });
 

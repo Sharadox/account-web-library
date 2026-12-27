@@ -1,5 +1,5 @@
 import { createMemoryFileStorage } from "@sharadox/account-web-library/memory-file-storage";
-import { createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
+import { TEST_FIELD_KEYRING, createTestAccountDatabase } from "@sharadox/account-web-library/test-database";
 import type { CodeDelivery, CommunicationDelivery } from "@sharadox/account-web-library/contact-channel/type";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -26,6 +26,7 @@ export async function createTestServer(): Promise<TestServer> {
       },
       fileStorage: createMemoryFileStorage(),
       secret: TEST_SECRET,
+      keyring: TEST_FIELD_KEYRING,
       application: { identifier: "example", branch: "development" },
       limits: { difficulty: 1 },
     },

@@ -1,3 +1,5 @@
+import { readTestEmails } from "@sharadox/account-web-library/test-stored-value";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -14,15 +16,13 @@ afterEach(() => memory.close());
 
 test("removes a Contact and its method; the Contact itself goes unless a Punishment holds it", async () => {
   const ana = await createTestAccount(memory.database, "ana");
-  const second = await findOrCreateEmailContact(memory.database, "second@example.com");
+  const second = await findOrCreateEmailContact(memory.database, keyring, "second@example.com");
   await linkContact(memory.database, { accountId: ana.accountId, contactId: second.contactId });
   expect(await removeContact(memory.database, { accountId: ana.accountId, contactId: second.contactId })).toEqual({
     removed: true,
   });
-  expect(await memory.database.selectFrom("email").select("address").execute()).toEqual([
-    { address: "ana@example.com" },
-  ]);
-  const third = await findOrCreateEmailContact(memory.database, "third@example.com");
+  expect(await readTestEmails(memory.database)).toEqual(["ana@example.com"]);
+  const third = await findOrCreateEmailContact(memory.database, keyring, "third@example.com");
   await linkContact(memory.database, { accountId: ana.accountId, contactId: third.contactId });
   const application = await memory.database
     .insertInto("application")
@@ -38,10 +38,7 @@ test("removes a Contact and its method; the Contact itself goes unless a Punishm
   expect(await removeContact(memory.database, { accountId: ana.accountId, contactId: third.contactId })).toEqual({
     removed: true,
   });
-  expect(await memory.database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
-    { address: "ana@example.com" },
-    { address: "third@example.com" },
-  ]);
+  expect(await readTestEmails(memory.database)).toEqual(["ana@example.com", "third@example.com"]);
   expect(await memory.database.selectFrom("authentication_method").select("id").execute()).toHaveLength(1);
 });
 

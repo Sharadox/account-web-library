@@ -1,3 +1,5 @@
+import { encryptPunishmentReviewStatement } from "@sharadox/account-web-library/punishment-review-statement-field";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
 import { createAccess } from "@sharadox/account-web-library/access-create";
@@ -21,7 +23,7 @@ const png = await createTestImage("png");
 
 test("a new account: its Name, Identifier, Email and Contact Authentication Method, and nothing else", async () => {
   const ana = await createTestAccount(test_.server.database, "Ana", { now: 1_000 });
-  const exported = await exportAccount(test_.server.database, { accountId: ana.accountId, now: 2_000 });
+  const exported = await exportAccount(test_.server.database, { keyring, accountId: ana.accountId, now: 2_000 });
   expect(exported).toEqual({
     exportedAt: at(2_000),
     account: { name: "Ana", createdAt: at(1_000), lastActiveOn: "1970-01-01" },
@@ -41,7 +43,7 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
   });
   expect(JSON.parse(JSON.stringify(exported))).toEqual(exported);
   expect(
-    await exportAccount(test_.server.database, { accountId: "01900000-0000-7000-8000-000000000000" }),
+    await exportAccount(test_.server.database, { keyring, accountId: "01900000-0000-7000-8000-000000000000" }),
   ).toBeUndefined();
 });
 
@@ -151,8 +153,16 @@ test("everything the model keeps about the account, never a secret or a token", 
   const [first] = await database
     .insertInto("punishment_review")
     .values([
-      { issued_punishment_id: issuedPunishmentId, statement: "It wasn't me.", created_at: new Date(11_000) },
-      { issued_punishment_id: issuedPunishmentId, statement: "Really.", created_at: new Date(12_000) },
+      {
+        issued_punishment_id: issuedPunishmentId,
+        statement_ciphertext: await encryptPunishmentReviewStatement(keyring, "It wasn't me."),
+        created_at: new Date(11_000),
+      },
+      {
+        issued_punishment_id: issuedPunishmentId,
+        statement_ciphertext: await encryptPunishmentReviewStatement(keyring, "Really."),
+        created_at: new Date(12_000),
+      },
     ])
     .returning("id")
     .execute();
@@ -169,7 +179,7 @@ test("everything the model keeps about the account, never a secret or a token", 
   });
 
   await recordActivity(database, { accountId: ana.accountId, now: Date.UTC(2026, 11, 6) });
-  const exported = await exportAccount(database, { accountId: ana.accountId, now: 20_000 });
+  const exported = await exportAccount(database, { keyring, accountId: ana.accountId, now: 20_000 });
   expect(exported).toMatchObject({
     account: { lastActiveOn: "2026-12-06" },
     authenticationMethods: [
@@ -237,6 +247,7 @@ test("what other Applications keep about the account comes in the same download,
   const ana = await createTestAccount(test_.server.database, "Ana", { now: 1_000 });
   const asked: unknown[] = [];
   const exported = await exportAccount(test_.server.database, {
+    keyring,
     accountId: ana.accountId,
     now: 2_000,
     contributions: [
@@ -257,6 +268,7 @@ test("what other Applications keep about the account comes in the same download,
   ]);
   await expect(
     exportAccount(test_.server.database, {
+      keyring,
       accountId: ana.accountId,
       contributions: [{ applicationIdentifier: "platform", read: () => Promise.reject(new Error("down")) }],
     }),
@@ -265,6 +277,7 @@ test("what other Applications keep about the account comes in the same download,
   asked.length = 0;
   expect(
     await exportAccount(test_.server.database, {
+      keyring,
       accountId: "01900000-0000-7000-8000-000000000000",
       contributions: [{ applicationIdentifier: "platform", read: async (question) => asked.push(question) }],
     }),
