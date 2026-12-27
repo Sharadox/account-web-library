@@ -4,6 +4,8 @@ import { createAccessDeviceShare } from "@sharadox/account-web-library/access-de
 import { readAccessDeviceShare } from "@sharadox/account-web-library/access-device-share-read";
 import type { AccountKeyAnswerContext } from "@sharadox/account-web-library/account-key-answer/type";
 import { readAccountKey } from "@sharadox/account-web-library/account-key-read";
+import { may } from "@sharadox/account-web-library/authorization-check";
+import type { Way } from "@sharadox/account-web-library/way/type";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { startPasskeyUnlock } from "@sharadox/account-web-library/passkey-unlock-start";
 import { verifyPasskeyUnlock } from "@sharadox/account-web-library/passkey-unlock-verify";
@@ -35,6 +37,18 @@ export const ACCOUNT_KEY_PATHS: Readonly<Record<string, "GET" | "POST">> = {
   "device-share/read": "GET",
   "passkey/authentication/start": "POST",
   "passkey/authentication/verify": "POST",
+};
+
+/**
+ * The way of the `account-key` Action each path needs, as the Encryption area's screens ask it: reading for reading
+ * and unlocking, creating for keeping a device share.
+ */
+const ACCOUNT_KEY_WAYS: Readonly<Record<string, Way>> = {
+  read: "read",
+  "device-share/create": "create",
+  "device-share/read": "read",
+  "passkey/authentication/start": "read",
+  "passkey/authentication/verify": "read",
 };
 
 const ROUTES: Record<string, (context: Context) => Promise<RouteResult>> = {
@@ -81,7 +95,11 @@ const ROUTES: Record<string, (context: Context) => Promise<RouteResult>> = {
  * caller is `readCallerAccess`'s (a Bearer token, else the session cookie). Refused in order: 401 no Access, 404 no
  * such path, 405 another method (with `Allow`), 400 a bad body; a change (POST) carrying an Origin must come from
  * `origins`, the exact list of the account site's own origin and `productOrigins` on the same branch, and one with the
- * cookie must carry one (403). Only simple requests are needed (GET, or POST with a plain-text JSON body), so no
+ * cookie must carry one (403); then the Access must be allowed the `account-key` Action (`may`, 403 with its reason):
+ * `read` for `read`, `device-share/read` and the passkey routes, `create` for `device-share/create`, in the Access's
+ * own Application (the account site's for its sign-in; the product's for a Bearer token, so a product declares
+ * `account-key` with `create` and `read` for its agents and programs, and an Access narrowed to other Authorizations
+ * gets nothing). Only simple requests are needed (GET, or POST with a plain-text JSON body), so no
  * preflight. Never cached; CORS with credentials for an allowed origin only.
  *
  * @example
@@ -108,5 +126,14 @@ export async function answerAccountKey(request: Request, context: AccountKeyAnsw
   if (!body) return routeResponse(refused("input"), cors);
   if (method === "POST" && (origin === null ? cookie : !origins.includes(origin)))
     return routeResponse(refused("origin"), cors);
+  // The Access's own Application decides: the account site's for its sign-in, the product's for its Bearer tokens.
+  const allowed = await may(server.database, {
+    access,
+    applicationIdentifier: cookie ? context.parentApplicationIdentifier : context.applicationIdentifier,
+    actionIdentifier: "account-key",
+    way: ACCOUNT_KEY_WAYS[name]!,
+    now,
+  });
+  if (!allowed.allowed) return routeResponse(refused(allowed.reason), cors);
   return routeResponse(await ROUTES[name]!({ server, access, body, clientAddress, now }), cors);
 }

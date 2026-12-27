@@ -196,6 +196,7 @@ const ROUTES: Record<string, Route> = {
         return done({
           publicKey: own
             ? {
+                accountId: access.accountId,
                 generation: own.generation,
                 encryptionPublicKey: own.encryptionPublicKey,
                 signingPublicKey: own.signingPublicKey,

@@ -299,6 +299,7 @@ test("the account's keys: create, read, wraps, a new recovery wrap, and public k
     body: {
       result: {
         publicKey: {
+          accountId: ana.accountId,
           generation: 1,
           encryptionPublicKey: TEST_ACCOUNT_KEY.encryptionPublicKey,
           signingPublicKey: TEST_ACCOUNT_KEY.signingPublicKey,
@@ -306,13 +307,38 @@ test("the account's keys: create, read, wraps, a new recovery wrap, and public k
       },
     },
   });
+  const bea = await signInByEmail(test_, "bea@example.com");
   expect(
     await call("account/public-key/read", undefined, {
       method: "GET",
       query: "?identifier=ana",
-      token: (await signInByEmail(test_, "bea@example.com")).token,
+      token: bea.token,
     }),
-  ).toMatchObject({ body: { result: { publicKey: { generation: 1 } } } });
+  ).toMatchObject({ body: { result: { publicKey: { accountId: ana.accountId, generation: 1 } } } });
+  // A product on the same branch resolves an Identifier to the account to share with, as a simple GET with the
+  // browser's cookies: CORS for an origin on the list, refused for any other.
+  const fromProduct = await call("account/public-key/read", undefined, {
+    method: "GET",
+    query: "?identifier=ANA",
+    token: null,
+    cookie: bea.token,
+    origin: ORIGIN,
+  });
+  expect(fromProduct).toMatchObject({
+    status: 200,
+    body: { result: { publicKey: { accountId: ana.accountId, generation: 1 } } },
+  });
+  expect(fromProduct.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+  expect(fromProduct.headers.get("access-control-allow-credentials")).toBe("true");
+  const foreign = await call("account/public-key/read", undefined, {
+    method: "GET",
+    query: "?identifier=ana",
+    token: null,
+    cookie: bea.token,
+    origin: "https://evil.example",
+  });
+  expect(foreign).toMatchObject({ status: 403, body: { reason: "origin" } });
+  expect(foreign.headers.get("access-control-allow-origin")).toBeNull();
   test_.server.limits = { difficulty: 1, publicKeyReadsPerAccount: { capacity: 1, refillPerSecond: 1 / 60 } };
   await call("account/public-key/read", { identifier: "ana" });
   const limited = await call("account/public-key/read", { identifier: "ana" });

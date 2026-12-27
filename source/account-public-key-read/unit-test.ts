@@ -20,6 +20,7 @@ test("gives a signed-in caller the current public keys of the account with an Id
   expect(await readAccountPublicKey(test_.server, { accountId: ana.accountId, identifier: "BEA", now: 0 })).toEqual({
     allowed: true,
     publicKey: {
+      accountId: bea.accountId,
       generation: 1,
       encryptionPublicKey: setup.encryptionPublicKey,
       signingPublicKey: setup.signingPublicKey,

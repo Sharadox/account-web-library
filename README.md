@@ -616,8 +616,17 @@ signingPublicKey, privateKeyCiphertext, recoveryWrappedKey, passkeyWraps: { pass
   `deleteAccountKeyPasskeyWrap(database, { accountId, passkeyId })`. `/account-key-recovery-set`:
   `setAccountKeyRecovery(database, { accountId, wrappedKey })` (the old phrase stops working).
 - `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier, now? })` →
-  `{ allowed: true, publicKey: { generation, encryptionPublicKey, signingPublicKey } | null }` or `{ allowed: false,
-retryAfterSeconds }` (`server.limits.publicKeyReadsPerAccount`, per caller; nobody and no keys look the same).
+  `{ allowed: true, publicKey: { accountId, generation, encryptionPublicKey, signingPublicKey } | null }` or
+  `{ allowed: false, retryAfterSeconds }` (`server.limits.publicKeyReadsPerAccount`, per caller; nobody and no keys
+  look the same). The Identifier is found by its blind index (`identifier.value_index`); `accountId` is the account
+  to share with.
+- `/account-public-key-batch-read`: `readAccountPublicKeysById(database, accountIds)` →
+  `Map<accountId, { accountId, generation, encryptionPublicKey, signingPublicKey }>` (`AccountPublicKeyById`): the
+  current keys of many accounts in one query, the folder servers' `readPublicKeys` for the members a folder already
+  names. Accounts without keys, unknown and malformed ids are left out; at most `ACCOUNT_PUBLIC_KEY_BATCH_MAXIMUM`
+  (500) different ids per call (more throws a `RangeError`). No rate limit (public keys are public, and the ids come
+  from the folder's own members; the limit stays on lookups by Identifier, which could walk them). It returns no
+  Identifier: that column is encrypted, and a folder needs only the id and the keys.
 - `/access-key-set`: `setAccessKey(database, { accessId, encryptionPublicKey, signingPublicKey })` (an
   artificial-intelligence Access only, else `type`), `readAccessKey(database, { accountId, accessId })`.
 - `/access-device-share-create`: `createAccessDeviceShare(server, { accessId, share })` (encrypted with
@@ -669,9 +678,21 @@ parentApplicationIdentifier, clientAddress, now? })`, mounted on the account sit
   serving `ACCOUNT_KEY_PATHS`: `read` (GET: `{ accountId, accessId, key }`), `device-share/create` (POST `{ share }`),
   `device-share/read` (GET), `passkey/authentication/start` (POST `{ passkeyId? }` → `{ options }`) and
   `passkey/authentication/verify` (POST `{ response }` → `{ passkeyId }`). Refused in order 401, 404, 405 (with
-  `Allow`), 400; a POST from an origin off the list, or with the cookie and no Origin, is refused (403); CORS with
+  `Allow`), 400; a POST from an origin off the list, or with the cookie and no Origin, is refused (403); then the
+  Access must be allowed the `account-key` Action (`may`, 403 with its reason): `read` for `read`,
+  `device-share/read` and the passkey routes, `create` for `device-share/create`, in the Access's own Application
+  (the account site's for its session cookie; the product's for a Bearer token of the product, so **a product
+  declares `account-key` with `create` and `read`**, permitted by its Index Role, for its agents' and programs'
+  Accesses; an Access narrowed to other Authorizations, or under a Role prohibiting it, gets nothing). CORS with
   credentials only for a listed origin; answers `private, no-store`. On the account site, `applicationIdentifier` and
   `parentApplicationIdentifier` are both its own Application.
+- **Sharing with someone, from a product's page:** resolve the Identifier the person typed to the account to share
+  with through the account site's `GET /api/account/public-key/read?identifier=<identifier>` on the same branch,
+  with the browser's cookies (`fetch(url, { credentials: "include" })`: a simple request, no preflight; the product's
+  origin is in `origins`, so it gets CORS; any other origin with the cookie is refused, 403). The answer is
+  `{ status: "done", result: { publicKey: { accountId, generation, encryptionPublicKey, signingPublicKey } | null } }`
+  (null: nobody has that Identifier or that account has no keys, alike), or 429 with `Retry-After` past the caller's
+  `publicKeyReadsPerAccount`. Show the keys' fingerprint, then share to `{ kind: "account", identifier: accountId }`.
 - `/access-caller-read`: `readCallerAccess(request, { database, applicationIdentifier, parentApplicationIdentifier,
 cookieNames?, now? })` → `{ access: Access | null, cookie }`: a Bearer token of `applicationIdentifier`, else the
   session cookie's sign-ins of `parentApplicationIdentifier` (the account chosen in `current`, else the newest).

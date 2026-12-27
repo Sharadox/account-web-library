@@ -6,6 +6,10 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 
 Post-quantum passkeys work: ML-DSA-44, -65 and -87 signatures fit the size caps (8 KiB signatures, PASSKEY_RESPONSE_MAXIMUM_BYTES), and the offered algorithms are the library's own list (passkeyAlgorithms: ML-DSA first, then EdDSA, ES256, ES384, RS256). completePasskeyRegistration, createAccountKey and addAccountKeyPasskeyWrap join the caller's transaction (asActor), so their rows record the acting Application Account.
 
+New: readAccountPublicKeysById (/account-public-key-batch-read), the current public keys of up to 500 accounts by id in one query, for folder servers. readAccountPublicKey and the public-key read route also answer the account's id (accountId), so products share to the account.
+
+**Breaking for products' own tokens:** answerAccountKey now asks may() for the account-key Action (read for read, device-share/read and the passkey unlock; create for device-share/create) in the Access's own Application. Session cookies use the account site's Application (its Index Role permits it); a product's Bearer tokens need the product to declare account-key (create, read) and permit it in its Index Role. An Access narrowed to other Authorizations, or under a Role prohibiting it, is refused (403).
+
 ## 0.35.0
 
 **Breaking:** migration 0020-field-encryption refuses to run without the field keyring (FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY, read with field-encryption-web-library's readFieldKeyring and passed as migrateAccountSystem(database, { keyring })), AccountServer.keyring is required, and every function reading or writing the encrypted columns takes the keyring (see the README's Field encryption section for the full list of changed signatures).
