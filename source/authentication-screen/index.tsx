@@ -14,6 +14,7 @@ import { useToast } from "@sharadox/interface-web-library/toast";
 import { formatClock, useCountdown } from "@sharadox/account-web-library/account-countdown";
 import { checkAccountName, ACCOUNT_NAME_MAXIMUM_LENGTH } from "@sharadox/account-web-library/account-name";
 import { ACCOUNT_WORDS, explainRefusal, say } from "@sharadox/account-web-library/account-words";
+import { AuthenticationScreenFallback } from "@sharadox/account-web-library/authentication-screen-fallback";
 import { CodeDialog } from "@sharadox/account-web-library/code-dialog";
 import { checkIdentifier, IDENTIFIER_MAXIMUM_LENGTH } from "@sharadox/account-web-library/identifier";
 import { useSolutions } from "@sharadox/account-web-library/solution-prepare";
@@ -411,62 +412,52 @@ export function AuthenticationScreen({
       />
     );
 
+  if (view === null && by === null) return <AuthenticationScreenFallback locale={locale} onPick={setBy} />;
+
   if (view === null)
     return (
       <section className={styles.screen}>
         {heading(say(words.title, locale), say(words.text, locale))}
-        {by === null ? (
-          <div className={styles.picks} role="group" aria-label={say(words.pick, locale)}>
-            <p className={styles.label}>{say(words.pick, locale)}</p>
-            <Button look="secondary" icon="user" onClick={() => setBy("identifier")}>
-              {say(words.byIdentifier, locale)}
-            </Button>
-            <Button look="secondary" icon="email" onClick={() => setBy("email")}>
-              {say(words.byEmail, locale)}
-            </Button>
-          </div>
-        ) : (
-          <form className={styles.form} noValidate onSubmit={(event) => void begin(event)}>
-            {by === "email" ? (
-              <TextField
-                key="email"
-                label={say(words.emailLabel, locale)}
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                error={fieldError}
-                autoFocus
-              />
-            ) : (
-              <TextField
-                key="identifier"
-                label={say(words.identifierLabel, locale)}
-                prefix="@"
-                autoComplete="username"
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                error={fieldError}
-                autoFocus
-              />
-            )}
-            {lifetime}
-            <Button type="submit" pending={starting} pendingLabel={say(ACCOUNT_WORDS.common.working, locale)}>
-              {say(ACCOUNT_WORDS.common.continue, locale)}
-            </Button>
-            <Button
-              look="plain"
-              onClick={() => {
-                setBy(null);
-                setTyped("");
-                setFieldError(null);
-              }}
-            >
-              {say(words.other, locale)}
-            </Button>
-          </form>
-        )}
+        <form className={styles.form} noValidate onSubmit={(event) => void begin(event)}>
+          {by === "email" ? (
+            <TextField
+              key="email"
+              label={say(words.emailLabel, locale)}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              error={fieldError}
+              autoFocus
+            />
+          ) : (
+            <TextField
+              key="identifier"
+              label={say(words.identifierLabel, locale)}
+              prefix="@"
+              autoComplete="username"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              error={fieldError}
+              autoFocus
+            />
+          )}
+          {lifetime}
+          <Button type="submit" pending={starting} pendingLabel={say(ACCOUNT_WORDS.common.working, locale)}>
+            {say(ACCOUNT_WORDS.common.continue, locale)}
+          </Button>
+          <Button
+            look="plain"
+            onClick={() => {
+              setBy(null);
+              setTyped("");
+              setFieldError(null);
+            }}
+          >
+            {say(words.other, locale)}
+          </Button>
+        </form>
       </section>
     );
 
