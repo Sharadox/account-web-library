@@ -55,7 +55,7 @@
   "dependencies": {
     "@sharadox/database-web-library": "^0.9.0",
     "@sharadox/email-web-library": "^0.10.1",
-    "@sharadox/end-to-end-encryption-web-library": "^0.3.0",
+    "@sharadox/end-to-end-encryption-web-library": "0.4.0-may-enforce.24",
     "@sharadox/field-encryption-web-library": "^0.1.2",
     "@sharadox/file-web-library": "^0.1.15",
     "@sharadox/icon-web-library": "^0.10.0",

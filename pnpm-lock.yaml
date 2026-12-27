@@ -15,8 +15,8 @@ importers:
         specifier: ^0.10.1
         version: 0.10.1
       '@sharadox/end-to-end-encryption-web-library':
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: 0.4.0-may-enforce.24
+        version: 0.4.0-may-enforce.24
       '@sharadox/field-encryption-web-library':
         specifier: ^0.1.2
         version: 0.1.2(kysely@0.28.21)
@@ -913,8 +913,8 @@ packages:
     resolution: {integrity: sha512-b34Ma05TsGPjt0fuF1sZrrSIu4IKGo6ZWt10lxHgijTJXGx5gqu7gJrhbBVdvcbaxUExFtiBOACI1/gylEQRsQ==}
     engines: {node: '>=26'}
 
-  '@sharadox/end-to-end-encryption-web-library@0.3.0':
-    resolution: {integrity: sha512-ElBrLMkhuDkk4s8i+U9HJdOtk5fGQtEdmSJ273+EDs0gZOlimr92sBf9ADXCTupAZ7niW0s3n6RT7Ms2ZZD2zw==}
+  '@sharadox/end-to-end-encryption-web-library@0.4.0-may-enforce.24':
+    resolution: {integrity: sha512-oLkpfH/TSPj3LI/JzpowJqw11nzJkWnFkj30nuP3W4bWFtHuW7/ld9aGILHiFI8pl5sS86ag3iRx8y7bBbY5eg==}
     engines: {node: '>=26'}
     hasBin: true
 
@@ -3257,7 +3257,7 @@ snapshots:
       '@vercel/oidc-aws-credentials-provider': 3.3.25
       nodemailer: 10.6.1
 
-  '@sharadox/end-to-end-encryption-web-library@0.3.0':
+  '@sharadox/end-to-end-encryption-web-library@0.4.0-may-enforce.24':
     dependencies:
       '@scure/bip39': 2.5.0
       '@sharadox/web-library': 0.14.0
