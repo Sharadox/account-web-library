@@ -386,7 +386,7 @@ accountId })`, `deleteApplication(server, { actorAccountId, applicationId })` (i
   `file-storage` when an object stays). `/application-ownership`
   `ownedApplication`. `/application-address`: `addApplicationAddress`, `removeApplicationAddress`,
   `listApplicationAddresses`. `/application-secret`: `createApplicationSecret` (shown once), `removeApplicationSecret`,
-  `verifyApplicationSecret`.
+  `verifyApplicationSecret`, `hashApplicationSecret(secret)` (the SHA-256, base64url, that every writer stores).
 - `/way`: `WAYS` (`create`, `read`, `write`, `delete`), `isWay`, `wayTables(way)` (the table and column names of a
   way); type `Way`.
 - `/action`: `defineAction(database, { actorAccountId, applicationId, identifier, ways: { read?: {
@@ -492,6 +492,17 @@ now?)` makes an account's current code inside the process, for a browser test to
   once). `/test-authenticator-prepare` `prepareTestAuthenticators(server, secrets)` → `{ status: "prepared", added,
 kept, missing }` gives each seeded account an Authenticator Application (not Required) with its secret, idempotent,
   after the seed; refused `branch-protected` on `index`.
+- Products signing in as themselves on development after every test data reset: `/test-application-secret`
+  `readTestApplicationSecrets(text)` reads the variable `TEST_APPLICATION_SECRETS`, a JSON list
+  `[{ "identifier": "sharadox-calendar-web-application", "secret": "<32 characters or more>" }]` (each Application
+  once, no other field; malformed throws `TEST_APPLICATION_SECRETS: …` naming only the entry's place, never the
+  value). `/test-application-secret-prepare` `prepareTestApplicationSecrets(server, secrets)` → `{ status:
+"prepared", set, kept, missing }` stores each Application's secret as `hashApplicationSecret` does (so
+  `verifyApplicationSecret` and `client_credentials` take it); idempotent; an identifier without an Application is
+  skipped; refused `branch-protected` on `index` (the site checks the database is the development one too).
+  **Order:** run it in the seed after `prepareAccountSystem`, whose `subApplications` makes the products'
+  sub-Applications, so after a reset the seed brings back the Applications, then their secrets; a product's own
+  deploy step (`setUpSubApplication`) never touches `application_secret`, so it may run before or after.
 - `/avatar-set`: `setAvatar(server, { accountId, bytes, contentType, fileName?, maximumBytes?, maximumWidth?,
 maximumHeight?, maximumPixels? })` (stored exactly as uploaded, after `checkUpload`; the site passes the file's
   `name` and `type`), `removeAvatar(server, { accountId })` → `{ removed: true } | { removed: false, reason?:

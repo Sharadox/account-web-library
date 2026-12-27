@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
 import {
   createApplicationSecret,
+  hashApplicationSecret,
   removeApplicationSecret,
   verifyApplicationSecret,
 } from "@sharadox/account-web-library/application-secret";
@@ -29,6 +30,7 @@ test("a secret shown once, stored as a hash; a new one replaces it; removed, the
   expect(first.secret).toMatch(/^[\w-]{43}$/);
   const stored = await database.selectFrom("application_secret").select("secret_hash").executeTakeFirstOrThrow();
   expect(stored.secret_hash).not.toContain(first.secret);
+  expect(stored.secret_hash).toBe(hashApplicationSecret(first.secret));
   expect(await verifyApplicationSecret(database, { applicationId, secret: first.secret })).toBe("valid");
   const second = await createApplicationSecret(database, { actorAccountId: owner, applicationId });
   if (!second.created) throw new Error(second.reason);
