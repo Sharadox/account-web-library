@@ -40,3 +40,20 @@ test("the view for the browser: its dates as ISO strings, nothing else changed",
     ],
   });
 });
+
+test("a passkey method, and the passkey sign-in's options, go to the browser as they are", () => {
+  const passkeyOptions = {
+    challenge: "c",
+    rpId: "example.com",
+    allowCredentials: [],
+    userVerification: "required" as const,
+  };
+  const view = {
+    ticket: "sealed",
+    step: "methods" as const,
+    rule: "all" as const,
+    methods: [{ reference: "r1", type: "passkey" as const, hint: "", required: true, proven: false }],
+    passkeyOptions,
+  };
+  expect(authenticationScreenView(view)).toEqual(view);
+});

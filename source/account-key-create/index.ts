@@ -4,6 +4,7 @@ import type { AccountDatabase } from "@sharadox/account-web-library/account-data
 import type { AccountKeyCreate, AccountKeyCreated } from "@sharadox/account-web-library/account-key-create/type";
 import { PUBLIC_KEY_SHAPE, RANDOM_KEY_SHAPE, SEALED_SHAPE } from "@sharadox/account-web-library/encrypted-value-shape";
 import { readOwnPasskey } from "@sharadox/account-web-library/passkey-owner";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 
 const SETUP_SHAPE = z.object({
   encryptionPublicKey: PUBLIC_KEY_SHAPE,
@@ -17,7 +18,8 @@ const SETUP_SHAPE = z.object({
  * Sets up an account's encryption, all at once: its first generation of keys (public keys, private keys sealed under
  * the account key), the recovery phrase's wrap (required) and, when given, the wrap of the passkey just used (one of
  * the account's, giving PRF). Values are checked for their shape only: the server can't open them. A second setup is
- * refused (`exists`): new generations come from a rotation.
+ * refused (`exists`): new generations come from a rotation. Runs in the caller's transaction when given one (so its
+ * rows record the Application Account of `asActor`), or in its own.
  *
  * @example
  * const result = await createAccountKey(database, { accountId, encryptionPublicKey, signingPublicKey, privateKeyCiphertext, recoveryWrappedKey, passkeyWrap });
@@ -31,7 +33,8 @@ export async function createAccountKey(
   const setup = parsed.data;
   if (setup.passkeyWrap && !(await readOwnPasskey(database, { accountId, ...setup.passkeyWrap }))?.prf)
     return { created: false, reason: "passkey" };
-  const created = database.transaction().execute(async (transaction) => {
+  // In the caller's transaction when there is one (asActor), so its rows record who acted.
+  return inTransaction(database, async (transaction): Promise<AccountKeyCreated> => {
     const key = await transaction
       .insertInto("account_key")
       .values({
@@ -42,8 +45,12 @@ export async function createAccountKey(
         private_key_ciphertext: setup.privateKeyCiphertext,
         created_at: new Date(now),
       })
+      // The first generation is made once (the unique account and generation, also between two setups at once),
+      // without an error that would end a caller's transaction.
+      .onConflict((conflict) => conflict.constraint("account_key_generation_key").doNothing())
       .returning("id")
-      .executeTakeFirstOrThrow();
+      .executeTakeFirst();
+    if (!key) return { created: false, reason: "exists" };
     await transaction
       .insertInto("account_key_recovery_wrap")
       .values({ account_key_id: key.id, wrapped_key: setup.recoveryWrappedKey, created_at: new Date(now) })
@@ -59,11 +66,6 @@ export async function createAccountKey(
           created_at: new Date(now),
         })
         .execute();
-    return { created: true as const, accountKeyId: key.id, generation: 1 as const };
-  });
-  // The first generation is made once (the unique account and generation, also between two setups at once).
-  return created.catch((error: { constraint?: string }) => {
-    if (error.constraint === "account_key_generation_key") return { created: false, reason: "exists" };
-    throw error;
+    return { created: true, accountKeyId: key.id, generation: 1 };
   });
 }

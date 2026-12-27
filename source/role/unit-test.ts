@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { defineAction } from "@sharadox/account-web-library/action";
@@ -119,7 +120,7 @@ test("a Role's members, a page at a time in the order they were given it, for th
   await createRole(database, { ...actor, identifier: "staff" });
   await addAccountRole(database, { ...actor, roleIdentifier: "staff", accountId: cara });
   await addAccountRole(database, { ...actor, roleIdentifier: "staff", accountId: member });
-  const whole = await listRoleMembers(database, { ...actor, roleIdentifier: "STAFF" });
+  const whole = await listRoleMembers(database, { keyring, ...actor, roleIdentifier: "STAFF" });
   expect(whole).toEqual({
     items: [
       { accountId: cara, name: "cara", identifier: "cara" },
@@ -129,15 +130,15 @@ test("a Role's members, a page at a time in the order they were given it, for th
   });
   expect(
     await readPagesOfOne(
-      async (page) => (await listRoleMembers(database, { ...actor, roleIdentifier: "staff", ...page }))!,
+      async (page) => (await listRoleMembers(database, { keyring, ...actor, roleIdentifier: "staff", ...page }))!,
     ),
   ).toEqual(whole!.items);
-  expect(await listRoleMembers(database, { ...actor, roleIdentifier: "none" })).toEqual({
+  expect(await listRoleMembers(database, { keyring, ...actor, roleIdentifier: "none" })).toEqual({
     items: [],
     nextCursor: null,
   });
   expect(
-    await listRoleMembers(database, { actorAccountId: member, applicationId, roleIdentifier: "staff" }),
+    await listRoleMembers(database, { keyring, actorAccountId: member, applicationId, roleIdentifier: "staff" }),
   ).toBeUndefined();
 });
 

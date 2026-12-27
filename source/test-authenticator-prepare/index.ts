@@ -1,9 +1,9 @@
+import { identifierValueIndex } from "@sharadox/account-web-library/identifier-value-field";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import {
   AUTHENTICATOR_APPLICATION_ENCRYPTION,
   addAuthenticatorApplication,
 } from "@sharadox/account-web-library/authenticator-application-add";
-import { identifierKey } from "@sharadox/account-web-library/identifier";
 import { decryptSecret } from "@sharadox/account-web-library/secret-encrypt";
 import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
 import type { TestAuthenticatorSecret } from "@sharadox/account-web-library/test-authenticator-secret/type";
@@ -34,7 +34,7 @@ export async function prepareTestAuthenticators(
         .selectFrom("identifier")
         .innerJoin("account_identifier", "account_identifier.identifier_id", "identifier.id")
         .select("account_identifier.account_id")
-        .where((expression) => expression(expression.fn("lower", ["identifier.value"]), "=", identifierKey(identifier)))
+        .where("identifier.value_index", "=", await identifierValueIndex(server.keyring, identifier))
         .executeTakeFirst();
       if (!account) return "missing";
       const rows = await transaction

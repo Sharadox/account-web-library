@@ -1,4 +1,9 @@
+import { emailAddressIndex } from "@sharadox/account-web-library/email-address-field";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { z } from "zod";
+import { declareCommunication } from "@sharadox/account-web-library/declared-communication";
+import { TEST_EVENT_REMINDER } from "@sharadox/account-web-library/test-communication";
 import { setUpAccountApplication } from "@sharadox/account-web-library/account-application";
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { readAccess } from "@sharadox/account-web-library/access-read";
@@ -89,7 +94,7 @@ test("sets up a sub-Application owned by its parent's owner: its Actions, Roles,
     .selectFrom("account_contact")
     .innerJoin("email", "email.contact_id", "account_contact.contact_id")
     .select("account_contact.account_id")
-    .where("email.address", "=", "administration+upholsterer@sharadox.com")
+    .where("email.address_index", "=", await emailAddressIndex(keyring, "administration+upholsterer@sharadox.com"))
     .executeTakeFirstOrThrow();
   expect(await rolesOf(upholsterer)).toEqual(["example.index", "platform.platform-index", "platform.upholsterer"]);
   // The Roles permit what they declare, nothing more.
@@ -148,7 +153,7 @@ test("running it again changes nothing; a changed declaration changes what it de
       .selectFrom("account_contact")
       .innerJoin("email", "email.contact_id", "account_contact.contact_id")
       .select("account_contact.account_id")
-      .where("email.address", "=", "administration+upholsterer@sharadox.com")
+      .where("email.address_index", "=", await emailAddressIndex(keyring, "administration+upholsterer@sharadox.com"))
       .executeTakeFirstOrThrow()
   ).account_id;
   expect(await signedIn(upholsterer, "job", "write")).toEqual({ allowed: false, reason: "authorization" });
@@ -177,8 +182,8 @@ test("preview accounts only off production; an account made later gets the Index
   expect(
     await database
       .selectFrom("email")
-      .select("address")
-      .where("address", "=", "administration+upholsterer@sharadox.com")
+      .select("id")
+      .where("address_index", "=", await emailAddressIndex(keyring, "administration+upholsterer@sharadox.com"))
       .execute(),
   ).toEqual([]);
   // Nothing declared yet but itself.
@@ -191,8 +196,9 @@ test("preview accounts only off production; an account made later gets the Index
       roles: [],
     }),
   ).toEqual({ applicationId: expect.any(String) });
-  const { contactId } = await findOrCreateEmailContact(database, "later@example.com");
+  const { contactId } = await findOrCreateEmailContact(database, keyring, "later@example.com");
   const later = await createAccount(database, {
+    keyring,
     name: "Later",
     identifier: "later",
     contactId,
@@ -256,7 +262,11 @@ test("refuses what it can't set up", async () => {
   ).toEqual({ applicationId: expect.any(String) });
   // Nothing half set up: a refusal leaves no trace of the declaration that failed.
   expect(
-    await database.selectFrom("email").select("address").where("address", "=", "ana@example.com").execute(),
+    await database
+      .selectFrom("email")
+      .select("id")
+      .where("address_index", "=", await emailAddressIndex(keyring, "ana@example.com"))
+      .execute(),
   ).toEqual([]);
 });
 
@@ -430,4 +440,84 @@ test("set up again, a way's Authentication requirement and a Role's link become 
   await setUpSubApplication(context.server, PLATFORM);
   expect(await signedIn(before.accountId, "own-work", "read")).toEqual({ allowed: true });
   expect(await required()).toEqual({ read: false, delete: true });
+});
+
+test("declares its Communications exactly as declared: each made once, on every type, and the one it alone may send", async () => {
+  const { database } = context.server;
+  const declared = async () =>
+    database
+      .selectFrom("declared_communication")
+      .innerJoin("communication", "communication.id", "declared_communication.communication_id")
+      .innerJoin("application", "application.id", "declared_communication.application_id")
+      .select(["communication.identifier", "application.identifier as application"])
+      .orderBy("communication.identifier")
+      .execute();
+  const greeting = declareCommunication({
+    identifier: "greeting-sent",
+    values: () => z.strictObject({}),
+    words: { en: () => ({ subject: "Hello", text: "Hello" }) },
+  });
+  await setUpSubApplication(context.server, { ...PLATFORM, communications: [TEST_EVENT_REMINDER, greeting] });
+  expect(await declared()).toEqual([
+    { identifier: "event-reminder", application: "platform" },
+    { identifier: "greeting-sent", application: "platform" },
+  ]);
+  // On every type: the bell and the Emails.
+  const { id: reminderId } = await database
+    .selectFrom("communication")
+    .select("id")
+    .where("identifier", "=", "event-reminder")
+    .executeTakeFirstOrThrow();
+  expect(
+    await database
+      .selectFrom("communication_application")
+      .select("id")
+      .where("communication_id", "=", reminderId)
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await database
+      .selectFrom("communication_contact")
+      .select("id")
+      .where("communication_id", "=", reminderId)
+      .execute(),
+  ).toHaveLength(1);
+  // Again, unchanged: only reads.
+  const again = await recordStatements(() =>
+    setUpSubApplication(context.server, { ...PLATFORM, communications: [TEST_EVENT_REMINDER, greeting] }),
+  );
+  expect(
+    again.filter((text) => /^\s*(insert into|update|delete from) "(communication|declared_communication)"/i.test(text)),
+  ).toEqual([]);
+  // One no longer declared can't be sent; its Communication stays (its settings and bell entries with it).
+  await setUpSubApplication(context.server, { ...PLATFORM, communications: [TEST_EVENT_REMINDER] });
+  expect(await declared()).toEqual([{ identifier: "event-reminder", application: "platform" }]);
+  await setUpSubApplication(context.server, PLATFORM);
+  expect(await declared()).toEqual([]);
+  expect(
+    await database.selectFrom("communication").select("identifier").where("identifier", "=", "greeting-sent").execute(),
+  ).toEqual([{ identifier: "greeting-sent" }]);
+});
+
+test("refuses a Communication another Application declares, the account system's own, or one declared twice, writing nothing", async () => {
+  const { database } = context.server;
+  await setUpSubApplication(context.server, { ...PLATFORM, communications: [TEST_EVENT_REMINDER] });
+  const shop: SubApplicationSetUp = {
+    identifier: "shop",
+    parentIdentifier: "example",
+    rolePrefix: "shop",
+    actions: [],
+    roles: [],
+  };
+  await expect(setUpSubApplication(context.server, { ...shop, communications: [TEST_EVENT_REMINDER] })).rejects.toThrow(
+    'the Communication "event-reminder" is declared by another Application',
+  );
+  expect(await database.selectFrom("application").select("id").where("identifier", "=", "shop").execute()).toEqual([]);
+  const own = { ...TEST_EVENT_REMINDER, identifier: "contact-added" };
+  await expect(setUpSubApplication(context.server, { ...shop, communications: [own] })).rejects.toThrow(
+    'the Communication "contact-added" is the account system\'s own',
+  );
+  await expect(
+    setUpSubApplication(context.server, { ...shop, communications: [TEST_EVENT_REMINDER, TEST_EVENT_REMINDER] }),
+  ).rejects.toThrow('the Communication "event-reminder" is declared twice');
 });

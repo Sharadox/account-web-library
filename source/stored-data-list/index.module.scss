@@ -1,0 +1,31 @@
+@use "style/account" as *;
+
+.groups {
+  display: grid;
+  gap: 12px;
+}
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: start;
+  strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: $text;
+    font-size: 15px;
+  }
+  span {
+    color: $soft;
+    font-size: 14px;
+  }
+}

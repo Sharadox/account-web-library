@@ -1,5 +1,8 @@
+import { decryptAccountName } from "@sharadox/account-web-library/account-name-field";
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
 import { createHmac } from "node:crypto";
 import { generateRegistrationOptions, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/server";
+import { passkeyAlgorithms } from "@sharadox/account-web-library/passkey-algorithm";
 import type { AccountServer } from "@sharadox/account-web-library/account-server/type";
 import { createPasskeyChallenge } from "@sharadox/account-web-library/passkey-challenge";
 import type { PasskeyRelyingParty } from "@sharadox/account-web-library/passkey-relying-party/type";
@@ -22,7 +25,8 @@ export function passkeyUserHandle(rootSecret: string, accountId: string): string
  * The options of a passkey registration for a signed-in account (give them to `navigator.credentials.create`, or to
  * the `passkey-browser` helper): a discoverable credential (`residentKey: "required"`), the person verified
  * (`userVerification: "required"`), attestation `none`, the PRF extension asked for, the account's own passkeys
- * excluded, under the relying party (the registrable domain). Its challenge is kept, by its hash, for 5 minutes, for
+ * excluded, the library's own algorithms (`passkeyAlgorithms`: post-quantum ML-DSA first), under the relying party
+ * (the registrable domain). Its challenge is kept, by its hash, for 5 minutes, for
  * this account only. Ask for an Authentication first, as for any new Authentication Method.
  *
  * @example
@@ -37,7 +41,7 @@ export async function startPasskeyRegistration(
     .selectFrom("account")
     .innerJoin("account_identifier", "account_identifier.account_id", "account.id")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select(["account.name", "identifier.value"])
+    .select(["account.name_ciphertext", "identifier.value_ciphertext"])
     .where("account.id", "=", accountId)
     .executeTakeFirst();
   if (!account) throw new Error("no account to register a passkey for");
@@ -65,8 +69,8 @@ export async function startPasskeyRegistration(
   return generateRegistrationOptions({
     rpName: relyingParty.name,
     rpID: relyingParty.identifier,
-    userName: account.value,
-    userDisplayName: account.name,
+    userName: await decryptIdentifierValue(server.keyring, account.value_ciphertext),
+    userDisplayName: await decryptAccountName(server.keyring, account.name_ciphertext),
     userID: new Uint8Array(Buffer.from(passkeyUserHandle(server.secret, accountId), "base64url")),
     challenge: new Uint8Array(Buffer.from(challenge, "base64url")),
     attestationType: "none",
@@ -76,5 +80,6 @@ export async function startPasskeyRegistration(
     })),
     authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
     extensions: { prf: {} },
+    supportedAlgorithmIDs: passkeyAlgorithms(),
   });
 }

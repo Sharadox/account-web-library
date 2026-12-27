@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, use, useState, type ReactNode } from "react";
 import { Card } from "@sharadox/interface-web-library/card";
+import { CopyButton } from "@sharadox/interface-web-library/copy-button";
 import { PendingMark } from "@sharadox/interface-web-library/pending-mark";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { formatAccountTime } from "@sharadox/account-web-library/account-time";
@@ -109,6 +110,24 @@ function AccessView({
             )}
             note={
               <dl className={styles.details}>
+                {row(
+                  say(text.accessId, locale),
+                  access ? (
+                    <span className={styles.identity}>
+                      <span className={styles.value}>
+                        <code>{access.id}</code>
+                        <CopyButton
+                          value={access.id}
+                          label={say(common.copy, locale)}
+                          copiedLabel={say(common.copied, locale)}
+                        />
+                      </span>
+                      <span className={styles.note}>{say(text.accessIdText, locale)}</span>
+                    </span>
+                  ) : (
+                    <SkeletonValue width="36ch" />
+                  ),
+                )}
                 {row(say(text.createdAt, locale), access ? formatAccountTime(access.createdAt, locale) : skeleton)}
                 {row(
                   say(text.expiresAt, locale),
@@ -190,7 +209,8 @@ function LoadedAccesses({ accesses, ...properties }: AccessPanelProperties) {
  * The account's Accesses, one card each: its type (Human, Artificial Intelligence, Application), shown with Edit, then a
  * choice of the three with Save and Cancel (the new type shows at once, marked as saving; a refusal brings the form
  * back with why; Edit is disabled up front, with why, when a Role prohibits `access-type:write`), when it was created
- * and when it expires ("No Expiration"), the current one marked, the Application it was given to, and its specific Actions (or everything the account's Roles
+ * and when it expires ("No Expiration"), its Access ID with a copy button (what an agent registers its keys with, and a
+ * person shares a folder with), the current one marked, the Application it was given to, and its specific Actions (or everything the account's Roles
  * allow), a page at a time (the next as the list's end scrolls near). Delete shows a loader on the card at once and takes it away once done (a refusal brings it back and says
  * why); Sign Out of All deletes every one. The cards show at once; the values stream in.
  *

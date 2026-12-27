@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createAccountKey } from "@sharadox/account-web-library/account-key-create";
 import { addAccountKeyPasskeyWrap } from "@sharadox/account-web-library/account-key-passkey-wrap-add";
+import { asActor } from "@sharadox/account-web-library/actor";
+import { createTestApplication, joinTestApplication } from "@sharadox/account-web-library/test-application";
 import { readAccountKey } from "@sharadox/account-web-library/account-key-read";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { TEST_ACCOUNT_KEY, testSealed } from "@sharadox/account-web-library/test-account-key";
@@ -58,4 +60,35 @@ test("refuses another account's passkey and malformed values", async () => {
   expect(await add({ salt: "short" })).toEqual({ added: false, reason: "invalid" });
   expect(await add({ wrappedKey: "plain" })).toEqual({ added: false, reason: "invalid" });
   expect(await database.selectFrom("account_key_passkey_wrap").select("id").execute()).toEqual([]);
+});
+
+test("works inside a caller's transaction, recording its acting Application Account, and alone", async () => {
+  const { database } = test_.server;
+  const ana = await createTestAccount(database, "Ana");
+  const hosting = await createTestApplication(database, ana.accountId, "account");
+  await joinTestApplication(database, { accountId: ana.accountId, applicationId: hosting });
+  const { passkeyId } = await registerTestPasskey(test_.server, ana.accountId, { prf: false });
+  await createAccountKey(database, { accountId: ana.accountId, ...setup });
+  const { added, applicationAccountId } = await asActor(
+    database,
+    { accountId: ana.accountId, applicationId: hosting },
+    async (transaction, applicationAccountId) => ({
+      added: await addAccountKeyPasskeyWrap(transaction, { accountId: ana.accountId, passkeyId, salt, wrappedKey }),
+      applicationAccountId,
+    }),
+  );
+  expect(added).toEqual({ added: true });
+  for (const table of ["account_key_passkey_wrap", "passkey_prf"] as const)
+    expect(await database.selectFrom(table).select("created_by").execute()).toEqual([
+      { created_by: applicationAccountId },
+    ]);
+  const other = await registerTestPasskey(test_.server, ana.accountId);
+  expect(
+    await addAccountKeyPasskeyWrap(database, {
+      accountId: ana.accountId,
+      passkeyId: other.passkeyId,
+      salt,
+      wrappedKey,
+    }),
+  ).toEqual({ added: true });
 });

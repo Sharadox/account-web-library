@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createAccountKey } from "@sharadox/account-web-library/account-key-create";
-import { PUBLIC_KEY_READ_LIMIT, readAccountPublicKey } from "@sharadox/account-web-library/account-public-key-read";
+import { findAccountPublicKey, readAccountPublicKey } from "@sharadox/account-web-library/account-public-key-read";
+import { decodeBase64Url } from "@sharadox/end-to-end-encryption-web-library/base-64-url";
+import { fingerprint } from "@sharadox/end-to-end-encryption-web-library/fingerprint";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { TEST_ACCOUNT_SETUP } from "@sharadox/account-web-library/test-account-key";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
@@ -20,11 +22,44 @@ test("gives a signed-in caller the current public keys of the account with an Id
   expect(await readAccountPublicKey(test_.server, { accountId: ana.accountId, identifier: "BEA", now: 0 })).toEqual({
     allowed: true,
     publicKey: {
+      accountId: bea.accountId,
+      identifier: "Bea",
       generation: 1,
       encryptionPublicKey: setup.encryptionPublicKey,
       signingPublicKey: setup.signingPublicKey,
+      fingerprint: await fingerprint({
+        encryptionPublicKey: decodeBase64Url(setup.encryptionPublicKey),
+        signingPublicKey: decodeBase64Url(setup.signingPublicKey),
+      }),
     },
   });
+});
+
+test("looks up by account id too, with the same answer and limit; never a Name", async () => {
+  const { database } = test_.server;
+  const server = { ...test_.server, limits: { publicKeyReadsPerAccount: { capacity: 2, refillPerSecond: 1 / 10 } } };
+  const ana = await createTestAccount(database, "Ana");
+  const bea = await createTestAccount(database, "Bea");
+  await createAccountKey(database, { accountId: bea.accountId, ...setup });
+  const byIdentifier = await readAccountPublicKey(server, { accountId: ana.accountId, identifier: "bea", now: 0 });
+  const byAccount = await readAccountPublicKey(server, { accountId: ana.accountId, account: bea.accountId, now: 0 });
+  expect(byAccount).toEqual(byIdentifier);
+  expect(byAccount.allowed && byAccount.publicKey && Object.keys(byAccount.publicKey).sort()).toEqual([
+    "accountId",
+    "encryptionPublicKey",
+    "fingerprint",
+    "generation",
+    "identifier",
+    "signingPublicKey",
+  ]);
+  // Both lookups share the caller's limit.
+  expect(
+    await readAccountPublicKey(server, { accountId: ana.accountId, account: bea.accountId, now: 0 }),
+  ).toMatchObject({ allowed: false });
+  // Unknown, malformed or without keys: null, alike.
+  for (const account of ["01a2b5ea-0000-7000-8000-000000000000", "not a uuid", ana.accountId])
+    expect(await findAccountPublicKey(test_.server, { account })).toBeNull();
+  expect((await findAccountPublicKey(test_.server, { account: bea.accountId }))?.identifier).toBe("Bea");
 });
 
 test("an Identifier nobody has, one without keys and a malformed one all give nothing, alike", async () => {
@@ -38,14 +73,12 @@ test("an Identifier nobody has, one without keys and a malformed one all give no
     });
 });
 
-test("each caller may read only so many, then waits", async () => {
-  expect(PUBLIC_KEY_READ_LIMIT).toEqual({ capacity: 60, refillPerSecond: 1 });
+test("each caller may read only so many (the server's publicKeyReadsPerAccount), then waits", async () => {
   const { database } = test_.server;
+  const server = { ...test_.server, limits: { publicKeyReadsPerAccount: { capacity: 1, refillPerSecond: 1 / 10 } } };
   const ana = await createTestAccount(database, "Ana");
   const bea = await createTestAccount(database, "Bea");
-  const rule = { capacity: 1, refillPerSecond: 1 / 10 };
-  const read = (accountId: string) =>
-    readAccountPublicKey(test_.server, { accountId, identifier: "Bea", rule, now: 0 });
+  const read = (accountId: string) => readAccountPublicKey(server, { accountId, identifier: "Bea", now: 0 });
   expect(await read(ana.accountId)).toMatchObject({ allowed: true });
   expect(await read(ana.accountId)).toEqual({ allowed: false, retryAfterSeconds: 10 });
   expect(await read(bea.accountId)).toMatchObject({ allowed: true });

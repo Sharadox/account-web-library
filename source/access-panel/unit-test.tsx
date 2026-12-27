@@ -222,3 +222,23 @@ test("on a phone every label sits above its value, on every card alike; wider, o
   );
   expect(stylesheet).not.toMatch(/flex-wrap: wrap;\s*align-items: center;\s*gap: 4px 12px;\s*dt/);
 });
+
+test("each card shows its Access ID, with what it is for and a copy button, in English and Portuguese", async () => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  await act(async () => render(list()));
+  const cards = screen.getAllByRole("article");
+  expect(within(cards[1]!).getByText("Access ID")).toBeTruthy();
+  expect(within(cards[1]!).getByText("b")).toBeTruthy();
+  expect(
+    within(cards[1]!).getByText(
+      "What names this Access, not a secret: an agent registers its keys with it, and a person shares a folder with it.",
+    ),
+  ).toBeTruthy();
+  await act(async () => fireEvent.click(within(cards[1]!).getByRole("button", { name: "Copy" })));
+  expect(writeText).toHaveBeenCalledWith("b");
+  cleanup();
+  await act(async () => render(list({ locale: "pt" })));
+  expect(screen.getAllByText("ID do Acesso")).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "Copiar" })).toHaveLength(2);
+});

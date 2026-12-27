@@ -34,7 +34,17 @@ export const ACCOUNT_AREAS: readonly {
     path: "authentication-methods",
     sections: [
       ["emails", S.emails],
+      ["passkeys", S.passkeys],
       ["authenticator-applications", S.authenticatorApplications],
+    ],
+  },
+  {
+    key: "encryption",
+    path: "encryption",
+    sections: [
+      ["encryption-keys", S.encryptionKeys],
+      ["encryption-passkeys", S.encryptionPasskeys],
+      ["stored-data", S.storedData],
     ],
   },
   {

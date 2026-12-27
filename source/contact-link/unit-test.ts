@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -12,7 +13,7 @@ afterEach(() => memory.close());
 
 test("links a free Contact to an account as a Contact Authentication Method, Required if asked", async () => {
   const ana = await createTestAccount(memory.database, "ana");
-  const { contactId } = await findOrCreateEmailContact(memory.database, "second@example.com");
+  const { contactId } = await findOrCreateEmailContact(memory.database, keyring, "second@example.com");
   const linked = await linkContact(memory.database, { accountId: ana.accountId, contactId, required: true });
   expect(linked).toEqual({ linked: true, authenticationMethodId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   const method = await memory.database

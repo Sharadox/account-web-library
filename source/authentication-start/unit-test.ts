@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
 import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
@@ -60,7 +61,7 @@ test("by Email: one method, the Email itself, the same whether or not an account
 
 test("by Identifier: the account's methods, hinted; an unknown Identifier looks like a known one", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  const second = await findOrCreateEmailContact(test_.server.database, "second@gmail.com");
+  const second = await findOrCreateEmailContact(test_.server.database, keyring, "second@gmail.com");
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId });
   const known = await startAuthentication(test_.server, {
     solution: await solve(),
@@ -109,7 +110,7 @@ test("by Identifier: the account's methods, hinted; an unknown Identifier looks 
 
 test("Required methods are the ones listed, all to prove", async () => {
   const ana = await createTestAccount(test_.server.database, "ana");
-  const second = await findOrCreateEmailContact(test_.server.database, "second@example.com");
+  const second = await findOrCreateEmailContact(test_.server.database, keyring, "second@example.com");
   await linkContact(test_.server.database, { accountId: ana.accountId, contactId: second.contactId, required: true });
   const started = await startAuthentication(test_.server, {
     solution: await solve(),
@@ -164,4 +165,58 @@ test("every start, Sign In or an Action's, refuses a missing, invalid or reused 
       reason: "proof",
     });
   }
+});
+
+test("with a passkey: no Identifier, one passkey method, and the options of a discoverable passkey sign-in", async () => {
+  await createTestAccount(test_.server.database, "ana");
+  const started = await startAuthentication(test_.server, {
+    solution: await solve(),
+    identification: { type: "passkey" },
+    clientAddress: "192.0.2.1",
+  });
+  if (started.status !== "started") throw new Error(started.reason);
+  expect(started.view).toEqual({
+    ticket: expect.any(String),
+    step: "methods",
+    rule: "all",
+    methods: [
+      { reference: expect.stringMatching(/^[\w-]{22}$/), type: "passkey", hint: "", required: true, proven: false },
+    ],
+    passkeyOptions: expect.objectContaining({
+      rpId: "example.com",
+      allowCredentials: [],
+      userVerification: "required",
+    }),
+  });
+  expect(await test_.server.database.selectFrom("passkey_challenge").select("id").execute()).toHaveLength(1);
+});
+
+test("with a passkey: refused without a relying party, without a proof of work, and past the address group's limit", async () => {
+  const passkey = { type: "passkey" } as const;
+  expect(
+    await startAuthentication(
+      { ...test_.server, relyingParty: undefined },
+      { solution: await solve(), identification: passkey, clientAddress: "192.0.2.1" },
+    ),
+  ).toEqual({ status: "refused", reason: "passkey" });
+  expect(
+    await startAuthentication(test_.server, {
+      solution: undefined as never,
+      identification: passkey,
+      clientAddress: "192.0.2.1",
+    }),
+  ).toEqual({ status: "refused", reason: "proof" });
+  const limited = {
+    ...test_.server,
+    limits: { difficulty: 1, passkeyAuthenticationsPerAddress: { capacity: 1, refillPerSecond: 1 / 60 } },
+  };
+  const begin = async () =>
+    startAuthentication(limited, {
+      solution: await createTestSolution(limited, 0),
+      identification: passkey,
+      clientAddress: "192.0.2.1",
+      now: 0,
+    });
+  expect(await begin()).toMatchObject({ status: "started" });
+  expect(await begin()).toEqual({ status: "refused", reason: "rate-limit", retryAfterSeconds: 60 });
 });

@@ -2,7 +2,10 @@ import type { Kysely } from "kysely";
 import { createTypeTable } from "@sharadox/database-web-library/type-table-create";
 import { createTypeCheck } from "@sharadox/database-web-library/type-check-create";
 import { migrate } from "@sharadox/database-web-library/migration";
-import type { Migration } from "@sharadox/database-web-library/migration/type";
+import type { CodeMigration, Migration } from "@sharadox/database-web-library/migration/type";
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { encryptAccountFields } from "@sharadox/account-web-library/account-field-encrypt";
+import type { AccountMigrateOptions } from "@sharadox/account-web-library/account-migration/type";
 
 /** The table that records which account migrations a database has applied (apart from the application's own). */
 export const ACCOUNT_MIGRATION_TABLE = "account_migration";
@@ -1207,6 +1210,25 @@ const passkeyAndAccountKeyMigration = `
 `;
 
 /**
+ * 0021: the Communications an Application declares (a sub-Application's, set up by `setUpSubApplication`): each
+ * declared by at most one Application, the only one that may send it through the account site
+ * (`answerCommunicationSend`). Its words live in internationalization, never here; the link goes with the
+ * Communication or the Application. And the Accesses that may do no Action at all (`access_no_action`, a presence
+ * table): an Application's own from `client_credentials`, which only sends Communications, never taken for its owner.
+ */
+const declaredCommunicationMigration = `
+      create table declared_communication (
+        id uuid primary key default uuidv7() check (uuid_extract_version(id) = 7),
+        communication_id uuid not null constraint declared_communication_key unique
+          references communication (id) on delete cascade,
+        application_id uuid not null references application (id) on delete cascade
+      );
+      create index declared_communication_application on declared_communication (application_id);
+      select audit_columns('declared_communication');
+      ${createTypeTable("access_no_action", "access")}
+`;
+
+/**
  * The account tables, forward only: the account model of 2026-12-06 (`0001-account-model`), then Punishments with
  * their types, identifiers unique without regard to case, one Application per Access, activity and inactivity
  * warnings, and files under their git branch (`0002-punishment-and-identifier`), then languages (each Application's
@@ -1216,7 +1238,7 @@ const passkeyAndAccountKeyMigration = `
  * Contacts, a stored file keeps its object), and, checked at commit, every account with exactly one Identifier and
  * at least one Contact Authentication Method.
  */
-export const accountMigrations: Migration[] = [
+export const accountMigrations: (Migration | CodeMigration<AccountMigrateOptions>)[] = [
   {
     name: "0001-account-model",
     sql: `
@@ -2559,14 +2581,43 @@ export const accountMigrations: Migration[] = [
     name: "0019-passkey-and-account-key",
     sql: passkeyAndAccountKeyMigration,
   },
+  {
+    // The four personal columns encrypted on our servers (Name, Identifier, Email, Punishment Review statement), every
+    // value checked before the plain columns go, with the migration context's keyring: see encryptAccountFields. A
+    // code migration: its checksum is a version set by hand, never changed once applied.
+    name: "0020-field-encryption",
+    checksum: "1",
+    run: (transaction, { keyring }) => encryptAccountFields(transaction, { keyring }).then(() => undefined),
+  },
+  {
+    // The Communications a sub-Application declares and alone may send: see declaredCommunicationMigration.
+    name: "0021-declared-communication",
+    sql: declaredCommunicationMigration,
+  },
 ];
 
+/** Refuses to migrate without a keyring (a deployment missing its variables), before anything is touched. */
+export function requireFieldKeyring(options: Partial<AccountMigrateOptions> | undefined, what: string): FieldKeyring {
+  if (!options?.keyring)
+    throw new Error(
+      `${what} needs the field keyring (readFieldKeyring(): FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY): ` +
+        "0020-field-encryption encrypts the account system's personal columns with it",
+    );
+  return options.keyring;
+}
+
 /**
- * Creates or updates the account tables, tracked in their own migration table. Returns the names applied.
+ * Creates or updates the account tables, tracked in their own migration table, with the server's field keyring
+ * (`0020-field-encryption` encrypts with it; without one it refuses, before touching anything). Returns the names
+ * applied.
  *
  * @example
- * await migrateAccount(database);
+ * await migrateAccount(database, { keyring: readFieldKeyring() });
  */
-export function migrateAccount<Schema>(database: Kysely<Schema>): Promise<string[]> {
-  return migrate(database, accountMigrations, { table: ACCOUNT_MIGRATION_TABLE });
+export async function migrateAccount<Schema>(
+  database: Kysely<Schema>,
+  options: AccountMigrateOptions,
+): Promise<string[]> {
+  const keyring = requireFieldKeyring(options, "migrateAccount");
+  return migrate(database, accountMigrations, { table: ACCOUNT_MIGRATION_TABLE, context: { keyring } });
 }

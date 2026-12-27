@@ -1,3 +1,6 @@
+import { encryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
+import { readTestEmails, readTestIdentifiers } from "@sharadox/account-web-library/test-stored-value";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { runAccountMaintenance } from "@sharadox/account-web-library/account-maintenance";
@@ -17,7 +20,7 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   const database = test_.server.database;
   const ana = await createTestAccount(database, "ana");
   // Expired and live codes, Accesses and authorization codes.
-  const orphan = await findOrCreateEmailContact(database, "orphan@example.com");
+  const orphan = await findOrCreateEmailContact(database, keyring, "orphan@example.com");
   await createAuthenticationCode(database, { contactId: ana.contactId, secret: test_.server.secret, now: 0 });
   await createAccess(database, {
     type: "application",
@@ -54,11 +57,11 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
   });
   const [left, held] = await database
     .insertInto("identifier")
-    .values([{ value: "left" }, { value: "held" }])
+    .values([await encryptIdentifierValue(keyring, "left"), await encryptIdentifierValue(keyring, "held")])
     .returning("id")
     .execute();
-  const kept = await findOrCreateEmailContact(database, "kept@example.com");
-  const freed = await findOrCreateEmailContact(database, "freed@example.com");
+  const kept = await findOrCreateEmailContact(database, keyring, "kept@example.com");
+  const freed = await findOrCreateEmailContact(database, keyring, "freed@example.com");
   await issueTestPunishment(database, {
     rule,
     identifierIds: [left!.id],
@@ -84,14 +87,8 @@ test("deletes what has no use anymore, and keeps the rest", async () => {
     inactivityWarningsFailed: 0,
     orphanObjects: 0,
   });
-  expect(await database.selectFrom("email").select("address").orderBy("address").execute()).toEqual([
-    { address: "ana@example.com" },
-    { address: "kept@example.com" },
-  ]);
-  expect(await database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
-    { value: "ana" },
-    { value: "held" },
-  ]);
+  expect(await readTestEmails(database)).toEqual(["ana@example.com", "kept@example.com"]);
+  expect(await readTestIdentifiers(database)).toEqual(["ana", "held"]);
   expect(await database.selectFrom("access").select("id").execute()).toHaveLength(1);
   expect(orphan.contactId).toBeDefined();
   expect(await runAccountMaintenance(test_.server)).toMatchObject({ accesses: 0, orphanObjects: 1 });
@@ -117,5 +114,5 @@ test("deletes accounts idle for two years and warns the others, in English unles
   expect(test_.communications).toMatchObject([
     { address: "warned@example.com", language: "en", content: { type: "inactivity-warning", monthsLeft: 6 } },
   ]);
-  expect(await database.selectFrom("email").select("address").execute()).toEqual([{ address: "warned@example.com" }]);
+  expect(await readTestEmails(database)).toEqual(["warned@example.com"]);
 });

@@ -1,3 +1,6 @@
+import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-contact";
+import { encryptPunishmentReviewStatement } from "@sharadox/account-web-library/punishment-review-statement-field";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -48,7 +51,10 @@ test("an account's active issued Punishments, through its Identifier and its Con
   });
   await memory.database
     .insertInto("punishment_review")
-    .values({ issued_punishment_id: ban, statement: "Sorry." })
+    .values({
+      issued_punishment_id: ban,
+      statement_ciphertext: await encryptPunishmentReviewStatement(keyring, "Sorry."),
+    })
     .execute();
   expect(
     await activeIssuedPunishments(memory.database, { accountId: ana.accountId, applicationId: shop, now: 5_000 }),
@@ -103,10 +109,13 @@ test("an Application's owner lists every Punishment it issued, ended ones too, w
   });
   await memory.database
     .insertInto("punishment_review")
-    .values({ issued_punishment_id: lasting, statement: "Sorry." })
+    .values({
+      issued_punishment_id: lasting,
+      statement_ciphertext: await encryptPunishmentReviewStatement(keyring, "Sorry."),
+    })
     .execute();
   expect(
-    (await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId }))!.items,
+    (await listIssuedPunishments(memory.database, { keyring, actorAccountId: owner.accountId, applicationId }))!.items,
   ).toEqual([
     {
       issuedPunishmentId: lasting,
@@ -130,6 +139,7 @@ test("an Application's owner lists every Punishment it issued, ended ones too, w
     },
   ]);
   const ofOne = await listIssuedPunishments(memory.database, {
+    keyring,
     actorAccountId: owner.accountId,
     applicationId,
     limit: 1,
@@ -139,20 +149,39 @@ test("an Application's owner lists every Punishment it issued, ended ones too, w
   ]);
   expect(
     await listIssuedPunishments(memory.database, {
+      keyring,
       actorAccountId: owner.accountId,
       applicationId,
       cursor: ofOne!.nextCursor,
     }),
   ).toEqual({ items: [expect.objectContaining({ issuedPunishmentId: ended })], nextCursor: null });
   expect(
-    await listIssuedPunishments(memory.database, { actorAccountId: ana.accountId, applicationId }),
+    await listIssuedPunishments(memory.database, { keyring, actorAccountId: ana.accountId, applicationId }),
   ).toBeUndefined();
   expect(
-    await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId: "junk" }),
+    await listIssuedPunishments(memory.database, { keyring, actorAccountId: owner.accountId, applicationId: "junk" }),
   ).toBeUndefined();
   await memory.database.deleteFrom("issued_punishment").execute();
-  expect(await listIssuedPunishments(memory.database, { actorAccountId: owner.accountId, applicationId })).toEqual({
+  expect(
+    await listIssuedPunishments(memory.database, { keyring, actorAccountId: owner.accountId, applicationId }),
+  ).toEqual({
     items: [],
     nextCursor: null,
   });
+});
+
+test("an issued Punishment's Emails are listed opened, in alphabetical order", async () => {
+  const owner = await createTestAccount(memory.database, "owner");
+  const ana = await createTestAccount(memory.database, "ana");
+  const applicationId = await createTestApplication(memory.database, owner.accountId, "shop");
+  const fraud = await createTestRule(memory.database, { applicationId, identifier: "fraud" });
+  const other = await findOrCreateEmailContact(memory.database, keyring, "aaa@example.com");
+  await issueTestPunishment(memory.database, { rule: fraud, contactIds: [ana.contactId, other.contactId] });
+  expect(
+    (await listIssuedPunishments(memory.database, {
+      keyring,
+      actorAccountId: owner.accountId,
+      applicationId,
+    }))!.items.map(({ addresses }) => addresses),
+  ).toEqual([["aaa@example.com", "ana@example.com"]]);
 });

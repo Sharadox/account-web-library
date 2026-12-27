@@ -1,3 +1,4 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type { PreparedAccount } from "@sharadox/account-web-library/account-prepare/type";
@@ -10,24 +11,25 @@ import { findOrCreateEmailContact } from "@sharadox/account-web-library/email-co
  * Applications up (the owner, preview accounts), never for people signing up.
  *
  * @example
- * const accountId = await findOrCreatePreparedAccount(database, { account: owner, what: "the owner's account", applicationIdentifier });
+ * const accountId = await findOrCreatePreparedAccount(database, { keyring, account: owner, what: "the owner's account", applicationIdentifier });
  */
 export async function findOrCreatePreparedAccount(
   database: Kysely<AccountDatabase>,
   {
+    keyring,
     account: { name, identifier, email },
     what,
     applicationIdentifier,
-  }: { account: PreparedAccount; what: string; applicationIdentifier?: string },
+  }: { keyring: FieldKeyring; account: PreparedAccount; what: string; applicationIdentifier?: string },
 ): Promise<string> {
-  const { contactId } = await findOrCreateEmailContact(database, email);
+  const { contactId } = await findOrCreateEmailContact(database, keyring, email);
   const existing = await database
     .selectFrom("account_contact")
     .select("account_id")
     .where("contact_id", "=", contactId)
     .executeTakeFirst();
   if (existing) return existing.account_id;
-  const created = await createAccount(database, { name, identifier, contactId, applicationIdentifier });
+  const created = await createAccount(database, { keyring, name, identifier, contactId, applicationIdentifier });
   if (!created.created) throw new Error(`${what} can't be made: ${created.reason}`);
   return created.accountId;
 }

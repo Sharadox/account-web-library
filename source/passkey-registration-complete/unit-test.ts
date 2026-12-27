@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { startPasskeyRegistration } from "@sharadox/account-web-library/passkey-registration-start";
 import { completePasskeyRegistration } from "@sharadox/account-web-library/passkey-registration-complete";
+import { asActor } from "@sharadox/account-web-library/actor";
+import { createTestApplication, joinTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestPasskey } from "@sharadox/account-web-library/test-passkey";
 import type { TestPasskeyOptions } from "@sharadox/account-web-library/test-passkey/type";
@@ -180,15 +182,78 @@ test("any other failure while storing is thrown, not taken for a known credentia
     relyingParty,
     now: 0,
   });
-  vi.spyOn(test_.server.database, "transaction").mockReturnValueOnce({
-    execute: () => Promise.reject(new Error("the database is down")),
-  } as never);
-  await expect(
-    completePasskeyRegistration(test_.server, {
-      accountId: ana.accountId,
-      relyingParty,
-      response: createTestPasskey().register(challenge),
-      now: 1_000,
+  await test_.server.database.transaction().execute(async (transaction) => {
+    vi.spyOn(transaction, "insertInto").mockImplementationOnce(() => {
+      throw new Error("the database is down");
+    });
+    await expect(
+      completePasskeyRegistration(
+        { ...test_.server, database: transaction },
+        { accountId: ana.accountId, relyingParty, response: createTestPasskey().register(challenge), now: 1_000 },
+      ),
+    ).rejects.toThrow("the database is down");
+  });
+});
+
+test("works inside a caller's transaction, recording its acting Application Account, and alone", async () => {
+  const { database } = test_.server;
+  const ana = await createTestAccount(database, "Ana");
+  const hosting = await createTestApplication(database, ana.accountId, "account");
+  await joinTestApplication(database, { accountId: ana.accountId, applicationId: hosting });
+  const passkey = createTestPasskey();
+  const { challenge } = await startPasskeyRegistration(test_.server, {
+    accountId: ana.accountId,
+    relyingParty,
+    now: 0,
+  });
+  const { added, applicationAccountId } = await asActor(
+    database,
+    { accountId: ana.accountId, applicationId: hosting },
+    async (transaction, applicationAccountId) => ({
+      added: await completePasskeyRegistration(
+        { ...test_.server, database: transaction },
+        {
+          accountId: ana.accountId,
+          relyingParty,
+          response: passkey.register(challenge, { prf: { enabled: true }, transports: ["internal"] }),
+          required: true,
+          now: 1_000,
+        },
+      ),
+      applicationAccountId,
     }),
-  ).rejects.toThrow("the database is down");
+  );
+  expect(added).toMatchObject({ added: true, prf: true });
+  if (!added.added) throw new Error("not added");
+  for (const table of [
+    "device_authentication_method",
+    "required_authentication_method",
+    "passkey",
+    "passkey_prf",
+    "passkey_transport_internal",
+  ] as const)
+    expect(await database.selectFrom(table).select("created_by").execute()).toContainEqual({
+      created_by: applicationAccountId,
+    });
+  expect(
+    await database
+      .selectFrom("authentication_method")
+      .select("created_by")
+      .where("id", "=", added.authenticationMethodId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ created_by: applicationAccountId });
+  expect(await register(ana.accountId)).toMatchObject({ added: true });
+  // A passkey registered already is refused without ending the caller's transaction.
+  const again = await asActor(database, { accountId: ana.accountId, applicationId: hosting }, async (transaction) => {
+    const { challenge: next } = await startPasskeyRegistration(
+      { ...test_.server, database: transaction },
+      { accountId: ana.accountId, relyingParty, now: 0 },
+    );
+    const known = await completePasskeyRegistration(
+      { ...test_.server, database: transaction },
+      { accountId: ana.accountId, relyingParty, response: passkey.register(next), now: 1_000 },
+    );
+    return { known, count: await transaction.selectFrom("passkey").select("id").execute() };
+  });
+  expect(again).toEqual({ known: { added: false, reason: "known" }, count: [expect.anything(), expect.anything()] });
 });

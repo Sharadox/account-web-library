@@ -12,14 +12,22 @@ import { addLanguage } from "@sharadox/account-web-library/language-add";
 import { findOrCreatePreparedAccount } from "@sharadox/account-web-library/prepared-account";
 import { findOrCreateIndexRole, findOrCreateRole } from "@sharadox/account-web-library/role";
 import { WAYS, isWay, wayTables } from "@sharadox/account-web-library/way";
+import { declareCommunication } from "@sharadox/account-web-library/declared-communication";
 
 /** Its Index and Ban Roles' identifiers, from its `rolePrefix`. */
 const ownRoles = ({ rolePrefix }: SubApplicationSetUp) => ({ index: `${rolePrefix}-index`, ban: `${rolePrefix}-ban` });
 
 /** Throws on a declaration that can't be set up, before anything is written. */
 const checkDeclaration = (declaration: SubApplicationSetUp) => {
-  const { identifier, actions, roles, previewAccounts = [] } = declaration;
+  const { identifier, actions, roles, previewAccounts = [], communications = [] } = declaration;
   const own = ownRoles(declaration);
+  const communicationIdentifiers = new Set<string>();
+  for (const communication of communications) {
+    declareCommunication(communication);
+    if (communicationIdentifiers.has(communication.identifier))
+      throw new Error(`the Communication "${communication.identifier}" is declared twice`);
+    communicationIdentifiers.add(communication.identifier);
+  }
   const declared = new Set(
     actions.flatMap((action) =>
       WAYS.filter((way) => action.ways[way]).map((way) => `${action.identifier.toLowerCase()}:${way}`),
@@ -76,6 +84,52 @@ async function writeActions(
     .onConflict((conflict) => conflict.expression(identifierConflict("application_id")).doNothing())
     .execute();
   return read();
+}
+
+/**
+ * Makes the Application's declared Communications exactly as declared, from what is there (three reads): each
+ * Communication made when missing (a new one goes on every type), linked to the Application, and the links to those
+ * it no longer declares gone. Throws for one another Application declares. Unchanged, it writes nothing.
+ */
+async function writeCommunications(
+  transaction: Kysely<AccountDatabase>,
+  applicationId: string,
+  communications: readonly { identifier: string }[],
+): Promise<void> {
+  const wanted = communications.map(({ identifier }) => identifier);
+  const read = () =>
+    transaction
+      .selectFrom("communication")
+      .leftJoin("declared_communication", "declared_communication.communication_id", "communication.id")
+      .select(["communication.id", "communication.identifier", "declared_communication.application_id"])
+      .where(sql<boolean>`lower(communication.identifier) in (${sql.join([...wanted, ""])})`)
+      .execute();
+  let rows = await read();
+  const missing = wanted.filter((identifier) => !rows.some((row) => row.identifier === identifier));
+  if (missing.length > 0) {
+    await transaction
+      .insertInto("communication")
+      .values(missing.map((identifier) => ({ identifier })))
+      .onConflict((conflict) => conflict.expression(identifierConflict()).doNothing())
+      .execute();
+    rows = await read();
+  }
+  const other = rows.find((row) => row.application_id !== null && row.application_id !== applicationId);
+  if (other) throw new Error(`the Communication "${other.identifier}" is declared by another Application`);
+  const linked = await transaction
+    .selectFrom("declared_communication")
+    .select(["id", "communication_id"])
+    .where("application_id", "=", applicationId)
+    .execute();
+  const ids = new Set(rows.map(({ id }) => id));
+  const gone = linked.filter(({ communication_id }) => !ids.has(communication_id)).map(({ id }) => id);
+  if (gone.length > 0) await transaction.deleteFrom("declared_communication").where("id", "in", gone).execute();
+  const unlinked = rows.filter((row) => row.application_id === null);
+  if (unlinked.length > 0)
+    await transaction
+      .insertInto("declared_communication")
+      .values(unlinked.map(({ id }) => ({ communication_id: id, application_id: applicationId })))
+      .execute();
 }
 
 /**
@@ -268,7 +322,8 @@ async function writeRoleWays(
  * Role (`<rolePrefix>-index`, the Index Role, among them) permitting exactly the declared ways of the declared
  * Actions it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way and given by the parent's Ban Punishment, so an account banned there
  * can't use it; every account given the Index Role (accounts made later get it on sign-up, `createAccount`); the
- * languages it speaks; and off production (`server.application.branch` not `index`) the preview accounts, made when
+ * languages it speaks; the Communications it sends through the account site (`communications`, each declared by it
+ * alone); and off production (`server.application.branch` not `index`) the preview accounts, made when
  * missing, with their Roles. Set up again unchanged, it only reads, in as many statements whatever it declares (an
  * application runs it at every server start). What it doesn't declare stays (Roles and Actions defined in Account Settings, accounts'
  * other Roles). A Role's identifier is unique across every Application, so its Index and Ban Roles carry its
@@ -292,7 +347,15 @@ export async function setUpSubApplication(
   server: AccountServer,
   declaration: SubApplicationSetUp,
 ): Promise<{ applicationId: string }> {
-  const { identifier, parentIdentifier, actions, roles, languages = [], previewAccounts = [] } = declaration;
+  const {
+    identifier,
+    parentIdentifier,
+    actions,
+    roles,
+    languages = [],
+    previewAccounts = [],
+    communications = [],
+  } = declaration;
   checkDeclaration(declaration);
   const own = ownRoles(declaration);
   for (const language of languages)
@@ -326,6 +389,7 @@ export async function setUpSubApplication(
     else if (application.parent_application_id !== parent.id)
       throw new Error(`the Application "${identifier}" is a sub-Application of another`);
     const actionIds = await writeActions(transaction, application.id, actions);
+    await writeCommunications(transaction, application.id, communications);
     // A Ban Role set up before Role identifiers were unique everywhere: `ban`, or as 0018 renamed it.
     await transaction
       .updateTable("role")
@@ -383,6 +447,7 @@ export async function setUpSubApplication(
     if (server.application.branch !== "index")
       for (const account of previewAccounts) {
         const accountId = await findOrCreatePreparedAccount(transaction, {
+          keyring: server.keyring,
           account,
           what: `the preview account "${account.identifier}"`,
           applicationIdentifier: parentIdentifier,

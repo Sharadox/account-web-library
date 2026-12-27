@@ -1,3 +1,5 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
+import { encryptAccountName } from "@sharadox/account-web-library/account-name-field";
 import { sql, type Generated, type Kysely } from "kysely";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { auditMigration } from "@sharadox/database-web-library/audit-migration";
@@ -116,7 +118,11 @@ test("acts in every schema whose rows name Application Accounts: rows written in
     memory.database,
     { accountId: ana.accountId, applicationId: hosting },
     async (database, actingId) => {
-      await database.updateTable("account").set({ name: "Ana A" }).where("id", "=", ana.accountId).execute();
+      await database
+        .updateTable("account")
+        .set({ name_ciphertext: await encryptAccountName(keyring, "Ana A") })
+        .where("id", "=", ana.accountId)
+        .execute();
       await (database as unknown as typeof platform)
         .withSchema("platform")
         .insertInto("job")

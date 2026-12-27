@@ -1,3 +1,4 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
@@ -11,11 +12,16 @@ import { claimIdentifier } from "@sharadox/account-web-library/identifier-claim"
  * (one attached to both, until the daily cleanup).
  *
  * @example
- * const result = await setAccountIdentifier(database, { accountId, value: "ana-pires" });
+ * const result = await setAccountIdentifier(database, { keyring, accountId, value: "ana-pires" });
  */
 export function setAccountIdentifier(
   database: Kysely<AccountDatabase>,
-  { accountId, value, now = Date.now() }: { accountId: string; value: string; now?: number },
+  {
+    keyring,
+    accountId,
+    value,
+    now = Date.now(),
+  }: { keyring: FieldKeyring; accountId: string; value: string; now?: number },
 ): Promise<IdentifierSet> {
   return inTransaction(database, async (transaction): Promise<IdentifierSet> => {
     const current = await transaction
@@ -24,7 +30,7 @@ export function setAccountIdentifier(
       .where("account_id", "=", accountId)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    const claim = await claimIdentifier(transaction, { value, accountId, now });
+    const claim = await claimIdentifier(transaction, { keyring, value, accountId, now });
     if (!claim.claimed) return { changed: false, reason: claim.reason };
     if (claim.identifierId === current.identifier_id) return { changed: true, identifierId: claim.identifierId };
     await transaction

@@ -4,6 +4,7 @@ import type { IdentifierAsker } from "@sharadox/account-web-library/identifier-a
 import { identifierStatus } from "@sharadox/account-web-library/identifier-availability";
 import type { IdentifierClaim } from "@sharadox/account-web-library/identifier-claim/type";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
+import { encryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
 
 /**
  * Takes an Identifier for the asker, written as asked: a new one, one without an account (see `identifierStatus`),
@@ -12,7 +13,7 @@ import { inTransaction } from "@sharadox/database-web-library/transaction";
  * unique violation.) Linking it to the account is the caller's part, in the same transaction.
  *
  * @example
- * const claim = await claimIdentifier(transaction, { value: "Ana", contactIds: [contactId] });
+ * const claim = await claimIdentifier(transaction, { keyring, value: "Ana", contactIds: [contactId] });
  */
 export function claimIdentifier(database: Kysely<AccountDatabase>, asker: IdentifierAsker): Promise<IdentifierClaim> {
   return inTransaction(database, async (transaction): Promise<IdentifierClaim> => {
@@ -21,7 +22,10 @@ export function claimIdentifier(database: Kysely<AccountDatabase>, asker: Identi
       case "free": {
         const made = await transaction
           .insertInto("identifier")
-          .values({ value: asker.value, ...(asker.now === undefined ? {} : { created_at: new Date(asker.now) }) })
+          .values({
+            ...(await encryptIdentifierValue(asker.keyring, asker.value)),
+            ...(asker.now === undefined ? {} : { created_at: new Date(asker.now) }),
+          })
           .returning("id")
           .executeTakeFirstOrThrow();
         return { claimed: true, identifierId: made.id };
@@ -30,7 +34,7 @@ export function claimIdentifier(database: Kysely<AccountDatabase>, asker: Identi
       case "own":
         await transaction
           .updateTable("identifier")
-          .set({ value: asker.value })
+          .set(await encryptIdentifierValue(asker.keyring, asker.value))
           .where("id", "=", holder.identifierId)
           .execute();
         return { claimed: true, identifierId: holder.identifierId };

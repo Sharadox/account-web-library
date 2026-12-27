@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -21,8 +22,13 @@ test("the account of an Email, made once with the Index Role of the Application 
     .executeTakeFirstOrThrow();
   await database.insertInto("role_index").values({ role_id: roleId, application_id: applicationId }).execute();
   const account = { name: "Bea", identifier: "bea", email: "Bea@Example.com" };
-  const made = await findOrCreatePreparedAccount(database, { account, what: "Bea", applicationIdentifier: "site" });
-  expect(await findOrCreatePreparedAccount(database, { account, what: "Bea" })).toBe(made);
+  const made = await findOrCreatePreparedAccount(database, {
+    keyring,
+    account,
+    what: "Bea",
+    applicationIdentifier: "site",
+  });
+  expect(await findOrCreatePreparedAccount(database, { keyring, account, what: "Bea" })).toBe(made);
   expect(
     await database
       .selectFrom("account_role")
@@ -33,6 +39,7 @@ test("the account of an Email, made once with the Index Role of the Application 
   ).toEqual([{ identifier: "index" }]);
   await expect(
     findOrCreatePreparedAccount(database, {
+      keyring,
       account: { name: "Other", identifier: "bea", email: "other@example.com" },
       what: 'the preview account "bea"',
     }),

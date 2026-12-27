@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { sql } from "kysely";
 import { createMemoryDatabase } from "@sharadox/database-web-library/memory-database";
@@ -25,7 +26,7 @@ test("an empty database has every migration pending, and nothing is changed by l
 });
 
 test("an up-to-date database has nothing pending", async () => {
-  await migrateAccountSystem(memory.database);
+  await migrateAccountSystem(memory.database, { keyring });
   expect(await checkAccountSystemMigrations(memory.database)).toEqual({ pending: [], unknown: [] });
 });
 
@@ -51,10 +52,12 @@ test("reads the records where they are, whatever the session's search path: inde
       "account/0017-sub-application",
       "account/0018-role-identifier-global",
       "account/0019-passkey-and-account-key",
+      "account/0020-field-encryption",
+      "account/0021-declared-communication",
     ],
     unknown: [],
   });
-  await migrateAccountSystem(memory.database);
+  await migrateAccountSystem(memory.database, { keyring });
   await sql`set search_path to pg_catalog`.execute(memory.database);
   expect(await checkAccountSystemMigrations(memory.database)).toEqual({ pending: [], unknown: [] });
 });

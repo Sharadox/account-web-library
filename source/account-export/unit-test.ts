@@ -1,3 +1,5 @@
+import { encryptPunishmentReviewStatement } from "@sharadox/account-web-library/punishment-review-statement-field";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { disableCommunication } from "@sharadox/account-web-library/communication-disabled";
 import { createAccess } from "@sharadox/account-web-library/access-create";
@@ -10,6 +12,9 @@ import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestRule, issueTestPunishment } from "@sharadox/account-web-library/test-rule";
 import { createTestAction, createTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
+import { createAccountKey } from "@sharadox/account-web-library/account-key-create";
+import { TEST_ACCOUNT_KEY, TEST_ACCOUNT_SETUP } from "@sharadox/account-web-library/test-account-key";
+import { registerTestPasskey } from "@sharadox/account-web-library/test-passkey";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
 let test_: TestServer;
@@ -21,7 +26,7 @@ const png = await createTestImage("png");
 
 test("a new account: its Name, Identifier, Email and Contact Authentication Method, and nothing else", async () => {
   const ana = await createTestAccount(test_.server.database, "Ana", { now: 1_000 });
-  const exported = await exportAccount(test_.server.database, { accountId: ana.accountId, now: 2_000 });
+  const exported = await exportAccount(test_.server.database, { keyring, accountId: ana.accountId, now: 2_000 });
   expect(exported).toEqual({
     exportedAt: at(2_000),
     account: { name: "Ana", createdAt: at(1_000), lastActiveOn: "1970-01-01" },
@@ -37,11 +42,12 @@ test("a new account: its Name, Identifier, Email and Contact Authentication Meth
     language: "en",
     avatar: null,
     issuedPunishments: [],
+    encryption: { setUp: false, generation: null },
     contributions: [],
   });
   expect(JSON.parse(JSON.stringify(exported))).toEqual(exported);
   expect(
-    await exportAccount(test_.server.database, { accountId: "01900000-0000-7000-8000-000000000000" }),
+    await exportAccount(test_.server.database, { keyring, accountId: "01900000-0000-7000-8000-000000000000" }),
   ).toBeUndefined();
 });
 
@@ -151,8 +157,16 @@ test("everything the model keeps about the account, never a secret or a token", 
   const [first] = await database
     .insertInto("punishment_review")
     .values([
-      { issued_punishment_id: issuedPunishmentId, statement: "It wasn't me.", created_at: new Date(11_000) },
-      { issued_punishment_id: issuedPunishmentId, statement: "Really.", created_at: new Date(12_000) },
+      {
+        issued_punishment_id: issuedPunishmentId,
+        statement_ciphertext: await encryptPunishmentReviewStatement(keyring, "It wasn't me."),
+        created_at: new Date(11_000),
+      },
+      {
+        issued_punishment_id: issuedPunishmentId,
+        statement_ciphertext: await encryptPunishmentReviewStatement(keyring, "Really."),
+        created_at: new Date(12_000),
+      },
     ])
     .returning("id")
     .execute();
@@ -169,7 +183,7 @@ test("everything the model keeps about the account, never a secret or a token", 
   });
 
   await recordActivity(database, { accountId: ana.accountId, now: Date.UTC(2026, 11, 6) });
-  const exported = await exportAccount(database, { accountId: ana.accountId, now: 20_000 });
+  const exported = await exportAccount(database, { keyring, accountId: ana.accountId, now: 20_000 });
   expect(exported).toMatchObject({
     account: { lastActiveOn: "2026-12-06" },
     authenticationMethods: [
@@ -225,6 +239,7 @@ test("everything the model keeps about the account, never a secret or a token", 
         ],
       },
     ],
+    encryption: { setUp: false, generation: null },
     contributions: [],
   });
   const text = JSON.stringify(exported);
@@ -237,6 +252,7 @@ test("what other Applications keep about the account comes in the same download,
   const ana = await createTestAccount(test_.server.database, "Ana", { now: 1_000 });
   const asked: unknown[] = [];
   const exported = await exportAccount(test_.server.database, {
+    keyring,
     accountId: ana.accountId,
     now: 2_000,
     contributions: [
@@ -257,6 +273,7 @@ test("what other Applications keep about the account comes in the same download,
   ]);
   await expect(
     exportAccount(test_.server.database, {
+      keyring,
       accountId: ana.accountId,
       contributions: [{ applicationIdentifier: "platform", read: () => Promise.reject(new Error("down")) }],
     }),
@@ -265,9 +282,26 @@ test("what other Applications keep about the account comes in the same download,
   asked.length = 0;
   expect(
     await exportAccount(test_.server.database, {
+      keyring,
       accountId: "01900000-0000-7000-8000-000000000000",
       contributions: [{ applicationIdentifier: "platform", read: async (question) => asked.push(question) }],
     }),
   ).toBeUndefined();
   expect(asked).toEqual([]);
+});
+
+test("passkeys as their own type, and whether encryption is set up, never its keys or wraps", async () => {
+  const ana = await createTestAccount(test_.server.database, "ana", { now: 1_000 });
+  const { passkeyId } = await registerTestPasskey(test_.server, ana.accountId);
+  await registerTestPasskey(test_.server, ana.accountId, { prf: false });
+  await createAccountKey(test_.server.database, {
+    accountId: ana.accountId,
+    ...TEST_ACCOUNT_SETUP,
+    passkeyWrap: { passkeyId, salt: TEST_ACCOUNT_KEY.salt, wrappedKey: TEST_ACCOUNT_KEY.wrappedKey },
+  });
+  const exported = (await exportAccount(test_.server.database, { keyring, accountId: ana.accountId }))!;
+  expect(exported.authenticationMethods.map(({ type }) => type)).toEqual(["email", "passkey", "passkey"]);
+  expect(exported.encryption).toEqual({ setUp: true, generation: 1 });
+  const text = JSON.stringify(exported);
+  for (const value of Object.values(TEST_ACCOUNT_KEY)) expect(text).not.toContain(value);
 });

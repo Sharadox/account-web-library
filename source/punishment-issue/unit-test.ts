@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createApplication } from "@sharadox/account-web-library/application";
 import { linkContact } from "@sharadox/account-web-library/contact-link";
@@ -39,7 +40,7 @@ test("a Punishment attaches to the account's Identifier and every Contact; a Ban
   const ana = await createTestAccount(database, "ana");
   // The server's own Application, where the bell is.
   await setUpAccountApplication(context.server, { ownerAccountId: owner });
-  const second = await findOrCreateEmailContact(database, "second@example.com");
+  const second = await findOrCreateEmailContact(database, keyring, "second@example.com");
   await linkContact(database, { accountId: ana.accountId, contactId: second.contactId });
   const issued = await issuePunishment(context.server, {
     actorAccountId: owner,

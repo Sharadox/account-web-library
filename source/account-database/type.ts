@@ -26,15 +26,20 @@ export interface Audit {
 /** An Account: a Name; its Identifier and Contacts are linked through their own tables. */
 export interface AccountTable extends Audit {
   id: Id;
-  /** Any display name, 1 to 50 characters. */
-  name: string;
+  /**
+   * The Name (any display name, 1 to 50 characters), encrypted on our servers (`account-name-field`): read and
+   * written only through `decryptAccountName` and `encryptAccountName`.
+   */
+  name_ciphertext: string;
 }
 
 /** An Identifier (`luis-pires`): unique without regard to case, kept after its account goes while a Punishment holds it. */
 export interface IdentifierTable extends Audit {
   id: Id;
-  /** Shown as written. */
-  value: string;
+  /** The Identifier as written, encrypted on our servers (`identifier-value-field`). */
+  value_ciphertext: string;
+  /** Its blind index (lowercase), unique: how it is looked up and kept unique without regard to case. */
+  value_index: string;
 }
 
 /** Links an account to its one Identifier. */
@@ -53,7 +58,10 @@ export interface ContactTable extends Audit {
 export interface EmailTable extends Audit {
   id: Id;
   contact_id: string;
-  address: string;
+  /** The address, lowercase, encrypted on our servers (`email-address-field`); opened only to send to it. */
+  address_ciphertext: string;
+  /** Its blind index (lowercase), unique: how it is looked up. */
+  address_index: string;
 }
 
 /** Links an account to one of its Contacts (a Contact belongs to one account at most). */
@@ -360,7 +368,8 @@ export interface IssuedPunishmentContactTable extends Audit {
 export interface PunishmentReviewTable extends Audit {
   id: Id;
   issued_punishment_id: string;
-  statement: string;
+  /** What the person wrote, 1 to 2,000 characters, encrypted on our servers (`punishment-review-statement-field`). */
+  statement_ciphertext: string;
 }
 
 /**
@@ -395,6 +404,19 @@ export interface CommunicationTable extends Audit {
 export interface RequiredCommunicationTable extends Audit {
   id: Id;
   communication_id: string;
+}
+
+/** An Access that may do no Action at all (0021): an Application's own, from `client_credentials`. */
+export interface AccessNoActionTable extends Audit {
+  id: Id;
+  access_id: string;
+}
+
+/** A Communication an Application declares (0021): the one Application that may send it through the account site. */
+export interface DeclaredCommunicationTable extends Audit {
+  id: Id;
+  communication_id: string;
+  application_id: string;
 }
 
 /** A Communication sent to an account on the `application` type: an entry in its bell. */
@@ -579,6 +601,8 @@ export interface AccountDatabase {
   communication_application: TypeRowTable<"communication_id">;
   communication_contact: TypeRowTable<"communication_id">;
   required_communication: RequiredCommunicationTable;
+  declared_communication: DeclaredCommunicationTable;
+  access_no_action: AccessNoActionTable;
   branch: BranchTable;
   file_account_avatar: TypeRowTable<"file_id">;
   file_png: TypeRowTable<"file_id">;

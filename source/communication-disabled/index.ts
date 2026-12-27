@@ -1,3 +1,5 @@
+import type { FieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring/type";
+import { decryptEmailAddress } from "@sharadox/account-web-library/email-address-field";
 import { sql, type Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import type {
@@ -155,14 +157,19 @@ export async function enableCommunication(
  * A page at a time: 100 unless `limit` asks for fewer (never more), after `cursor` (the previous page's `nextCursor`).
  *
  * @example
- * const settings = await listCommunicationSettings(database, { accountId, applicationId });
+ * const settings = await listCommunicationSettings(database, { keyring, accountId, applicationId });
  * // [{ identifier: "authentication-code", required: true, application: null, contacts: [{ contactId, address, enabled: true }] }, …]
  */
 export async function listCommunicationSettings(
   database: Kysely<AccountDatabase>,
-  { accountId, applicationId, ...page }: { accountId: string; applicationId: string } & PageInput,
+  {
+    keyring,
+    accountId,
+    applicationId,
+    ...page
+  }: { keyring: FieldKeyring; accountId: string; applicationId: string } & PageInput,
 ): Promise<Page<CommunicationView>> {
-  const [{ items: communications, nextCursor }, types, contacts, applicationOff, contactOff] = await Promise.all([
+  const [{ items: communications, nextCursor }, types, contactRows, applicationOff, contactOff] = await Promise.all([
     readPage(
       database
         .selectFrom("communication")
@@ -186,9 +193,8 @@ export async function listCommunicationSettings(
     database
       .selectFrom("account_contact")
       .innerJoin("email", "email.contact_id", "account_contact.contact_id")
-      .select(["account_contact.id", "account_contact.contact_id", "email.address"])
+      .select(["account_contact.id", "account_contact.contact_id", "email.address_ciphertext"])
       .where("account_contact.account_id", "=", accountId)
-      .orderBy("email.address")
       .execute(),
     database
       .selectFrom("application_communication_disabled")
@@ -203,6 +209,15 @@ export async function listCommunicationSettings(
       .where("account_contact.account_id", "=", accountId)
       .execute(),
   ]);
+  // Opened, then in alphabetical order (the database can't sort what it can't read).
+  const contacts = (
+    await Promise.all(
+      contactRows.map(async ({ address_ciphertext, ...contact }) => ({
+        ...contact,
+        address: await decryptEmailAddress(keyring, address_ciphertext),
+      })),
+    )
+  ).sort((one, other) => one.address.localeCompare(other.address));
   const on = (communicationId: string, type: string) =>
     types.some((row) => row.communication_id === communicationId && row.identifier === type);
   const offInApplication = new Set(applicationOff.map(({ communication_id }) => communication_id));

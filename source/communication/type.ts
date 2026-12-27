@@ -1,4 +1,5 @@
 import type { CommunicationContent } from "@sharadox/account-web-library/contact-channel/type";
+import type { DeclaredCommunicationContent } from "@sharadox/account-web-library/declared-communication/type";
 
 /**
  * What putting a Communication in an account's bell came to (`disabled`: turned off there, or never sent there;
@@ -27,7 +28,13 @@ export type ApplicationCommunicationDelete = { deleted: true } | { deleted: fals
 /** What sending a Communication to an account takes. */
 export interface CommunicationSend {
   accountId: string;
-  content: CommunicationContent;
+  /** One of the account system's own, or one an Application declared (`declaredCommunicationContent`). */
+  content: CommunicationContent | DeclaredCommunicationContent;
+  /**
+   * The Application whose bell entry it is (the server's own by default; a sub-Application sending its own through
+   * `answerCommunicationSend`), its words that Application's.
+   */
+  applicationIdentifier?: string;
   /** Contacts not to send it to (the Email just added, told by its own code). */
   exceptContactIds?: readonly string[];
   now?: number;

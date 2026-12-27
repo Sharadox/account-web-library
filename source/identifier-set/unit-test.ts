@@ -1,3 +1,6 @@
+import { decryptIdentifierValue } from "@sharadox/account-web-library/identifier-value-field";
+import { readTestIdentifiers } from "@sharadox/account-web-library/test-stored-value";
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MemoryDatabase } from "@sharadox/database-web-library/memory-database/type";
 import type { AccountServerDatabase } from "@sharadox/account-web-library/account-database/type";
@@ -12,13 +15,15 @@ let memory: MemoryDatabase<AccountServerDatabase>;
 beforeEach(async () => (memory = await createTestAccountDatabase()));
 afterEach(() => memory.close());
 
-const identifierOf = (accountId: string) =>
-  memory.database
+const identifierOf = async (accountId: string) => {
+  const { id, value_ciphertext } = await memory.database
     .selectFrom("account_identifier")
     .innerJoin("identifier", "identifier.id", "account_identifier.identifier_id")
-    .select(["identifier.id", "identifier.value"])
+    .select(["identifier.id", "identifier.value_ciphertext"])
     .where("account_identifier.account_id", "=", accountId)
     .executeTakeFirstOrThrow();
+  return { id, value: await decryptIdentifierValue(keyring, value_ciphertext) };
+};
 
 /** An issued Punishment of a Rule of the `shop` Application (a Ban when `ban`), attached to the given Identifier. */
 const punishment = async (
@@ -38,18 +43,20 @@ const punishment = async (
 test("changes the Identifier and frees the old one at once", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   const bea = await createTestAccount(memory.database, "bea");
-  const result = await setAccountIdentifier(memory.database, { accountId: ana.accountId, value: "Ana-Pires" });
+  const result = await setAccountIdentifier(memory.database, { keyring, accountId: ana.accountId, value: "Ana-Pires" });
   expect(result).toEqual({ changed: true, identifierId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   expect((await identifierOf(ana.accountId)).value).toBe("Ana-Pires");
   expect(
     await memory.database.selectFrom("identifier").select("id").where("id", "=", ana.identifierId).execute(),
   ).toEqual([]);
-  expect((await setAccountIdentifier(memory.database, { accountId: bea.accountId, value: "ana" })).changed).toBe(true);
+  expect(
+    (await setAccountIdentifier(memory.database, { keyring, accountId: bea.accountId, value: "ana" })).changed,
+  ).toBe(true);
 });
 
 test("writing it differently keeps the same Identifier", async () => {
   const ana = await createTestAccount(memory.database, "ana");
-  expect(await setAccountIdentifier(memory.database, { accountId: ana.accountId, value: "ANA" })).toEqual({
+  expect(await setAccountIdentifier(memory.database, { keyring, accountId: ana.accountId, value: "ANA" })).toEqual({
     changed: true,
     identifierId: ana.identifierId,
   });
@@ -59,21 +66,21 @@ test("writing it differently keeps the same Identifier", async () => {
 test("refuses an invalid Identifier, one taken, or one held by someone else's Punishment", async () => {
   const ana = await createTestAccount(memory.database, "ana");
   await createTestAccount(memory.database, "bea");
-  expect(await setAccountIdentifier(memory.database, { accountId: ana.accountId, value: "a--" })).toEqual({
+  expect(await setAccountIdentifier(memory.database, { keyring, accountId: ana.accountId, value: "a--" })).toEqual({
     changed: false,
     reason: "invalid",
   });
-  expect(await setAccountIdentifier(memory.database, { accountId: ana.accountId, value: "Bea" })).toEqual({
+  expect(await setAccountIdentifier(memory.database, { keyring, accountId: ana.accountId, value: "Bea" })).toEqual({
     changed: false,
     reason: "taken",
   });
-  const held = await claimIdentifier(memory.database, { value: "held", contactIds: [] });
+  const held = await claimIdentifier(memory.database, { keyring, value: "held", contactIds: [] });
   await punishment(ana.accountId, "spam", {
     ban: false,
     endsAt: null,
     identifierId: held.claimed ? held.identifierId : "",
   });
-  expect(await setAccountIdentifier(memory.database, { accountId: ana.accountId, value: "held" })).toEqual({
+  expect(await setAccountIdentifier(memory.database, { keyring, accountId: ana.accountId, value: "held" })).toEqual({
     changed: false,
     reason: "punishment",
   });
@@ -94,17 +101,19 @@ test("every issued Punishment moves to the new Identifier, a Ban too; one held b
       .select(["issued_punishment_id", "identifier_id"])
       .orderBy("issued_punishment_id")
       .execute();
-  const result = await setAccountIdentifier(memory.database, { accountId: ana.accountId, value: "second", now: 0 });
+  const result = await setAccountIdentifier(memory.database, {
+    keyring,
+    accountId: ana.accountId,
+    value: "second",
+    now: 0,
+  });
   if (!result.changed) throw new Error(result.reason);
   expect(await links()).toEqual(
     [warning, ban].sort().map((id) => ({ issued_punishment_id: id, identifier_id: result.identifierId })),
   );
-  expect(await memory.database.selectFrom("identifier").select("value").orderBy("value").execute()).toEqual([
-    { value: "owner" },
-    { value: "second" },
-  ]);
+  expect(await readTestIdentifiers(memory.database)).toEqual(["owner", "second"]);
   // One attached to the old and the new Identifier at once (the new one freed by an earlier change) keeps one link.
-  const third = await claimIdentifier(memory.database, { value: "third", contactIds: [] });
+  const third = await claimIdentifier(memory.database, { keyring, value: "third", contactIds: [] });
   if (!third.claimed) throw new Error(third.reason);
   await memory.database
     .insertInto("issued_punishment_identifier")
@@ -115,7 +124,12 @@ test("every issued Punishment moves to the new Identifier, a Ban too; one held b
     .insertInto("issued_punishment_contact")
     .values({ issued_punishment_id: warning, contact_id: ana.contactId })
     .execute();
-  const again = await setAccountIdentifier(memory.database, { accountId: ana.accountId, value: "third", now: 5_000 });
+  const again = await setAccountIdentifier(memory.database, {
+    keyring,
+    accountId: ana.accountId,
+    value: "third",
+    now: 5_000,
+  });
   expect(again).toEqual({ changed: true, identifierId: third.identifierId });
   expect(await links()).toEqual(
     [warning, ban].sort().map((id) => ({ issued_punishment_id: id, identifier_id: third.identifierId })),

@@ -30,7 +30,11 @@ export async function requestAuthenticationCode(
   const { choices } = await authenticationChoices(server, state);
   const choice = choices.find((candidate) => candidate.reference === reference);
   const { subject } = choice ?? {};
-  if (!subject || (subject.type === "method" && subject.method.type !== "email"))
+  if (
+    !subject ||
+    subject.type === "discoverable-passkey" ||
+    (subject.type === "method" && subject.method.type !== "email")
+  )
     return { status: "refused", reason: "method" };
   let sent;
   if (subject.type === "decoy") {
@@ -49,7 +53,7 @@ export async function requestAuthenticationCode(
   } else {
     const contact =
       subject.type === "identifying-email"
-        ? await findOrCreateEmailContact(server.database, subject.address)
+        ? await findOrCreateEmailContact(server.database, server.keyring, subject.address)
         : {
             contactId: (subject.method as { contactId: string }).contactId,
             address: (subject.method as { address: string }).address,

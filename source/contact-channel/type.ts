@@ -1,3 +1,5 @@
+import type { DeclaredCommunicationContent } from "@sharadox/account-web-library/declared-communication/type";
+
 /** An Authentication Code to deliver to a Contact. */
 export interface CodeDelivery {
   /** The Email it goes to (lowercase). */
@@ -25,7 +27,8 @@ export interface CommunicationDelivery {
   address: string;
   /** The reader's language (the account's, see `accountLanguage`); channels fall back to English. */
   language: string;
-  content: CommunicationContent;
+  /** One of the account system's own, or one an Application declared (worded by its `message`). */
+  content: CommunicationContent | DeclaredCommunicationContent;
   /**
    * The ticket (`sealCommunicationDisable`) of the link that turns this Communication off for this Contact; none
    * for a required one.

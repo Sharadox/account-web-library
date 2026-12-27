@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
 import type { AccountDatabase } from "@sharadox/account-web-library/account-database/type";
 import { checkIdentifier } from "@sharadox/account-web-library/identifier";
+import { identifierValueIndex } from "@sharadox/account-web-library/identifier-value-field";
 import type {
   IdentifierAsker,
   IdentifierAvailability,
@@ -14,11 +15,11 @@ import type {
  * and nobody else inherits it). `lock` locks the Identifier's row until the transaction ends.
  *
  * @example
- * const holder = await identifierStatus(transaction, { value: "ana", contactIds: [contactId], lock: true });
+ * const holder = await identifierStatus(transaction, { keyring, value: "ana", contactIds: [contactId], lock: true });
  */
 export async function identifierStatus(
   database: Kysely<AccountDatabase>,
-  { value, accountId, contactIds = [], now = Date.now(), lock = false }: IdentifierAsker & { lock?: boolean },
+  { keyring, value, accountId, contactIds = [], now = Date.now(), lock = false }: IdentifierAsker & { lock?: boolean },
 ): Promise<IdentifierStatus> {
   const check = checkIdentifier(value);
   if (!check.valid) return { status: "invalid" };
@@ -26,7 +27,7 @@ export async function identifierStatus(
     .selectFrom("identifier")
     .leftJoin("account_identifier", "account_identifier.identifier_id", "identifier.id")
     .select(["identifier.id", "account_identifier.account_id"])
-    .where((expression) => expression(expression.fn("lower", ["identifier.value"]), "=", check.key));
+    .where("identifier.value_index", "=", await identifierValueIndex(keyring, check.key));
   const row = await (lock ? query.forUpdate("identifier") : query).executeTakeFirst();
   if (!row) return { status: "free" };
   if (row.account_id !== null)
@@ -77,7 +78,7 @@ export async function identifierStatus(
  * account with the Contacts they proved), for the form's live answer. See `identifierStatus` for the rules.
  *
  * @example
- * await identifierAvailability(database, { value: "ana", accountId }); // { available: false, reason: "taken" }
+ * await identifierAvailability(database, { keyring, value: "ana", accountId }); // { available: false, reason: "taken" }
  */
 export async function identifierAvailability(
   database: Kysely<AccountDatabase>,

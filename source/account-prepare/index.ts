@@ -26,7 +26,11 @@ export async function prepareAccountSystem(
 ): Promise<{ ownerAccountId: string; applicationId: string } | null> {
   if (!owner) return null;
   const { database } = server;
-  const ownerAccountId = await findOrCreatePreparedAccount(database, { account: owner, what: "the owner's account" });
+  const ownerAccountId = await findOrCreatePreparedAccount(database, {
+    keyring: server.keyring,
+    account: owner,
+    what: "the owner's account",
+  });
   const { applicationId } = await setUpAccountApplication(server, { ownerAccountId });
   if (!(await ownedApplication(database, { accountId: ownerAccountId, applicationId })))
     throw new Error(`the Application "${server.application.identifier}" has another owner`);
@@ -41,6 +45,7 @@ export async function prepareAccountSystem(
   if (server.application.branch !== "index")
     for (const account of previewAccounts)
       await findOrCreatePreparedAccount(database, {
+        keyring: server.keyring,
         account,
         what: `the preview account "${account.identifier}"`,
         applicationIdentifier: server.application.identifier,

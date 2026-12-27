@@ -2,6 +2,42 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.39.0
+
+The key routes accept a Bearer token of any sub-Application of the site's Application (a domain's product), checked in its own Application; a product's token reaches only access/key/set, access/self/read, account/public-key/read and the account/key paths products use, and every route that changes the account's keys, wraps or passkeys refuses it. access/key/set asks account-key create (not write), sets only the calling Access's own keys, replaces them when set again, and answers its accessId. New GET /api/access/self/read: the caller's own Access (accessId, accountId, applicationIdentifier, type, createdAt, expiresAt), never a secret. AccessPanel shows each Access ID with a copy button.
+
+## 0.38.0
+
+Create Access can make keys for an Application's sub-Applications: listGrantableActions and findGrantableApplicationId (/grantable-application). The refusal reason unconfirmed has its words (a bot check that couldn't confirm a person).
+
+## 0.37.0
+
+Products send Communications through the account site without ever holding an account's Email: a sub-Application declares its Communications (declareCommunication: a strict values schema and its words per language; setUpSubApplication's communications, migration 0021-declared-communication), gets its own Access from the token endpoint's new grant_type=client_credentials, and calls POST /api/communication/send (answerCommunicationSend, with COMMUNICATION_SEND_OPENAPI), which checks the token, the Application, the declaration, the account's Application Account, the values and the rate limits per Application and per account, then sends through communicate (the product's bell, the Emails, the account's settings, the turn-off link and its language). A client_credentials Access only sends Communications for now (scoped tokens later): it is marked as doing no Action (access_no_action, Access.noAction), so may() refuses it everything whatever its owner's Roles, the key routes included, and introspection answers it inactive. New value shapes for addresses on the product's own origins, UTC instants and IANA time zones. @sharadox/end-to-end-encryption-web-library moves to 0.3.0-development.17, development's build.
+
+## 0.36.0
+
+Post-quantum passkeys work: ML-DSA-44, -65 and -87 signatures fit the size caps (8 KiB signatures, PASSKEY_RESPONSE_MAXIMUM_BYTES), and the offered algorithms are the library's own list (passkeyAlgorithms: ML-DSA first, then EdDSA, ES256, ES384, RS256). completePasskeyRegistration, createAccountKey and addAccountKeyPasskeyWrap join the caller's transaction (asActor), so their rows record the acting Application Account.
+
+New: readAccountPublicKeysById (/account-public-key-batch-read), the current public keys of up to 500 accounts by id in one query, for folder servers. readAccountPublicKey and the public-key read route look up by Identifier (blind index) or by account id (`?account=<uuid>`, one rate limit for both) and answer `{ accountId, identifier, generation, encryptionPublicKey, signingPublicKey, fingerprint }` (the Identifier decrypted, the fingerprint end-to-end-encryption-web-library's; never the Name), so products show the handle and fingerprint and share to the account's id; findAccountPublicKey is the same lookup without the limit.
+
+Uses @sharadox/interface-web-library 0.7.1-development.134 (exact): ButtonGroup measures each button's words, so EncryptionUnlock's buttons no longer turn to icons only after an unlock attempt under the pointer.
+
+**Breaking for products' own tokens:** answerAccountKey now asks may() for the account-key Action (read for read, device-share/read and the passkey unlock; create for device-share/create) in the Access's own Application. Session cookies use the account site's Application (its Index Role permits it); a product's Bearer tokens need the product to declare account-key (create, read) and permit it in its Index Role. An Access narrowed to other Authorizations, or under a Role prohibiting it, is refused (403).
+
+## 0.35.0
+
+**Breaking:** migration 0020-field-encryption refuses to run without the field keyring (FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY, read with field-encryption-web-library's readFieldKeyring and passed as migrateAccountSystem(database, { keyring })), AccountServer.keyring is required, and every function reading or writing the encrypted columns takes the keyring (see the README's Field encryption section for the full list of changed signatures).
+
+Field encryption: account.name, identifier.value, email.address and punishment_review.statement are stored encrypted (0020-field-encryption, a code migration run with the server's field keyring; blind indexes for Identifier and Email lookups and uniqueness). AccountServer takes a keyring (readFieldKeyring: FIELD_ENCRYPTION_KEYS, FIELD_INDEX_KEY); migrateAccountSystem(database, { keyring }) refuses without one; every function reading or writing these columns takes the keyring. New: the four field modules, account-field-encrypt, account-field-decrypt (the tested way back), account-field-registry, test-plain-database, test-stored-value. ACCOUNT_STORED_DATA (the Encryption area's list) is now made from ACCOUNT_FIELD_REGISTRY and ACCOUNT_WORDS.fieldReason by the new registryStoredData (/registry-stored-data), so the Name, Identifier, Emails and Punishment Review statements show as Encrypted on Our Servers and every readable column has its reason; the stored-data words idsReason, timesReason, hashesReason, publicKeysReason, settingsReason and notYetReason are gone (replaced by fieldReason).
+
+## 0.34.0
+
+Passkey sign-in (Sign In With a Passkey without an Identifier, and passkeys among an account's methods), the Passkeys card, the Encryption area (keys, passkeys that open the data, the recovery phrase, what is stored and how), the key routes (answerKeyRoute, which hands `account/key/…` to answerAccountKey), passkeys and encryption in the data download, and the passkey and public-key limits in AccountLimits. For the domain's products, whose keys stay on the account site (products keep no root secret or database for them): answerAccountKey (the account site's `/api/account/key/[...path]`, which products call cross-origin with the browser's cookies), productOrigins (the products' exact origins on the same branch, for the allowed origins and the relying party), readCallerAccess, unlockAccountKey and lockAccountKey (in the browser, with end-to-end-encryption-web-library; the identity's identifier is the account id), the EncryptionUnlock screen, passkeyRelyingParty (the registrable domain, so one passkey works on every product) and accountSiteAddress. The Encryption area now uses end-to-end-encryption-web-library itself. AuthenticationScreenFallback takes `passkey` (and `onPasskey`, `passkeyPending`) so the sign-in page's fallback shows Sign In With a Passkey too and keeps its size.
+
+## 0.33.0
+
+AuthenticationScreenFallback: the sign-in screen's first view as its Suspense fallback, the same size, so the page doesn't shift while the screen streams in (account.sharadox.com's desktop CLS 0.119).
+
 ## 0.32.0
 
 Passkeys with the PRF extension and the account's end-to-end keys, server side: migration 0019-passkey-and-account-key (passkey as a Device type, PRF and transports as presence tables, account keys per generation with recovery and passkey wraps, Access device shares and public keys, single-use WebAuthn challenges), registration and sign-in verification with @simplewebauthn/server, passkey list and delete, account key create, read, wrap add and delete, recovery set, public key lookup by Identifier, artificial-intelligence Access keys, device shares, a browser helper keeping the PRF output in the browser, and software-authenticator test helpers. Not yet wired into the sign-in flow or any screen.

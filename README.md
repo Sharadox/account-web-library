@@ -47,6 +47,9 @@ import {
   fileStorageBranch,
 } from "@sharadox/account-web-library/amazon-s3-file-storage";
 import { createEmailChannel } from "@sharadox/account-web-library/email-channel";
+import { readFieldKeyring } from "@sharadox/field-encryption-web-library/field-keyring";
+
+const keyring = readFieldKeyring(); // FIELD_ENCRYPTION_KEYS and FIELD_INDEX_KEY, server only
 
 const server: AccountServer = {
   database, // Kysely<AccountServerDatabase>, already migrated by the deploy (migrateAccountSystem)
@@ -54,16 +57,17 @@ const server: AccountServer = {
   emailChannel: createEmailChannel({ sender, from, design, siteAddress: "https://account.example.com", logos }),
   fileStorage: amazonS3FileStorageFromEnvironment(),
   secret: process.env.ACCOUNT_SECRET!, // 32 characters or more; every key is derived from it
+  keyring, // the personal columns are encrypted with it (see Field encryption)
   // languages: the ones it speaks besides English (BCP 47), which accounts may choose
   application: { identifier: "luis-pires-decor", branch: fileStorageBranch(), languages: ["pt"] },
   limits: {}, // any of DEFAULT_ACCOUNT_LIMITS
 };
 
-await migrateAccountSystem(database); // at deploy, in the build, before the new code serves anyone
+await migrateAccountSystem(database, { keyring }); // at deploy, in the build, before the new code serves anyone
 await prepareAccountSystem(server, { owner, rules, previewAccounts }); // when the server starts
 ```
 
-- `/account-system-migrate`: `migrateAccountSystem(database)` → the migrations it applied, each `<library>/<name>`
+- `/account-system-migrate`: `migrateAccountSystem(database, { keyring })` → the migrations it applied, each `<library>/<name>`
   (`account/0016-account-schema`): the protection migrations, then the account ones, each library in one
   transaction behind an advisory lock, on one connection that looks first where the migration records are now
   (`findAccountSystemSchema`), and is left looking in `account` (where it looked before, when a migration fails). A
@@ -101,18 +105,22 @@ Application; every one but the account site's is a **sub-Application** of it (ta
   either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
 - **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
 - `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
-languages?, previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+languages?, communications?, previewAccounts? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
   sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
 actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
   permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
   languages; and, off `index`, the preview accounts (`{ name, identifier, email, roles }`, made when missing) with
   their Roles. Set up again unchanged, it only reads what is there (a few statements, however many Actions and
-  Roles it declares) and writes only what differs. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
+  Roles it declares) and writes only what differs. Its `communications` (each `declareCommunication`'s, see
+  Communications from products below) are made when missing, on every type, and declared by it alone
+  (`declared_communication`, migration `0021-declared-communication`); one it no longer declares can't be sent (its
+  Communication stays, with the accounts' settings and bell entries); one another Application declares, one of the
+  account system's own (`SYSTEM_COMMUNICATIONS`) or one declared twice is refused. What it doesn't declare stays (Roles and Actions defined in Account Settings). It writes nothing and
   throws on a wrong declaration (a Role permitting an undeclared way, the Role `<rolePrefix>-ban`, a preview account
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
-- `/verified-email-read`: `readVerifiedEmails(database, accountId)` → the account's Emails, each proven by a code,
-  lowercase, in order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
+- `/verified-email-read`: `readVerifiedEmails(database, keyring, accountId)` → the account's Emails, each proven by a code,
+  lowercase, opened with the field keyring, in alphabetical order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
   clients) to the account.
 
 - `TestDataResetCard({ locale, href, dependentHrefs?, signInHref })` (`/test-data-reset-card`): Reset Test Data for
@@ -146,7 +154,7 @@ test-data-reset` does; the first refusal stops it, as `dependent-site` when one 
 
 ## Storage
 
-`migrateAccount(database)` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`; their type tables and checks are built with database-web-library's schema helpers, `createTypeTable` and `createTypeCheck`, which, like `auditMigration` and `typeCountMigration`, write the account system's own SQL word for word for the schema `account`):
+`migrateAccount(database, { keyring })` (inside `migrateAccountSystem`) runs `accountMigrations` (forward only, checksummed, table `account_migration`; their type tables and checks are built with database-web-library's schema helpers, `createTypeTable` and `createTypeCheck`, which, like `auditMigration` and `typeCountMigration`, write the account system's own SQL word for word for the schema `account`):
 `0001-account-model` to `0007-role-and-way` (each with a carry test). Every id is a UUIDv7; foreign keys
 cascade unless they protect something. Tables: `account`, `identifier`, `account_identifier`, `contact`, `email`,
 `account_contact`, `authentication_method`, `required_authentication_method` (a row: Required),
@@ -220,6 +228,57 @@ and Contacts from being deleted; an issued Punishment has at most two reviews; a
 and a file's branch, area, thing and type can't go before the file; a required Communication can't be turned off
 (making one required turns it back on for everyone). Types:
 `AccountDatabase`, `AccountServerDatabase` at `/account-database/type`.
+
+### Field encryption (Encrypted on Our Servers)
+
+Since `0020-field-encryption`, the four personal columns are stored encrypted at rest with
+[`@sharadox/field-encryption-web-library`](https://github.com/Sharadox/field-encryption-web-library) (AES-256-GCM
+under the server's versioned master keys, a data key per column): `account.name` (`name_ciphertext`),
+`identifier.value` (`value_ciphertext`, and `value_index`, a unique lowercase blind index), `email.address`
+(`address_ciphertext`, and `address_index`, a unique lowercase blind index) and `punishment_review.statement`
+(`statement_ciphertext`). The database, its backups and dumps hold only ciphertext; the server opens a value to show
+it or, for an Email, only to send to it.
+
+- **The keys**: `AccountServer.keyring`, a `FieldKeyring` from field-encryption-web-library's `readFieldKeyring()`,
+  which reads two server-only variables: `FIELD_ENCRYPTION_KEYS` (a JSON list of `{ "identifier": "…", "key": "…" }`,
+  the current key first) and `FIELD_INDEX_KEY` (the blind-index key), each 32 random bytes as base64url. One pair per
+  project and environment (production and development never share keys), recorded in the credentials manager before
+  they are set. Losing a key loses its values.
+- **The migration**: `migrateAccountSystem(database, { keyring })` and `migrateAccount(database, { keyring })` take
+  the keyring and give it to `0020-field-encryption`, a code migration (database-web-library's `CodeMigration`,
+  checksum `code:1`) that runs `/account-field-encrypt` `encryptAccountFields(transaction, { keyring, dryRun? })` in
+  the migration's transaction: each column encrypted in batches, every value opened again and compared, the unique
+  blind indexes added (`identifier_value_index_unique`, `email_address_index_unique`), then the plain columns
+  dropped (with their checks and indexes). Any failure rolls back everything, the migration's record included.
+  Without a keyring both refuse at once, before touching anything. `encryptAccountFields` with `dryRun: true` runs it
+  all and rolls back, reporting counts only (`AccountFieldEncryptReport`).
+- **The way back**: `/account-field-decrypt` `decryptAccountFields(transaction, { keyring, dryRun? })` opens the four
+  columns back into plain ones and puts back their checks and indexes exactly as they were; tested (encrypt, decrypt,
+  compare) but never shipped as a migration unless field encryption has to be undone (then as the next forward one).
+- **Reading and writing** go through one module per column, each with its column name and the rule the database
+  checked before (now checked by the writing code, which throws a message naming the column, never the value):
+  `/account-name-field` (`ACCOUNT_NAME_COLUMN`, `encryptAccountName`, `decryptAccountName`; 1–50 characters, trimmed,
+  no control characters), `/identifier-value-field` (`IDENTIFIER_VALUE_COLUMN`, `encryptIdentifierValue` →
+  `{ value_ciphertext, value_index }`, `identifierValueIndex`, `decryptIdentifierValue`; `checkIdentifier`'s rule),
+  `/email-address-field` (`EMAIL_ADDRESS_COLUMN`, `encryptEmailAddress` → `{ address_ciphertext, address_index }`,
+  `emailAddressIndex`, `decryptEmailAddress`; 3–320 characters, lowercase, trimmed, one `@`),
+  `/punishment-review-statement-field` (`PUNISHMENT_REVIEW_STATEMENT_COLUMN`, `encryptPunishmentReviewStatement`,
+  `decryptPunishmentReviewStatement`; 1–2,000 characters). Every function reading or writing them takes the keyring
+  (`server.keyring`, or `keyring` in its options: `createAccount`, `claimIdentifier`, `identifierStatus`,
+  `identifierAvailability`, `setAccountIdentifier`, `setAccountName`, `readAccount`, `exportAccount`,
+  `requestPunishmentReview`, `listPunishmentReviews`, `listIssuedPunishments`, `listCommunicationSettings`,
+  `listRoleMembers`, `listAuthenticationMethods`, `findOrCreatePreparedAccount`; the second argument of
+  `findEmailContact`, `findOrCreateEmailContact` and `readVerifiedEmails`). Sign-in by Email or Identifier,
+  Identifier availability and uniqueness look up the blind index. The database can't sort what it can't read: lists
+  of Emails are sorted once opened, and Communications go to an account's Emails in the order they were added.
+  `exportAccount` opens everything: the download holds the values in plain text.
+- **The registry**: `/account-field-registry` `ACCOUNT_FIELD_REGISTRY`, field-encryption-web-library's
+  `FieldRegistry` of every column of the `account` schema (the protection library's tables too): the four above
+  Encrypted on Our Servers (`shown-by-server`; the Email `email-opened-to-send`), an Authenticator Application's
+  secret too (`secret-opened-to-check`), the account keys' wraps and device shares Encrypted End to End, and every
+  other column Not Encrypted with its reason (`link-used-by-server`, `time-used-by-server`, `number-used-by-server`,
+  `hash-one-way`, `application-setting`, `public-key`, `passkey-identifier`, `salt-not-secret`, `system-record`), for
+  the Encryption area and the privacy policy. A test checks it lists every column the migrations make.
 
 ## Authentication
 
@@ -299,6 +358,13 @@ Import these from a client component, or from anything a browser bundle reaches.
 - `/access-create`: `createAccess(database, { type, accountId, applicationId, expiresAt?, authorizations?: { actionId,
 way }[], authenticatedAt? })` → `{ accessId, token }` (valid in that one Application only; no `expiresAt`: never
   expires; with `authorizations`, only those ways, all of that Application's Actions; a `type` that isn't one throws).
+- `/grantable-application`: what Create Access offers on an Application's site.
+  `listGrantableActions(database, { applicationId })` → `ActionReference[]` (`{ applicationIdentifier,
+actionIdentifier, way }`): every way of the Application's own Actions, then of each of its sub-Applications' (by
+  identifier, each one's Actions by identifier), so a person can make an artificial-intelligence or Application Access
+  for a product (those work only in the Application they were made for, `may`).
+  `findGrantableApplicationId(database, { applicationId, applicationIdentifier })` → the id of the Application itself
+  or of one of its sub-Applications (any case), undefined for any other: Create Access refuses those.
 - `/access-read`: `readAccess(database, { token, applicationIdentifier })` → `Access` (`id`, `accountId`, `expiresAt`,
   `authenticatedAt`, `authorizations`, `applicationId`, `type`) or undefined; `readAccessAuthorizations(database, accessId)`; also for another Application's Access (cookies, the
   Bearer API and introspection all go through it). The first use of the day is recorded as activity. `/access-list`: `listAccesses(database, { accountId, currentAccessId? })` (each with its `type` and its `actions`: `{
@@ -373,7 +439,14 @@ applicationSecret?, clientAddress })` → a never-expiring Access of that Applic
 accessId }`).
 - `/application-token-endpoint`: `handleApplicationTokenRequest(server, request, { clientAddress })` → the OAuth token
   response `{ access_token, token_type: "Bearer" }` (no `expires_in`: it doesn't expire; `grant_type=authorization_code`,
-  client secret by Basic or form, PKCE always).
+  client secret by Basic or form, PKCE always); or, for `grant_type=client_credentials` (a confidential Application's
+  key and secret, Basic or form), the Application's own Access (type `application`, for its owner's account, in that
+  Application alone) as `{ access_token, token_type: "Bearer", expires_in: 3600 }`
+  (`CLIENT_CREDENTIALS_LIFETIME_SECONDS`); a `scope` is refused (`invalid_scope`). **client_credentials tokens only
+  send Communications for now; scoped tokens later:** the Access is marked as doing no Action at all
+  (`access_no_action`, `createAccess`'s `noAction`, `Access.noAction`), so `may` refuses it every Action whatever its
+  owner's Roles (the key routes, `answerAccountKey`, the product's own routes), introspection answers it
+  `{ active: false }`, and it is never a person's sign-in (type `application`, never in a session cookie).
 - `/access-introspection`: `handleAccessIntrospection(server, request, { clientAddress })` → RFC 7662 (`active`,
   `sub`, `exp`, `client_id`), for the Application's own secret and only that Application's Accesses.
 - `/application-credential` `readApplicationCredential(headers, form)`; `/application-request-limit`
@@ -383,17 +456,18 @@ accessId }`).
 ## The account
 
 - `/account-name`: `checkAccountName(name)` (1–50 characters, `ACCOUNT_NAME_MAXIMUM_LENGTH`). `/account-name-set`:
-  `setAccountName(database, { accountId, name })`.
+  `setAccountName(database, { keyring, accountId, name })`.
 - `/identifier`: `checkIdentifier(value)`, `identifierKey(value)`, `IDENTIFIER_MAXIMUM_LENGTH` (letters, digits, single
   `-`, `_` or `.` between them, 1–50). `/identifier-availability`: `identifierStatus`, `identifierAvailability(database,
-{ value, accountId?, contactIds? })` → `{ available: true }` or `{ available: false, reason: "invalid" | "taken" |
-"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-set` `setAccountIdentifier(database, { accountId,
+{ keyring, value, accountId?, contactIds? })` → `{ available: true }` or `{ available: false, reason: "invalid" | "taken" |
+"punishment" }`. `/identifier-claim` `claimIdentifier`; `/identifier-set` `setAccountIdentifier(database, { keyring, accountId,
 value })` (any time, a Ban too: every issued Punishment on the old Identifier moves to the new one, and the old one
   goes).
-- `/account-create`: `createAccount(database, { name, identifier, contactId, applicationIdentifier? })`.
-  `/account-read`: `readAccount(database, { accountId })` → Name, Identifier, Emails.
+- `/account-create`: `createAccount(database, { keyring, name, identifier, contactId, applicationIdentifier? })`.
+  `/account-read`: `readAccount(database, { keyring, accountId })` → Name, Identifier, creation date.
 - `/email-address` `normalizeEmail(address)`; `/email-hint` `hintEmail(address)` (`a•••@g•••.com`);
-  `/email-contact` `findEmailContact`, `findOrCreateEmailContact`; `/contact-link` `linkContact(database, { accountId,
+  `/email-contact` `findEmailContact(database, keyring, address)`, `findOrCreateEmailContact(database, keyring, address)`
+  (by the Email's blind index); `/contact-link` `linkContact(database, { accountId,
 contactId, required? })`.
 - `/contact-add`: `requestContactAdd(server, { accountId, address, clientAddress, solution })`,
   `confirmContactAdd(server, { accountId, contactId, code, required?, clientAddress })` (the code and the account's
@@ -403,7 +477,7 @@ contactId, required? })`.
   `accountLanguage(server, { accountId })`, `setAccountLanguage(server, { accountId, language })` → `{ changed: true }`
   or refused `language-unsupported`, `contactLanguage(server, { contactId, requested? })`. `/contact-remove`: `removeContact(database, { accountId, contactId })`
   (never the last Email).
-- `/authentication-method`: `listAuthenticationMethods(database, { accountId })`. `/authentication-method-require`:
+- `/authentication-method`: `listAuthenticationMethods(database, { keyring, accountId })`. `/authentication-method-require`:
   `setAuthenticationMethodRequired(database, { accountId, authenticationMethodId, required })`.
 - `/authenticator-application-set-up`: `startAuthenticatorApplication(server, { accountId, issuer })` → `{ ticket, uri,
 secret }` (the secret lives only in the sealed ticket until confirmed), `confirmAuthenticatorApplication(server, {
@@ -477,6 +551,86 @@ true, identifier } | { disabled: false, reason: "ticket" | "required" | "system-
 boolean | null, contacts: { contactId, address, enabled }[] | null }[]`, `isCommunicationEnabled`,
   `isCommunicationRequired`, `AUTHENTICATION_CODE_COMMUNICATION` (the only required one), `CONTACT_ADDED_COMMUNICATION`,
   `PUNISHMENT_ISSUED_COMMUNICATION`, `PUNISHMENT_REVIEW_DECIDED_COMMUNICATION`.
+- `/communication` also takes `applicationIdentifier?` (the Application whose bell entry it is: a sub-Application
+  sending its own) and a declared Communication's content (`declaredCommunicationContent`), worded by the Email
+  channel from its own `message` in the account's language (its subject as the heading, its text, its button as a
+  link, then the turning-off link "Turn Off These Emails").
+
+### Communications from products (`POST /api/communication/send`)
+
+A product (a sub-Application: Sharadox Calendar's reminders) tells an account something without ever holding its
+Email, which stays encrypted on the account site. The product declares its Communications once, in content both it and
+the account site import (its brand's or product's library, never this one):
+
+```ts
+import { declareCommunication } from "@sharadox/account-web-library/declared-communication";
+import {
+  communicationAddressShape,
+  timeZoneShape,
+  utcInstantShape,
+} from "@sharadox/account-web-library/communication-value-shape";
+import { z } from "zod";
+
+export const EVENT_REMINDER = declareCommunication({
+  identifier: "event-reminder",
+  // Strict, and its addresses only to the product's own origins on this branch. Never what the event is.
+  values: ({ origins }) =>
+    z.strictObject({
+      startsAt: utcInstantShape,
+      timeZone: timeZoneShape,
+      allDay: z.boolean(),
+      address: communicationAddressShape(origins),
+    }),
+  words: {
+    en: ({ startsAt, timeZone, allDay, address }) => ({
+      subject: "…",
+      text: "…",
+      button: { label: "Open Your Calendar", address },
+    }),
+    pt: (values) => ({ subject: "…", text: "…", button: { label: "Abrir o Seu Calendário", address: values.address } }),
+  },
+});
+```
+
+The product sets it up with its sub-Application (`setUpSubApplication(server, { …, communications: [EVENT_REMINDER] })`),
+gets its own Access from the token endpoint (`grant_type=client_credentials` with its key and secret, an hour), and
+calls the account site:
+
+```http
+POST https://account.<domain>/api/communication/send
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{ "accountId": "<uuid>", "communication": "event-reminder",
+  "values": { "startsAt": "2027-01-04T14:00:00Z", "timeZone": "Europe/Lisbon", "allDay": false,
+              "address": "https://calendar.<domain>/en/calendar/day" } }
+```
+
+→ `200 { "status": "done", "result": { "application": true, "contacts": 1 } }` (in the bell or not, to how many Emails,
+as the account's Communication settings allow), or `{ "status": "refused", "reason" }`: `method` 405, `access` 401,
+`application` 403, `input` 400, `rate-limit` 429 (with `retryAfterSeconds` and `Retry-After`), `communication` 422,
+`application-account` 422 (the same whether the account exists or not), `values` 422.
+
+- `/declared-communication`: `declareCommunication(declaration)` (checks it: a system identifier, not one of
+  `SYSTEM_COMMUNICATIONS`, English words), `readCommunicationValues(declaration, input, { origins })` → the values, or
+  undefined unless the schema takes exactly them (a field the schema doesn't keep refuses them too),
+  `declaredCommunicationContent(declaration, values)` → `{ type, message(language) }` (the language, else its base,
+  else English), `SYSTEM_COMMUNICATIONS`. Types `DeclaredCommunication<Values>` (`identifier`, `values(context)`,
+  `words`), `DeclaredCommunicationMessage` (`subject` in Title Case, `text`, `button?: { label, address }`),
+  `DeclaredCommunicationContent`, `CommunicationValuesContext` (`origins`).
+- `/communication-value-shape`: `communicationAddressShape(origins)` (https, no user or password, origin among
+  `origins`, at most 2,048 characters), `utcInstantShape` (ISO 8601 ending in `Z`), `timeZoneShape` (an IANA name the
+  platform knows, never an offset).
+- `/communication-send-answer`: `answerCommunicationSend(server, request, { applications, now? })`, mounted at
+  `COMMUNICATION_SEND_PATH` (`/api/communication/send`): `applications` lists each product allowed to send (`{
+identifier, origins, communications }`: its identifier, `productOrigins(accountOrigin, [<product>])`, and the same
+  declarations it sets up); it must be a sub-Application of the site's Application, its token its own Access
+  (`client_credentials`) and the Communication declared by it in the database and here. Limits:
+  `communicationsPerApplication` (1,000, then ten a second) and `communicationsPerAccount` (20, then one every 3
+  minutes). `COMMUNICATION_SEND_OPENAPI`: its OpenAPI 3.1 path item for the site's API document (security scheme
+  `applicationAccess`, HTTP Bearer). Type `CommunicationSendOptions`, `CommunicationSendApplication`.
+- `/test-communication`: `TEST_EVENT_REMINDER`, for tests only: the event reminder as Calendar declares it.
+
 - `/application-account`: `listApplicationAccounts(server, { accountId })` → `{ applicationId, identifier, createdAt,
 hosting, owned }[]`, `deleteApplicationAccount(server, { accountId, applicationId })` (its files first, then its
   Roles, Accesses, codes, bell and switches in that Application; never its issued Punishments; the hosting
@@ -504,7 +658,20 @@ same account), `account_key_recovery_wrap`, `access_device_share`, `access_key`,
 `passkey_challenge_account`.
 
 Passkeys (`relyingParty`: `PasskeyRelyingParty` from `/passkey-relying-party/type`, `{ identifier, name, origins }`:
-the registrable domain, so one passkey works on every application of the domain):
+the registrable domain, so one passkey works on every application of the domain).
+
+**Algorithms**: the library offers and accepts its own list, never a dependency's default (`/passkey-algorithm`:
+`PASSKEY_ALGORITHM`, `passkeyAlgorithms(postQuantum?)`), most preferred first: post-quantum ML-DSA-44 (-48),
+ML-DSA-65 (-49) and ML-DSA-87 (-50) when the runtime verifies ML-DSA (WebCrypto, Node 24.7 and later; checked by
+`@simplewebauthn/server`'s `SettingsService.runtimeSupportsPQC()`), then EdDSA (-8), ES256 (-7), ES384 (-35) and
+RS256 (-257). An authenticator takes the first it supports (Chrome's takes ML-DSA-44). The answers' size caps
+(`PASSKEY_RESPONSE_MAXIMUM_BYTES`, in bytes before base64url) fit the largest, ML-DSA-87 (4 627-byte signatures,
+2 592-byte public keys): signature 8 KiB, client data 8 KiB, an assertion's authenticator data 8 KiB, a registration's
+public key 8 KiB, its attestation and authenticator data 64 KiB each, the user handle 64 bytes, a credential id 1 023
+bytes. The COSE public key is stored as it came (`passkey.public_key`, `bytea` with no length limit).
+
+Every function that writes runs in the caller's transaction when given one (`asActor`, so the rows record the acting
+Application Account), or in its own (database-web-library's `inTransaction`).
 
 - `/passkey-registration-start`: `startPasskeyRegistration(server, { accountId, relyingParty, now? })` →
   `PublicKeyCredentialCreationOptionsJSON` (discoverable, user verification required, attestation `none`, PRF asked
@@ -513,9 +680,10 @@ the registrable domain, so one passkey works on every application of the domain)
 - `/passkey-registration-complete`: `completePasskeyRegistration(server, { accountId, relyingParty, response,
 required?, now? })` → `{ added: true, authenticationMethodId, passkeyId, prf }` or `{ added: false, reason:
 "challenge" | "invalid" | "known" }`. An answer carrying a PRF output is refused: it never leaves the browser.
-- `/passkey-authentication-start`: `startPasskeyAuthentication(server, { relyingParty, clientAddress, rule?, now? })` →
-  `{ started: true, options }` or `{ started: false, reason: "rate-limit", retryAfterSeconds }`
-  (`PASSKEY_AUTHENTICATION_LIMIT`, per address group).
+- `/passkey-authentication-start`: `startPasskeyAuthentication(server, { relyingParty, clientAddress,
+credentialIdentifiers?, now? })` → `{ started: true, options }` or `{ started: false, reason: "rate-limit",
+retryAfterSeconds }` (`server.limits.passkeyAuthenticationsPerAddress`, per address group; `credentialIdentifiers`
+  restricts which passkeys may answer, none: any discoverable one).
 - `/passkey-authentication-verify`: `verifyPasskeyAuthentication(server, { relyingParty, response, now? })` →
   `{ verified: true, accountId, authenticationMethodId, passkeyId, prf }` or `{ verified: false }` for any refusal
   (unknown credential, spent or expired challenge, a registration's challenge, a counter gone back, another origin or
@@ -528,7 +696,7 @@ required?, now? })` → `{ added: true, authenticationMethodId, passkeyId, prf }
   `sharadox-account-key-v1`), the output taken out of the answer before it is sent.
 - Building blocks: `/passkey-challenge` (`createPasskeyChallenge`, `spendPasskeyChallenge`,
   `PASSKEY_CHALLENGE_LIFETIME`), `/passkey-response-shape` (`REGISTRATION_RESPONSE_SHAPE`,
-  `AUTHENTICATION_RESPONSE_SHAPE`, `readClientChallenge`), `/passkey-transport` (`PASSKEY_TRANSPORTS`,
+  `AUTHENTICATION_RESPONSE_SHAPE`, `PASSKEY_RESPONSE_MAXIMUM_BYTES`, `readClientChallenge`), `/passkey-transport` (`PASSKEY_TRANSPORTS`,
   `addPasskeyTransports`, `readPasskeyTransports`), `/passkey-owner` (`readOwnPasskey`).
 
 The account's keys (every function takes the signed-in account's id; the Access ones the id of the Access the
@@ -545,17 +713,127 @@ signingPublicKey, privateKeyCiphertext, recoveryWrappedKey, passkeyWraps: { pass
   (replaces that passkey's wrap; marks it as giving PRF). `/account-key-passkey-wrap-delete`:
   `deleteAccountKeyPasskeyWrap(database, { accountId, passkeyId })`. `/account-key-recovery-set`:
   `setAccountKeyRecovery(database, { accountId, wrappedKey })` (the old phrase stops working).
-- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier, rule?, now? })` →
-  `{ allowed: true, publicKey: { generation, encryptionPublicKey, signingPublicKey } | null }` or `{ allowed: false,
-retryAfterSeconds }` (`PUBLIC_KEY_READ_LIMIT`, per caller; nobody and no keys look the same).
+- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier } | { accountId, account, now? })`
+  → `{ allowed: true, publicKey: { accountId, identifier, generation, encryptionPublicKey, signingPublicKey,
+fingerprint } | null }` or `{ allowed: false, retryAfterSeconds }`: one account's current keys, by its Identifier
+  (without regard to case, through its blind index `identifier.value_index`) or by its id (`account`, a UUID), with
+  its Identifier (decrypted with the server's keyring) and the keys' fingerprint (end-to-end-encryption-web-library's
+  own `fingerprint`, as its folder client shows it). Never the account's Name: that is personal data, and the
+  Identifier is the handle people share. Both lookups share the caller's `server.limits.publicKeyReadsPerAccount`;
+  nobody, a malformed id and an account without keys look the same (null). `findAccountPublicKey(server, { identifier }
+| { account })` is the same lookup without the limit (the caller's own keys).
+- `/account-public-key-batch-read`: `readAccountPublicKeysById(database, accountIds)` →
+  `Map<accountId, { accountId, generation, encryptionPublicKey, signingPublicKey }>` (`AccountPublicKeyById`): the
+  current keys of many accounts in one query, the folder servers' `readPublicKeys` for the members a folder already
+  names. Accounts without keys, unknown and malformed ids are left out; at most `ACCOUNT_PUBLIC_KEY_BATCH_MAXIMUM`
+  (500) different ids per call (more throws a `RangeError`). No rate limit (public keys are public, and the ids come
+  from the folder's own members; the limit stays on lookups by Identifier, which could walk them). It returns no
+  Identifier: that column is encrypted, and a folder needs only the id and the keys.
 - `/access-key-set`: `setAccessKey(database, { accessId, encryptionPublicKey, signingPublicKey })` (an
   artificial-intelligence Access only, else `type`), `readAccessKey(database, { accountId, accessId })`.
 - `/access-device-share-create`: `createAccessDeviceShare(server, { accessId, share })` (encrypted with
   `deriveSecret(server.secret, "device-share")`; goes with its Access). `/access-device-share-read`:
   `readAccessDeviceShare(server, { accessId })`.
 
-For tests: `/test-passkey` (`createTestPasskey()`: a software P-256 authenticator whose attestations and assertions are
-built byte for byte, `registerTestPasskey(server, accountId, { prf?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
+- `/passkey-unlock-start`: `startPasskeyUnlock(server, { accountId, passkeyId?, clientAddress, now? })` → `{ started:
+true, options }` (only the account's own passkeys, or the one named, may answer) or refused `passkey` (none, or no
+  `server.relyingParty`) | `rate-limit`; `/passkey-unlock-verify`: `verifyPasskeyUnlock(server, { accountId, response
+})` → `{ verified: true, passkeyId }` or `{ verified: false }`: a signed-in account proves a passkey again to unwrap
+  its key with that passkey's PRF output (which stays in the browser).
+- `/encryption-state-read`: `readEncryptionState(database, { accountId })` → `{ accountId, setUp, generation,
+recoveryPhraseMadeAt, passkeys: { passkeyId, authenticationMethodId, createdAt, prf, opensData }[] }` for the
+  Encryption area. `/account-stored-data`: `ACCOUNT_STORED_DATA` (`StoredData[]`: every piece the account system
+  stores and how, `end-to-end`, `server` or `none` with its reason), made from `ACCOUNT_FIELD_REGISTRY` with the
+  words of `ACCOUNT_WORDS.fieldReason`, so the list and the columns' protection have one source.
+  `/registry-stored-data`: `registryStoredData(registry, { columns, labels, reasons, reasonLabels })` makes such a
+  list from any application's field registry (encrypted columns grouped by `columns` into labeled pieces, readable
+  ones one piece per reason; throws on anything without words). `not-yet` stays for applications whose encryption
+  hasn't landed.
+- **The routes, for pages and programs alike:** `/key-route-answer`: `answerKeyRoute(request, { server, path, origins,
+cookieNames?, clientAddress, applicationIdentifier?, now? })` answers every path of `KEY_ROUTE_PATHS` under
+  `/api/`: `passkey/registration/start|complete`, `passkey/authentication/start|complete` (Sign In With a Passkey
+  for programs: it answers the Access token, or the next step when Required methods remain), `passkey/delete`,
+  `account/key/create`, `account/key/wrap/add|delete`, `account/key/recovery/set`, `account/public-key/read`
+  (without `identifier`: the caller's own), `access/key/set` (the calling Access's own public keys, an artificial
+  intelligence's only, `account-key` create; setting them again replaces them, and touches nothing of the account's;
+  answers `{ set: true, accessId }`), `access/self/read` (the caller's own Access as its token says: `{ accessId,
+accountId, applicationIdentifier, type, createdAt, expiresAt }`, never a secret; any Access that may do Actions), and
+  `account/key/…` of `ACCOUNT_KEY_PATHS` (read, device-share, the passkey that opens the data), which it hands to
+  `answerAccountKey`. The Access is `readCallerAccess`'s: a Bearer token of the site's own Application or of any of
+  its sub-Applications (a domain's product: `calendar`), else the site's own session cookie, which needs an Origin
+  among `origins` (a GET read without one is the site's own page); a token of an Application outside that tree is
+  no Access (401), and a `noAction` one (`client_credentials`) is refused everywhere (403). Each route checks its way
+  with `may` in the Access's own Application (a product's for its token: Actions `passkey` create and delete, after a
+  recent Authentication; `account-key` create, read, write, delete). A product's token reaches only
+  `access/key/set`, `access/self/read`, `account/public-key/read` and `ACCOUNT_KEY_PATHS`: every route that changes
+  the account's keys, wraps or passkeys answers it 403 `authorization`, whatever the product declares. Answers `{ status: "done", result }` (200) or `{ status: "refused", reason,
+retryAfterSeconds? }`: 400 input, 401 access, 403 not allowed, 404 no route, 429 with `Retry-After`, 422 otherwise;
+  `private, no-store`. A site mounts one catch-all per prefix (`src/app/api/[...path]/route.ts`, or one per route).
+
+**For the domain's products** (`calendar.<domain>`, `credentials.<domain>`): the keys stay on the account site. A
+product keeps no root secret, account server or database for them: its pages call the account site's key routes on
+the same branch, cross-origin, with the browser's cookies (the `answerSession` model: simple requests only, GET or a
+POST with a plain-text JSON body, so no preflight, which Vercel's protection would refuse).
+
+- `/product-origins`: `productOrigins(accountOrigin, ["calendar", "credentials"])` → the products' exact origins on
+  the account site's branch (`development.account.sharadox.com` → `development.calendar.sharadox.com`, …): never
+  another branch's, never a wildcard, so production never trusts a preview. The account site passes
+  `[accountOrigin, ...productOrigins(…)]` as `origins` to `answerKeyRoute` / `answerAccountKey`, and the same
+  products to its relying party: `passkeyRelyingParty({ address: accountOrigin, name, origins: productOrigins(…) })`
+  (`/passkey-relying-party`: the rp id is the registrable domain, `sharadox.com`, so the account site's passkeys work
+  on every product, and the ceremony, which runs on the product's page, verifies with the product's origin).
+- `/account-key-answer`: `answerAccountKey(request, { server, path, origins, cookieNames?, applicationIdentifier,
+parentApplicationIdentifier, clientAddress, now? })`, mounted on the account site at
+  `src/app/api/account/key/[...path]/route.ts` (as `GET` and `POST`; `answerKeyRoute` also hands it these paths),
+  serving `ACCOUNT_KEY_PATHS`: `read` (GET: `{ accountId, accessId, key }`), `device-share/create` (POST `{ share }`),
+  `device-share/read` (GET), `passkey/authentication/start` (POST `{ passkeyId? }` → `{ options }`) and
+  `passkey/authentication/verify` (POST `{ response }` → `{ passkeyId }`). Refused in order 401, 404, 405 (with
+  `Allow`), 400; a POST from an origin off the list, or with the cookie and no Origin, is refused (403); then the
+  Access must be allowed the `account-key` Action (`may`, 403 with its reason): `read` for `read`,
+  `device-share/read` and the passkey routes, `create` for `device-share/create`, in the Access's own Application
+  (the account site's for its session cookie; the product's for a Bearer token of the product, so **a product
+  declares `account-key` with `create` and `read`**, permitted by its Index Role, for its agents' and programs'
+  Accesses; an Access narrowed to other Authorizations, or under a Role prohibiting it, gets nothing). CORS with
+  credentials only for a listed origin; answers `private, no-store`. On the account site, `applicationIdentifier` and
+  `parentApplicationIdentifier` are both its own Application.
+- **Sharing with someone, from a product's page:** resolve the Identifier the person typed (or a member's account
+  id) to the account to share with through the account site's `GET /api/account/public-key/read?identifier=<identifier>`
+  (or `?account=<account id>`, a UUID, else 400; never both) on the same branch,
+  with the browser's cookies (`fetch(url, { credentials: "include" })`: a simple request, no preflight; the product's
+  origin is in `origins`, so it gets CORS; any other origin with the cookie is refused, 403). The answer is
+  `{ status: "done", result: { publicKey: { accountId, identifier, generation, encryptionPublicKey, signingPublicKey,
+fingerprint } | null } }` (null: nobody has it or that account has no keys, alike; never a Name), or 429 with
+  `Retry-After` past the caller's `publicKeyReadsPerAccount` (both lookups count). Show the Identifier and the
+  fingerprint, then share to `{ kind: "account", identifier: accountId }`. Without either parameter it answers the
+  caller's own keys, unlimited.
+- `/access-caller-read`: `readCallerAccess(request, { database, applicationIdentifier, parentApplicationIdentifier,
+cookieNames?, now? })` → `{ access: Access | null, cookie }`: a Bearer token of `applicationIdentifier`, else the
+  session cookie's sign-ins of `parentApplicationIdentifier` (the account chosen in `current`, else the newest).
+- `/account-key-unlock` (browser): `unlockAccountKey({ method: "passkey" | "recovery-phrase" | "device", phrase?,
+keepUnlocked?, origin, token?, fetch? })`, where `origin` is the account site's
+  (`accountSiteAddress(location.origin)`), → `{ identifier, keypairs }`: exactly the identity
+  `createFolderClient({ identity: { kind: "account", identifier, keypairs } })` takes. `identifier` is the account's
+  id, the folder identity's identifier for accounts: stable, so renaming an Identifier never breaks a wrap. The
+  private keys are checked against the public ones. `lockAccountKey({ origin })` forgets this device; failures throw
+  `AccountKeyUnlockError` with `reason` `access` | `not-set-up` | `passkey` | `phrase` | `device` | `refused`. It
+  uses `@sharadox/end-to-end-encryption-web-library` (account-key, passkey-key, recovery-phrase, device-key,
+  device-store).
+- `/encryption-unlock`: `EncryptionUnlock({ locale, applicationOrigin, onUnlock(result) })`, the "Your Data Is
+  Locked" screen of a product: it asks the account site on the same branch; a device kept unlocked opens at once;
+  else Unlock With a Passkey, Use Your Recovery Phrase (24 boxes; a pasted phrase fills them), Keep This Device
+  Unlocked, and the plain warning that losing every passkey and the phrase loses the data; without keys, Set Up
+  Encryption in the account site's Encryption area (`/account-site-address`: `accountSiteAddress(origin)` →
+  `<prefix>account.<domain>`).
+- `/route-answer`: `routeResponse`, `done`, `refused`, `ROUTE_STATUS`, `corsHeaders`, `readRouteBody`,
+  `readRouteTexts`, the pieces both answers share.
+
+What the account site passes: `origins` (its own origin and `productOrigins`), `cookieNames` (its session cookies),
+and `relyingParty` with the products' origins. What a product does: render `EncryptionUnlock` (or call
+`unlockAccountKey` with `accountSiteAddress(location.origin)`), then `createFolderClient`.
+
+For tests: `/test-passkey` (`createTestPasskey(algorithm?)`: a software authenticator, P-256 (`"es256"`, the default)
+or post-quantum `"ml-dsa-44"`, `"ml-dsa-65"`, `"ml-dsa-87"`, whose attestations and assertions are built byte for
+byte, `registerTestPasskey(server, accountId, { prf?, algorithm?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
 `/test-account-key` (`TEST_ACCOUNT_KEY`, `TEST_ACCOUNT_SETUP`, `testSealed`).
 
 ## Punishments
@@ -631,9 +909,14 @@ roleArn? })`, `amazonS3FileStorageFromEnvironment`, `fileStorageBranch`), `/emai
 sender, from, design, siteAddress, logos? })` → `ContactChannel { send, communicate }`; Communications: `contact-added`,
 `inactivity-warning`, `punishment-issued`, `punishment-review-decided`, `punishment-lifted`).
 
-For unit tests only (never a deployment): `/test-database` `createTestAccountDatabase()`, `/test-server`
+For unit tests only (never a deployment): `/test-database` `createTestAccountDatabase()` (encrypted with
+`TEST_FIELD_KEYRING`, field-encryption-web-library's fixed public test keys, which `/test-server`'s server and
+`createTestAccount` use too), `/test-plain-database` `createPlainTestAccountDatabase()` and
+`createPlainTestAccount(database, identifier)` (a database and an account as they were before `0020-field-encryption`,
+for testing migrations over existing data; type `PlainAccountServerDatabase`), `/test-stored-value` `readTestNames`,
+`readTestIdentifiers`, `readTestEmails`, `readTestStatements` (every stored value of a column, opened, sorted), `/test-server`
 `createTestServer()` → `{ server, codes, communications, close }` (Application `example` on `development`), `/test-account`
-`createTestAccount(database, identifier)`, `/test-application` `createTestApplication(database, ownerAccountId)`,
+`createTestAccount(database, identifier, { keyring? })`, `/test-application` `createTestApplication(database, ownerAccountId)`,
 `/test-application` `createTestAction(database, { applicationId, identifier, ways?, requiring? })`, `/test-rule`
 `createTestRule(database, { applicationId, identifier, punishment?, seconds? })` (the Punishment and its same-named Role
 made when missing), `issueTestPunishment`, `/test-file`
@@ -658,7 +941,8 @@ its `WayButton`, so nothing that imports them from here changes. The rules every
 - **Instant changes:** a change shows at once with a loader on the thing, and goes back if the server refuses;
   every result is a toast (`useScreenAction`), so the site wraps the screens in the interface's
   `ToastProvider`.
-- **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`), Title Case for labels,
+- **Words:** English and European Portuguese (`ACCOUNT_WORDS`, `say`, `explainRefusal`: `unavailable` when sending
+  is paused, `unconfirmed` when a bot check couldn't confirm a person), Title Case for labels,
   buttons and headings. Rules, Actions, Roles, Punishments and Communications are
   identifiers: their words come from the Application as an `IdentifierWords` dictionary (`/identifier-words/type`:
   `"<application identifier>.<identifier>"` or `"<identifier>"` → words, matched without regard to case;
@@ -688,6 +972,18 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   bot check, and the work keeps the processor busy) (`useSolutions(challenge, { ready? })`, `/solution-prepare`:
   `SOLUTIONS_READY` 3 kept ready, each renewed after `CHALLENGE_RENEWAL_SECONDS`), so the `challenge` action must
   return a new `issueChallenge(server)` on every call.
+- `AuthenticationScreenFallback({ locale, onPick?, passkey?, onPasskey?, passkeyPending? })`
+  (`/authentication-screen-fallback`): the sign-in screen's first view (its heading, then Identifier or Email, and
+  Sign In With a Passkey with `passkey`: pass it whenever the screen gets `startPasskey`), which `AuthenticationScreen` draws itself. Pass it, without
+  `onPick`, as the `Suspense` fallback around the screen: its buttons are disabled and it holds the screen's exact
+  size, so nothing below (the footer) moves when the screen streams in.
+
+  ```tsx
+  <Suspense fallback={<AuthenticationScreenFallback locale={locale} passkey />}>
+    <Authentication locale={locale} searchParams={searchParams} />
+  </Suspense>
+  ```
+
 - `goToReturnAddress(address, router, place?)` (`/return-address-go`, browser): goes to a return address after
   signing in, creating or adding an account: this site's own path through the client router (`replace`, then
   `refresh`), another site of the domain (an application, the main site) as a plain navigation from the start
@@ -695,13 +991,21 @@ complete, identifierAvailability, createAccount })`: the one place for every Aut
   by CORS. `ReturnAddressJump({ address })` (`/return-address-jump`, client) does it at once for someone already
   signed in who opens the sign-in page: render it in place of a `redirect()` (inside a `Suspense`, the browser's router
   would follow the redirect across origins).
+- **Passkeys:** with `startPasskey({ solution }) → { status: "started", view } | refusal` the screen shows "Sign In With
+  a Passkey" (no Identifier needed: `startAuthentication` with `identification: { type: "passkey" }`, giving
+  `view.passkeyOptions`); every passkey among an identified account's methods is a card with Use Passkey, which asks
+  `startAuthenticationPasskey(server, { ticket, reference, clientAddress, solution })` (`/authentication-passkey-start`)
+  for its options; `prove` takes the device's `response` in place of a `code`. `onPasskeyUnlock(prfOutput, accountId)`
+  gets the PRF output in the browser, to open the account key at once: it is never sent. Required methods, proof of
+  work, rate limits and decoys work as for every other method.
 - `CodeDialog({ locale, open, onClose, title, text, onSubmit, expiresAt?, resendAt?, onResend? })`, `useCountdown(until)`
   and `formatClock(seconds)` (`/account-countdown`).
 
 ### Account Settings: `/<locale>` (on `account.<domain>`)
 
-- Layout: `accountAreas({ locale })` (Profile at `/<locale>`; Authentication `/authentication-methods`,
-  Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
+- Layout: `accountAreas({ locale })` (Profile at `/<locale>`; Authentication `/authentication-methods` (Emails,
+  Passkeys, Authenticator Applications), Encryption `/encryption` (`encryption-keys`, `encryption-passkeys`,
+  `stored-data`), Access `/access`, Communications `/communications`, Applications `/applications`, Punishments `/punishments`, Data `/data`
   under it; each area has a `description` saying what it is, shown under its title),
   `accountSectionPath(locale, area, section?)`, `accountAreaOfPath(path)`, `isAccountSection(area, section)`,
   `accountAuthenticationPath(locale, returnAddress?)`, `accountAddPath(locale, returnAddress?)` (Add Account:
@@ -726,10 +1030,26 @@ removeEmail(contactId), setRequired({ authenticationMethodId, required }) })` (t
   `AuthenticatorApplicationList({ locale, authenticatorApplications: Promise<Page<{ authenticationMethodId, required,
 createdAt }>>, readAuthenticatorApplicationPage, startAuthenticatorApplication() → { ticket, uri, secret } | refusal,
 confirmAuthenticatorApplication({ ticket, code, required }), removeAuthenticatorApplication(id), setRequired })`
+  `PasskeyPanel({ locale, passkeys: Promise<Page<ListedPasskey>>, readPasskeyPage, startPasskeyRegistration() → {
+options } | refusal, completePasskeyRegistration({ response, required }), deletePasskey(authenticationMethodId),
+setRequired, onPasskeyAdded?(prfOutput) })` (`/passkey-panel`; Add Passkey runs the browser's ceremony, each passkey
+  says whether it can open encrypted data, Delete asks first; optimistic with rollback);
   (QR code from `QrCode({ value, label })`, `/qr-code`, which re-exports `@sharadox/qr-code-web-library/qr-code`, the key with a copy button). Each method one card with a
   Required switch and Remove.
+- **Encryption:** `EncryptionPanel({ locale, applicationName, state: Promise<EncryptionScreenState>, encryption?,
+readAccountKey, createAccountKey, setAccountKeyRecovery, addAccountKeyPasskeyWrap, startPasskeyUnlock,
+verifyPasskeyUnlock, onUnlock?, onLock? })` (`/encryption-panel`, types at `/encryption-panel/type`): the keys'
+  state (set up or not, generation, the phrase's date, locked or unlocked on this device), Set Up Encryption, Unlock
+  With a Passkey, Use the Recovery Phrase, New Recovery Phrase, Lock, and each passkey's "Let It Open Your Data". The
+  cryptography is `@sharadox/end-to-end-encryption-web-library`'s own (`encryption`, `EncryptionFunctions`, replaces
+  it, for tests). `RecoveryPhraseDialog({ locale, applicationName, open,
+phrase, onSave, onClose })` (`/recovery-phrase-dialog`): the warning with the Application's name, "I Understand That
+  <Name> Can't Recover My Data", the words (copy, download as a text file), then three of them typed back before
+  saving. `StoredDataList({ locale, applicationName, fields? })` (`/stored-data-list`): what is stored, field by field,
+  in three groups (end-to-end, encrypted by the server, not encrypted) with why. Words: `sayNamed(words, locale, name)`
+  (`/account-words`) puts the Application's name in.
 - **Access:** `AccessPanel({ locale, accesses: Promise<Page<ListedAccessView>>, readAccessPage, words, deleteAccess(accessId),
-deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, creation date, expiration, "Current", Sign Out of All; the details are one grid of labels and values per card, so no
+deleteAllAccesses() })` (its type as a label, edited with Edit, Save and Cancel (`setAccessType`, asking for a recent Authentication), Delete beside Edit in one group of actions, centered on the card, its Access ID with a copy button and what it is for (an agent registers its keys with it, a person shares a folder with it), creation date, expiration, "Current", Sign Out of All; the details are one grid of labels and values per card, so no
   pair reflows on its own, and on a phone every label sits above its value); `AccessCreatePanel({ locale,
 actions: Promise<{ applicationIdentifier, actionIdentifier, way }[]>, words, createAccess({ type, applicationIdentifier,
 authorizations: { actionIdentifier, way }[], expiresAt: string | null }) → { status: "created", token } | refusal })`

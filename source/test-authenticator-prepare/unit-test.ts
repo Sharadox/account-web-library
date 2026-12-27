@@ -1,3 +1,4 @@
+import { TEST_FIELD_KEYRING as keyring } from "@sharadox/account-web-library/test-database";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { listAuthenticationMethods } from "@sharadox/account-web-library/authentication-method";
 import { verifyAuthenticatorApplication } from "@sharadox/account-web-library/authenticator-application-verify";
@@ -14,7 +15,7 @@ afterEach(() => context.close());
 const anaSecret = new TextEncoder().encode("12345678901234567890");
 const beaSecret = new TextEncoder().encode("abcdefghijabcdefghij");
 const authenticators = async (accountId: string) =>
-  (await listAuthenticationMethods(context.server.database, { accountId })).items.filter(
+  (await listAuthenticationMethods(context.server.database, { keyring, accountId })).items.filter(
     ({ type }) => type === "authenticator-application",
   );
 
