@@ -3,6 +3,7 @@ import { setUpAccountApplication } from "@sharadox/account-web-library/account-a
 import { answerAccountKey, ACCOUNT_KEY_PATHS } from "@sharadox/account-web-library/account-key-answer";
 import { createAccess } from "@sharadox/account-web-library/access-create";
 import { createAccountKey } from "@sharadox/account-web-library/account-key-create";
+import { addAccountRole, createRole, setRoleAction } from "@sharadox/account-web-library/role";
 import { setUpSubApplication } from "@sharadox/account-web-library/sub-application-set-up";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { TEST_ACCOUNT_KEY, TEST_ACCOUNT_SETUP } from "@sharadox/account-web-library/test-account-key";
@@ -15,7 +16,9 @@ let context: TestServer;
 let ana: { accountId: string };
 let signedIn: { token: string; accessId: string };
 let agent: { token: string; accessId: string };
+let signedInApplication: string;
 const ORIGIN = "https://example.com";
+const FREE = { requiresAuthentication: false } as const;
 const COOKIE_NAMES = { access: "__Secure-access", current: "__Secure-access-current" };
 
 beforeEach(async () => {
@@ -28,9 +31,14 @@ beforeEach(async () => {
     identifier: "calendar",
     parentIdentifier: "example",
     rolePrefix: "calendar",
-    actions: [],
-    roles: [],
+    // A product declares the account-key Action, so its own Accesses (agents, programs) may open the keys.
+    actions: [
+      { identifier: "account-key", ways: { create: FREE, read: FREE } },
+      { identifier: "event", ways: { read: FREE } },
+    ],
+    roles: [{ identifier: "calendar-index", actions: { "account-key": ["create", "read"], event: ["read"] } }],
   });
+  signedInApplication = parent;
   signedIn = await createAccess(database, { type: "human", accountId: ana.accountId, applicationId: parent });
   agent = await createAccess(database, {
     type: "artificial-intelligence",
@@ -157,6 +165,88 @@ test("a passkey of the account's own opens its data: start, then verify which pa
   context.server.limits = { difficulty: 1, passkeyAuthenticationsPerAddress: { capacity: 1, refillPerSecond: 1 / 30 } };
   await call("passkey/authentication/start");
   expect(await call("passkey/authentication/start")).toMatchObject({ status: 429, body: { retryAfterSeconds: 30 } });
+});
+
+/** The id of one of the calendar's Actions. */
+const calendarActionId = async (identifier: string) =>
+  (
+    await context.server.database
+      .selectFrom("action")
+      .innerJoin("application", "application.id", "action.application_id")
+      .select("action.id")
+      .where("application.identifier", "=", "calendar")
+      .where("action.identifier", "=", identifier)
+      .executeTakeFirstOrThrow()
+  ).id;
+
+test("every route asks the Access's Authorization for account-key: read to read and unlock, create to keep a device share", async () => {
+  const { database } = context.server;
+  await createAccountKey(database, { accountId: ana.accountId, ...TEST_ACCOUNT_SETUP });
+  const share = TEST_ACCOUNT_KEY.salt;
+  // An agent narrowed to other Authorizations may not open the account's keys.
+  const narrowed = await createAccess(database, {
+    type: "artificial-intelligence",
+    accountId: ana.accountId,
+    applicationId: (
+      await database
+        .selectFrom("application")
+        .select("id")
+        .where("identifier", "=", "calendar")
+        .executeTakeFirstOrThrow()
+    ).id,
+    authorizations: [{ actionId: await calendarActionId("event"), way: "read" }],
+  });
+  const asNarrowed = { bearer: narrowed.token, cookie: null, origin: null };
+  for (const [path, method, body] of [
+    ["read", "GET", undefined],
+    ["device-share/read", "GET", undefined],
+    ["device-share/create", "POST", { share }],
+    ["passkey/authentication/start", "POST", {}],
+    ["passkey/authentication/verify", "POST", { response: {} }],
+  ] as const)
+    expect(await call(path, { method, body, ...asNarrowed })).toMatchObject({
+      status: 403,
+      body: { reason: "authorization" },
+    });
+  // One granted only reading may read, never keep a device share.
+  const reader = await createAccess(database, {
+    type: "artificial-intelligence",
+    accountId: ana.accountId,
+    applicationId: (
+      await database
+        .selectFrom("application")
+        .select("id")
+        .where("identifier", "=", "calendar")
+        .executeTakeFirstOrThrow()
+    ).id,
+    authorizations: [{ actionId: await calendarActionId("account-key"), way: "read" }],
+  });
+  const asReader = { bearer: reader.token, cookie: null, origin: null };
+  expect(await call("read", { method: "GET", ...asReader })).toMatchObject({ status: 200 });
+  expect(await call("device-share/create", { body: { share }, ...asReader })).toMatchObject({ status: 403 });
+  // A person's sign-in with the default Authorizations may, through the account site's Index Role.
+  expect(await call("read", { method: "GET" })).toMatchObject({ status: 200 });
+  expect(await call("device-share/create", { body: { share } })).toMatchObject({ status: 200 });
+  // A Role prohibiting it refuses it, whatever the Index Role permits.
+  const owner = (
+    await database
+      .selectFrom("application")
+      .select("owner_account_id")
+      .where("identifier", "=", "example")
+      .executeTakeFirstOrThrow()
+  ).owner_account_id;
+  const actor = { actorAccountId: owner, applicationId: signedInApplication };
+  await createRole(database, { ...actor, identifier: "no-keys" });
+  await setRoleAction(database, {
+    ...actor,
+    roleIdentifier: "no-keys",
+    actionIdentifier: "account-key",
+    way: "read",
+    effect: "prohibition",
+  });
+  await addAccountRole(database, { ...actor, roleIdentifier: "no-keys", accountId: ana.accountId });
+  expect(await call("read", { method: "GET" })).toMatchObject({ status: 403, body: { reason: "prohibition" } });
+  expect(await call("device-share/create", { body: { share } })).toMatchObject({ status: 200 });
 });
 
 describe("on the account site, for the domain's products: cross-origin, with the browser's cookies", () => {

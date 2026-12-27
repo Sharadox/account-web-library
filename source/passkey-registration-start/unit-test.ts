@@ -24,6 +24,10 @@ test("asks for a discoverable, user-verified passkey with PRF, for the signed-in
     extensions: { prf: {} },
     excludeCredentials: [],
   });
+  // The algorithms are the library's own list, never a dependency's default.
+  expect(options.pubKeyCredParams).toEqual(
+    [-48, -49, -50, -8, -7, -35, -257].map((alg) => ({ alg, type: "public-key" })),
+  );
   const stored = await test_.server.database
     .selectFrom("passkey_challenge")
     .innerJoin("passkey_challenge_account", "passkey_challenge_account.passkey_challenge_id", "passkey_challenge.id")

@@ -560,7 +560,20 @@ same account), `account_key_recovery_wrap`, `access_device_share`, `access_key`,
 `passkey_challenge_account`.
 
 Passkeys (`relyingParty`: `PasskeyRelyingParty` from `/passkey-relying-party/type`, `{ identifier, name, origins }`:
-the registrable domain, so one passkey works on every application of the domain):
+the registrable domain, so one passkey works on every application of the domain).
+
+**Algorithms**: the library offers and accepts its own list, never a dependency's default (`/passkey-algorithm`:
+`PASSKEY_ALGORITHM`, `passkeyAlgorithms(postQuantum?)`), most preferred first: post-quantum ML-DSA-44 (-48),
+ML-DSA-65 (-49) and ML-DSA-87 (-50) when the runtime verifies ML-DSA (WebCrypto, Node 24.7 and later; checked by
+`@simplewebauthn/server`'s `SettingsService.runtimeSupportsPQC()`), then EdDSA (-8), ES256 (-7), ES384 (-35) and
+RS256 (-257). An authenticator takes the first it supports (Chrome's takes ML-DSA-44). The answers' size caps
+(`PASSKEY_RESPONSE_MAXIMUM_BYTES`, in bytes before base64url) fit the largest, ML-DSA-87 (4 627-byte signatures,
+2 592-byte public keys): signature 8 KiB, client data 8 KiB, an assertion's authenticator data 8 KiB, a registration's
+public key 8 KiB, its attestation and authenticator data 64 KiB each, the user handle 64 bytes, a credential id 1 023
+bytes. The COSE public key is stored as it came (`passkey.public_key`, `bytea` with no length limit).
+
+Every function that writes runs in the caller's transaction when given one (`asActor`, so the rows record the acting
+Application Account), or in its own (database-web-library's `inTransaction`).
 
 - `/passkey-registration-start`: `startPasskeyRegistration(server, { accountId, relyingParty, now? })` →
   `PublicKeyCredentialCreationOptionsJSON` (discoverable, user verification required, attestation `none`, PRF asked
@@ -585,7 +598,7 @@ retryAfterSeconds }` (`server.limits.passkeyAuthenticationsPerAddress`, per addr
   `sharadox-account-key-v1`), the output taken out of the answer before it is sent.
 - Building blocks: `/passkey-challenge` (`createPasskeyChallenge`, `spendPasskeyChallenge`,
   `PASSKEY_CHALLENGE_LIFETIME`), `/passkey-response-shape` (`REGISTRATION_RESPONSE_SHAPE`,
-  `AUTHENTICATION_RESPONSE_SHAPE`, `readClientChallenge`), `/passkey-transport` (`PASSKEY_TRANSPORTS`,
+  `AUTHENTICATION_RESPONSE_SHAPE`, `PASSKEY_RESPONSE_MAXIMUM_BYTES`, `readClientChallenge`), `/passkey-transport` (`PASSKEY_TRANSPORTS`,
   `addPasskeyTransports`, `readPasskeyTransports`), `/passkey-owner` (`readOwnPasskey`).
 
 The account's keys (every function takes the signed-in account's id; the Access ones the id of the Access the
@@ -602,9 +615,22 @@ signingPublicKey, privateKeyCiphertext, recoveryWrappedKey, passkeyWraps: { pass
   (replaces that passkey's wrap; marks it as giving PRF). `/account-key-passkey-wrap-delete`:
   `deleteAccountKeyPasskeyWrap(database, { accountId, passkeyId })`. `/account-key-recovery-set`:
   `setAccountKeyRecovery(database, { accountId, wrappedKey })` (the old phrase stops working).
-- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier, now? })` →
-  `{ allowed: true, publicKey: { generation, encryptionPublicKey, signingPublicKey } | null }` or `{ allowed: false,
-retryAfterSeconds }` (`server.limits.publicKeyReadsPerAccount`, per caller; nobody and no keys look the same).
+- `/account-public-key-read`: `readAccountPublicKey(server, { accountId, identifier } | { accountId, account, now? })`
+  → `{ allowed: true, publicKey: { accountId, identifier, generation, encryptionPublicKey, signingPublicKey,
+fingerprint } | null }` or `{ allowed: false, retryAfterSeconds }`: one account's current keys, by its Identifier
+  (without regard to case, through its blind index `identifier.value_index`) or by its id (`account`, a UUID), with
+  its Identifier (decrypted with the server's keyring) and the keys' fingerprint (end-to-end-encryption-web-library's
+  own `fingerprint`, as its folder client shows it). Never the account's Name: that is personal data, and the
+  Identifier is the handle people share. Both lookups share the caller's `server.limits.publicKeyReadsPerAccount`;
+  nobody, a malformed id and an account without keys look the same (null). `findAccountPublicKey(server, { identifier }
+| { account })` is the same lookup without the limit (the caller's own keys).
+- `/account-public-key-batch-read`: `readAccountPublicKeysById(database, accountIds)` →
+  `Map<accountId, { accountId, generation, encryptionPublicKey, signingPublicKey }>` (`AccountPublicKeyById`): the
+  current keys of many accounts in one query, the folder servers' `readPublicKeys` for the members a folder already
+  names. Accounts without keys, unknown and malformed ids are left out; at most `ACCOUNT_PUBLIC_KEY_BATCH_MAXIMUM`
+  (500) different ids per call (more throws a `RangeError`). No rate limit (public keys are public, and the ids come
+  from the folder's own members; the limit stays on lookups by Identifier, which could walk them). It returns no
+  Identifier: that column is encrypted, and a folder needs only the id and the keys.
 - `/access-key-set`: `setAccessKey(database, { accessId, encryptionPublicKey, signingPublicKey })` (an
   artificial-intelligence Access only, else `type`), `readAccessKey(database, { accountId, accessId })`.
 - `/access-device-share-create`: `createAccessDeviceShare(server, { accessId, share })` (encrypted with
@@ -656,9 +682,24 @@ parentApplicationIdentifier, clientAddress, now? })`, mounted on the account sit
   serving `ACCOUNT_KEY_PATHS`: `read` (GET: `{ accountId, accessId, key }`), `device-share/create` (POST `{ share }`),
   `device-share/read` (GET), `passkey/authentication/start` (POST `{ passkeyId? }` → `{ options }`) and
   `passkey/authentication/verify` (POST `{ response }` → `{ passkeyId }`). Refused in order 401, 404, 405 (with
-  `Allow`), 400; a POST from an origin off the list, or with the cookie and no Origin, is refused (403); CORS with
+  `Allow`), 400; a POST from an origin off the list, or with the cookie and no Origin, is refused (403); then the
+  Access must be allowed the `account-key` Action (`may`, 403 with its reason): `read` for `read`,
+  `device-share/read` and the passkey routes, `create` for `device-share/create`, in the Access's own Application
+  (the account site's for its session cookie; the product's for a Bearer token of the product, so **a product
+  declares `account-key` with `create` and `read`**, permitted by its Index Role, for its agents' and programs'
+  Accesses; an Access narrowed to other Authorizations, or under a Role prohibiting it, gets nothing). CORS with
   credentials only for a listed origin; answers `private, no-store`. On the account site, `applicationIdentifier` and
   `parentApplicationIdentifier` are both its own Application.
+- **Sharing with someone, from a product's page:** resolve the Identifier the person typed (or a member's account
+  id) to the account to share with through the account site's `GET /api/account/public-key/read?identifier=<identifier>`
+  (or `?account=<account id>`, a UUID, else 400; never both) on the same branch,
+  with the browser's cookies (`fetch(url, { credentials: "include" })`: a simple request, no preflight; the product's
+  origin is in `origins`, so it gets CORS; any other origin with the cookie is refused, 403). The answer is
+  `{ status: "done", result: { publicKey: { accountId, identifier, generation, encryptionPublicKey, signingPublicKey,
+fingerprint } | null } }` (null: nobody has it or that account has no keys, alike; never a Name), or 429 with
+  `Retry-After` past the caller's `publicKeyReadsPerAccount` (both lookups count). Show the Identifier and the
+  fingerprint, then share to `{ kind: "account", identifier: accountId }`. Without either parameter it answers the
+  caller's own keys, unlimited.
 - `/access-caller-read`: `readCallerAccess(request, { database, applicationIdentifier, parentApplicationIdentifier,
 cookieNames?, now? })` → `{ access: Access | null, cookie }`: a Bearer token of `applicationIdentifier`, else the
   session cookie's sign-ins of `parentApplicationIdentifier` (the account chosen in `current`, else the newest).
@@ -684,8 +725,9 @@ What the account site passes: `origins` (its own origin and `productOrigins`), `
 and `relyingParty` with the products' origins. What a product does: render `EncryptionUnlock` (or call
 `unlockAccountKey` with `accountSiteAddress(location.origin)`), then `createFolderClient`.
 
-For tests: `/test-passkey` (`createTestPasskey()`: a software P-256 authenticator whose attestations and assertions are
-built byte for byte, `registerTestPasskey(server, accountId, { prf?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
+For tests: `/test-passkey` (`createTestPasskey(algorithm?)`: a software authenticator, P-256 (`"es256"`, the default)
+or post-quantum `"ml-dsa-44"`, `"ml-dsa-65"`, `"ml-dsa-87"`, whose attestations and assertions are built byte for
+byte, `registerTestPasskey(server, accountId, { prf?, algorithm?, … })`, `TEST_RELYING_PARTY`, `encodeCbor`),
 `/test-account-key` (`TEST_ACCOUNT_KEY`, `TEST_ACCOUNT_SETUP`, `testSealed`).
 
 ## Punishments

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createAccountKey } from "@sharadox/account-web-library/account-key-create";
+import { asActor } from "@sharadox/account-web-library/actor";
+import { createTestApplication, joinTestApplication } from "@sharadox/account-web-library/test-application";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { TEST_ACCOUNT_KEY, testSealed } from "@sharadox/account-web-library/test-account-key";
 import { registerTestPasskey } from "@sharadox/account-web-library/test-passkey";
@@ -96,4 +98,31 @@ test("any other failure while storing is thrown, not taken for a second setup", 
   await expect(createAccountKey(test_.server.database, { accountId: ana.accountId, ...setup })).rejects.toThrow(
     "the database is down",
   );
+});
+
+test("works inside a caller's transaction, recording its acting Application Account, and alone", async () => {
+  const { database } = test_.server;
+  const ana = await createTestAccount(database, "Ana");
+  const hosting = await createTestApplication(database, ana.accountId, "account");
+  await joinTestApplication(database, { accountId: ana.accountId, applicationId: hosting });
+  const { passkeyId } = await registerTestPasskey(test_.server, ana.accountId);
+  const { created, applicationAccountId } = await asActor(
+    database,
+    { accountId: ana.accountId, applicationId: hosting },
+    async (transaction, applicationAccountId) => ({
+      created: await createAccountKey(transaction, {
+        accountId: ana.accountId,
+        ...setup,
+        passkeyWrap: { passkeyId, salt, wrappedKey },
+      }),
+      applicationAccountId,
+    }),
+  );
+  expect(created).toMatchObject({ created: true });
+  for (const table of ["account_key", "account_key_recovery_wrap", "account_key_passkey_wrap"] as const)
+    expect(await database.selectFrom(table).select("created_by").execute()).toEqual([
+      { created_by: applicationAccountId },
+    ]);
+  const bea = await createTestAccount(database, "Bea");
+  expect(await createAccountKey(database, { accountId: bea.accountId, ...setup })).toMatchObject({ created: true });
 });

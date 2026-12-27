@@ -5,7 +5,11 @@ import { passkeyUserHandle, startPasskeyRegistration } from "@sharadox/account-w
 import { completePasskeyRegistration } from "@sharadox/account-web-library/passkey-registration-complete";
 import { createTestAccount } from "@sharadox/account-web-library/test-account";
 import { createTestPasskey } from "@sharadox/account-web-library/test-passkey";
-import type { TestPasskey, TestPasskeyOptions } from "@sharadox/account-web-library/test-passkey/type";
+import type {
+  TestPasskey,
+  TestPasskeyAlgorithm,
+  TestPasskeyOptions,
+} from "@sharadox/account-web-library/test-passkey/type";
 import { createTestServer } from "@sharadox/account-web-library/test-server";
 import type { TestServer } from "@sharadox/account-web-library/test-server/type";
 
@@ -16,9 +20,9 @@ afterEach(() => test_.close());
 const relyingParty = { identifier: "example.com", name: "Example", origins: ["https://example.com"] };
 
 /** A passkey registered for a new account. */
-const registered = async (identifier: string, prf = true) => {
+const registered = async (identifier: string, prf = true, algorithm: TestPasskeyAlgorithm = "es256") => {
   const account = await createTestAccount(test_.server.database, identifier);
-  const passkey = createTestPasskey();
+  const passkey = createTestPasskey(algorithm);
   const { challenge } = await startPasskeyRegistration(test_.server, { accountId: account.accountId, relyingParty });
   const added = await completePasskeyRegistration(test_.server, {
     accountId: account.accountId,
@@ -137,4 +141,22 @@ test("refuses a registration's challenge, an expired one, a malformed answer and
   expect(await verifyPasskeyAuthentication(test_.server, { relyingParty, response: noChallenge })).toEqual({
     verified: false,
   });
+});
+
+test("post-quantum passkeys (ML-DSA-44, -65 and -87) register with PRF and sign in", async () => {
+  for (const algorithm of ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"] as const) {
+    const ana = await registered(`Ana-${algorithm}`, true, algorithm);
+    expect(ana.prf).toBe(true);
+    const { response, result } = await signIn(ana.passkey);
+    expect(Buffer.from(response.response.signature, "base64url").length).toBe(
+      { "ml-dsa-44": 2_420, "ml-dsa-65": 3_309, "ml-dsa-87": 4_627 }[algorithm],
+    );
+    expect(result).toEqual({
+      verified: true,
+      accountId: ana.accountId,
+      authenticationMethodId: ana.authenticationMethodId,
+      passkeyId: ana.passkeyId,
+      prf: true,
+    });
+  }
 });

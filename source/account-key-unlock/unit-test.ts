@@ -37,6 +37,7 @@ vi.mock("@sharadox/account-web-library/passkey-browser", () => passkeyBrowser);
 
 const ORIGIN = "https://calendar.example.com";
 const PRF = new Uint8Array(32).fill(7);
+const FREE = { requiresAuthentication: false } as const;
 let context: TestServer;
 let accountId: string;
 let token: string;
@@ -72,8 +73,9 @@ beforeEach(async () => {
     identifier: "calendar",
     parentIdentifier: "example",
     rolePrefix: "calendar",
-    actions: [],
-    roles: [],
+    // A product declares the account-key Action, so its own Accesses may open the account's keys.
+    actions: [{ identifier: "account-key", ways: { create: FREE, read: FREE } }],
+    roles: [{ identifier: "calendar-index", actions: { "account-key": ["create", "read"] } }],
   });
   ({ token } = await createAccess(database, { type: "human", accountId, applicationId }));
   options.token = token;

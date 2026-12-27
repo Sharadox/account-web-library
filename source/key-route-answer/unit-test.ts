@@ -299,6 +299,9 @@ test("the account's keys: create, read, wraps, a new recovery wrap, and public k
     body: {
       result: {
         publicKey: {
+          accountId: ana.accountId,
+          identifier: "ana",
+          fingerprint: expect.stringMatching(/^([0-9A-F]{4} ){7}[0-9A-F]{4}$/),
           generation: 1,
           encryptionPublicKey: TEST_ACCOUNT_KEY.encryptionPublicKey,
           signingPublicKey: TEST_ACCOUNT_KEY.signingPublicKey,
@@ -306,16 +309,61 @@ test("the account's keys: create, read, wraps, a new recovery wrap, and public k
       },
     },
   });
+  const bea = await signInByEmail(test_, "bea@example.com");
   expect(
     await call("account/public-key/read", undefined, {
       method: "GET",
       query: "?identifier=ana",
-      token: (await signInByEmail(test_, "bea@example.com")).token,
+      token: bea.token,
     }),
-  ).toMatchObject({ body: { result: { publicKey: { generation: 1 } } } });
+  ).toMatchObject({ body: { result: { publicKey: { accountId: ana.accountId, identifier: "ana", generation: 1 } } } });
+  // Or by account id (a UUID: anything else is refused), with the same answer.
+  const byAccount = await call("account/public-key/read", undefined, {
+    method: "GET",
+    query: `?account=${ana.accountId}`,
+    token: bea.token,
+  });
+  expect(byAccount).toMatchObject({ status: 200, body: { result: { publicKey: { accountId: ana.accountId } } } });
+  expect(byAccount.body.result.publicKey).not.toHaveProperty("name");
+  expect(
+    await call("account/public-key/read", undefined, { method: "GET", query: "?account=nope", token: bea.token }),
+  ).toMatchObject({ status: 400, body: { reason: "input" } });
+  for (const body of [{ identifier: 4 }, { account: 4 }, { identifier: "ana", account: ana.accountId }])
+    expect(await call("account/public-key/read", body, { token: bea.token })).toMatchObject({ status: 400 });
+  expect(
+    await call("account/public-key/read", undefined, {
+      method: "GET",
+      query: "?account=01a2b5ea-0000-7000-8000-000000000000",
+      token: bea.token,
+    }),
+  ).toMatchObject({ status: 200, body: { result: { publicKey: null } } });
+  // A product on the same branch resolves an Identifier to the account to share with, as a simple GET with the
+  // browser's cookies: CORS for an origin on the list, refused for any other.
+  const fromProduct = await call("account/public-key/read", undefined, {
+    method: "GET",
+    query: "?identifier=ANA",
+    token: null,
+    cookie: bea.token,
+    origin: ORIGIN,
+  });
+  expect(fromProduct).toMatchObject({
+    status: 200,
+    body: { result: { publicKey: { accountId: ana.accountId, generation: 1 } } },
+  });
+  expect(fromProduct.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+  expect(fromProduct.headers.get("access-control-allow-credentials")).toBe("true");
+  const foreign = await call("account/public-key/read", undefined, {
+    method: "GET",
+    query: "?identifier=ana",
+    token: null,
+    cookie: bea.token,
+    origin: "https://evil.example",
+  });
+  expect(foreign).toMatchObject({ status: 403, body: { reason: "origin" } });
+  expect(foreign.headers.get("access-control-allow-origin")).toBeNull();
   test_.server.limits = { difficulty: 1, publicKeyReadsPerAccount: { capacity: 1, refillPerSecond: 1 / 60 } };
   await call("account/public-key/read", { identifier: "ana" });
-  const limited = await call("account/public-key/read", { identifier: "ana" });
+  const limited = await call("account/public-key/read", { account: ana.accountId });
   expect(limited).toMatchObject({ status: 429, body: { reason: "rate-limit", retryAfterSeconds: 60 } });
   expect(limited.headers.get("retry-after")).toBe("60");
 });
