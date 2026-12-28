@@ -673,3 +673,49 @@ test("closed on production: no preview accounts, the owner still gets in", async
   const ana = await createTestAccount(database, "ana");
   expect(await signedIn(ana.accountId, "own-work", "read")).toEqual({ allowed: false, reason: "closed" });
 });
+
+test("ban exceptions: a banned account keeps the excepted ways (read and export), and loses every other", async () => {
+  const { database } = context.server;
+  const banned = await createTestAccount(database, "banned");
+  const declaration: SubApplicationSetUp = {
+    ...PLATFORM,
+    actions: [...PLATFORM.actions, { identifier: "export", ways: { read: free } }],
+    roles: [
+      { identifier: "platform-index", actions: { "own-work": ["read"], job: ["read", "write"], export: ["read"] } },
+    ],
+    previewAccounts: [],
+    banExceptions: [
+      { action: "job", way: "read" },
+      { action: "Export", way: "read" },
+    ],
+  };
+  await setUpSubApplication(context.server, declaration);
+  const { id: applicationId } = await database
+    .selectFrom("application")
+    .select("id")
+    .where("identifier", "=", "example")
+    .executeTakeFirstOrThrow();
+  const rule = await createTestRule(database, { applicationId, identifier: "spam" });
+  await issueTestPunishment(database, { rule, contactIds: [banned.contactId] });
+  expect(await signedIn(banned.accountId, "job", "read")).toEqual({ allowed: true });
+  expect(await signedIn(banned.accountId, "export", "read")).toEqual({ allowed: true });
+  expect(await signedIn(banned.accountId, "job", "write")).toEqual({ allowed: false, reason: "prohibition" });
+  expect(await signedIn(banned.accountId, "own-work", "read")).toEqual({ allowed: false, reason: "prohibition" });
+  // An exception taken away prohibits that way again; set up again unchanged, nothing differs.
+  await setUpSubApplication(context.server, { ...declaration, banExceptions: [{ action: "export", way: "read" }] });
+  expect(await signedIn(banned.accountId, "job", "read")).toEqual({ allowed: false, reason: "prohibition" });
+  expect(await signedIn(banned.accountId, "export", "read")).toEqual({ allowed: true });
+});
+
+test("refuses a ban exception that isn't a declared way of a declared Action, writing nothing", async () => {
+  await expect(
+    setUpSubApplication(context.server, { ...PLATFORM, banExceptions: [{ action: "own-work", way: "write" }] }),
+  ).rejects.toThrow(`the ban exception "own-work:write" isn't a declared way of a declared Action`);
+  expect(
+    await context.server.database
+      .selectFrom("application")
+      .select("id")
+      .where("identifier", "=", "platform")
+      .executeTakeFirst(),
+  ).toBeUndefined();
+});

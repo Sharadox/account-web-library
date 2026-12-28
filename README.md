@@ -105,7 +105,7 @@ Application; every one but the account site's is a **sub-Application** of it (ta
   either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
 - **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
 - `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
-languages?, communications?, previewAccounts?, closed? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+languages?, communications?, previewAccounts?, closed?, banExceptions? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
   sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
 actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
   permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
@@ -120,6 +120,9 @@ actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every iden
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
 - `closed?: boolean` (false by default): see Closed Applications below.
+- `banExceptions?: { action, way }[]` (none by default): the ways the Ban Role leaves alone, so a banned account keeps
+  them through its other Roles (reading and downloading its own data); each a declared way of a declared Action, or the
+  set-up throws, writing nothing. Taken away, the Ban Role prohibits that way again.
 - `/verified-email-read`: `readVerifiedEmails(database, keyring, accountId)` → the account's Emails, each proven by a code,
   lowercase, opened with the field keyring, in alphabetical order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
   clients) to the account.

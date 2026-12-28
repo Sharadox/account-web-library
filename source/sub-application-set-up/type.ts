@@ -42,6 +42,12 @@ export interface SubApplicationSetUp {
    * (the accounts let into it while closed) are set up by themselves, never declared.
    */
   roles: readonly SubApplicationRole[];
+  /**
+   * The ways its Ban Role leaves alone (none by default): a banned account keeps these through its other Roles, so it
+   * can still read and download its own data (`[{ action: "folder", way: "read" }, { action: "export", way: "read" }]`).
+   * Each must be a declared way of a declared Action; taken away, the Ban Role prohibits that way again.
+   */
+  banExceptions?: readonly { action: string; way: Way }[];
   /** The languages it speaks besides English (BCP 47: `["pt"]`). */
   languages?: readonly string[];
   /**
