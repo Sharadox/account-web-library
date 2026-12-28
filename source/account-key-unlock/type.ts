@@ -38,8 +38,9 @@ export interface UnlockedAccountKey {
 
 /**
  * Why nothing opened: `access` (not signed in), `not-set-up` (no encryption yet: set it up in the account site's
- * Encryption area), `passkey` (the ceremony was canceled or the passkey can't open the data), `phrase` (not the
+ * Encryption area), `canceled` (the person closed the passkey ceremony: nothing to say), `passkey` (the passkey app
+ * couldn't use the passkey, or the passkey can't open the data), `phrase` (not the
  * recovery phrase), `device` (this device isn't kept unlocked for this sign-in), `refused` (the server refused or
  * couldn't be reached).
  */
-export type AccountKeyUnlockReason = "access" | "not-set-up" | "passkey" | "phrase" | "device" | "refused";
+export type AccountKeyUnlockReason = "access" | "not-set-up" | "canceled" | "passkey" | "phrase" | "device" | "refused";

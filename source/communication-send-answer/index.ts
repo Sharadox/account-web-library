@@ -1,3 +1,4 @@
+import type { CommunicationChannels } from "@sharadox/account-web-library/communication/type";
 import { limitRate } from "@sharadox/protection-web-library/rate-limit";
 import { readAccess } from "@sharadox/account-web-library/access-read";
 import { hashAccessToken } from "@sharadox/account-web-library/access-token";
@@ -81,6 +82,15 @@ export const COMMUNICATION_SEND_OPENAPI = {
                   description: "The declared Communication's identifier (event-reminder).",
                 },
                 values: { type: "object", description: "Its values, exactly as it declares them." },
+                channels: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["application", "contacts"],
+                  description:
+                    "Where this sending may go (both when left out): the bell (application), the Emails (contacts). " +
+                    "It only narrows: each still goes only where the account's settings allow. Both false is refused.",
+                  properties: { application: { type: "boolean" }, contacts: { type: "boolean" } },
+                },
               },
             },
           },
@@ -106,7 +116,9 @@ export const COMMUNICATION_SEND_OPENAPI = {
             },
           },
         },
-        "400": refusal("The body isn't { accountId, communication, values }.", ["input"]),
+        "400": refusal("The body isn't { accountId, communication, values, channels? }, or channels turns both off.", [
+          "input",
+        ]),
         "401": refusal("No valid Access of the product's own (client_credentials).", ["access"]),
         "403": refusal("The Application may not send through this account site.", ["application"]),
         "405": refusal("Only POST.", ["method"]),
@@ -124,7 +136,17 @@ export const COMMUNICATION_SEND_OPENAPI = {
 } as const;
 
 /** The body's fields, exactly. */
-const FIELDS = ["accountId", "communication", "values"];
+const FIELDS = ["accountId", "communication", "values", "channels"];
+
+/** The body's `channels`: absent (both), or exactly two booleans, not both false; else undefined (refused). */
+const readChannels = (value: unknown): CommunicationChannels | null | undefined => {
+  if (value === undefined) return null;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const { application, contacts, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length > 0 || typeof application !== "boolean" || typeof contacts !== "boolean")
+    return undefined;
+  return application || contacts ? { application, contacts } : undefined;
+};
 
 /**
  * The Application whose own Access (`client_credentials`, type `application`, for its owner's account) a Bearer token
@@ -151,7 +173,8 @@ async function readCallingApplication(server: AccountServer, request: Request, n
  * The account site's `POST /api/communication/send` (`COMMUNICATION_SEND_PATH`): a product (a sub-Application, by its
  * own Access from the token endpoint's `client_credentials`, as `Authorization: Bearer …`) sends one of the
  * Communications it declared (`setUpSubApplication`'s `communications`) to an account that has an Application Account
- * in it, without ever holding the account's Email: `{ accountId, communication, values }`, the values checked strictly
+ * in it, without ever holding the account's Email: `{ accountId, communication, values, channels? }` (`channels`
+ * narrows this sending to the bell, the Emails, or both), the values checked strictly
  * by the Communication's schema for that product's origins. It goes through `communicate`: the bell in the product,
  * the Emails, each account's Communication settings, the link that turns it off, and the account's language. Answers
  * `{ status: "done", result: { application, contacts } }` (in the bell or not, to how many Emails), or refuses
@@ -191,9 +214,11 @@ export async function answerCommunicationSend(
     Object.keys(body).some((key) => !FIELDS.includes(key)) ||
     typeof accountId !== "string" ||
     !isUuid(accountId) ||
-    typeof communication !== "string"
+    typeof communication !== "string" ||
+    readChannels(body.channels) === undefined
   )
     return routeResponse(refused("input"));
+  const channels = readChannels(body.channels);
   const limits = accountLimits(server);
   const limit = await limitRate(
     server.database,
@@ -223,6 +248,7 @@ export async function answerCommunicationSend(
     accountId,
     content: declaredCommunicationContent(declaration, values),
     applicationIdentifier: caller.identifier,
+    ...(channels ? { channels } : {}),
     now,
   });
   return routeResponse(done(sent));

@@ -105,7 +105,7 @@ Application; every one but the account site's is a **sub-Application** of it (ta
   either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
 - **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
 - `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
-languages?, communications?, previewAccounts?, closed? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+languages?, communications?, previewAccounts?, closed?, banExceptions? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
   sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
 actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
   permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
@@ -120,6 +120,9 @@ actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every iden
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
 - `closed?: boolean` (false by default): see Closed Applications below.
+- `banExceptions?: { action, way }[]` (none by default): the ways the Ban Role leaves alone, so a banned account keeps
+  them through its other Roles (reading and downloading its own data); each a declared way of a declared Action, or the
+  set-up throws, writing nothing. Taken away, the Ban Role prohibits that way again.
 - `/verified-email-read`: `readVerifiedEmails(database, keyring, accountId)` → the account's Emails, each proven by a code,
   lowercase, opened with the field keyring, in alphabetical order (`[]` for an unknown account): for linking what another system knows by Email (a platform's
   clients) to the account.
@@ -685,6 +688,9 @@ identifier, origins, communications }`: its identifier, `productOrigins(accountO
   `communicationsPerApplication` (1,000, then ten a second) and `communicationsPerAccount` (20, then one every 3
   minutes). `COMMUNICATION_SEND_OPENAPI`: its OpenAPI 3.1 path item for the site's API document (security scheme
   `applicationAccess`, HTTP Bearer). Type `CommunicationSendOptions`, `CommunicationSendApplication`.
+  An optional `channels: { application, contacts }` (two booleans, not both false) narrows one sending to the bell,
+  the Emails, or both; it never goes past the account's own Communication settings, and leaving it out sends on both
+  (`communicate` takes the same `channels`).
 - `/test-communication`: `TEST_EVENT_REMINDER`, for tests only: the event reminder as Calendar declares it.
 
 - `/application-account`: `listApplicationAccounts(server, { accountId })` → `{ applicationId, identifier, createdAt,
@@ -877,7 +883,9 @@ keepUnlocked?, origin, token?, fetch? })`, where `origin` is the account site's
 - `/encryption-unlock`: `EncryptionUnlock({ locale, applicationOrigin, onUnlock(result) })`, the "Your Data Is
   Locked" screen of a product: it asks the account site on the same branch; a device kept unlocked opens at once;
   else Unlock With a Passkey, Use Your Recovery Phrase (24 boxes; a pasted phrase fills them), Keep This Device
-  Unlocked, and the plain warning that losing every passkey and the phrase loses the data; without keys, Set Up
+  Unlocked, and the plain warning that losing every passkey and the phrase loses the data. A passkey the passkey app
+  couldn't use (`passkey`) opens the recovery phrase at once, saying why there with an Account Settings button; a
+  closed ceremony (`canceled`, the browser's `NotAllowedError`) says nothing; without keys, Set Up
   Encryption in the account site's Encryption area (`/account-site-address`: `accountSiteAddress(origin)` →
   `<prefix>account.<domain>`).
 - `/route-answer`: `routeResponse`, `done`, `refused`, `ROUTE_STATUS`, `corsHeaders`, `readRouteBody`,
