@@ -481,8 +481,9 @@ identifier, index, actions: { actionIdentifier, way, effect }[], memberCount }[]
 ## Sign In with an Application
 
 - `/authorization-code`: `issueAuthorizationCode(database, { accountId, applicationIdentifier, returnAddress, codeChallenge,
-codeChallengeMethod: "S256" })` → a single-use code for 60 seconds (`AUTHORIZATION_CODE_LIFETIME_SECONDS`), only to
-  a registered return address; `exchangeAuthorizationCode(server, { applicationIdentifier, code, codeVerifier,
+codeChallengeMethod: "S256", environment? })` → a single-use code for 60 seconds (`AUTHORIZATION_CODE_LIFETIME_SECONDS`), only to
+  a registered return address (exactly, or off production, when `environment` is `preview` or `development`, a
+  feature branch's address one of its branch patterns stands for; see Branch patterns below); `exchangeAuthorizationCode(server, { applicationIdentifier, code, codeVerifier,
 applicationSecret?, clientAddress })` → a never-expiring Access of that Application (`{ exchanged: true, token,
 accessId }`).
 - `/application-token-endpoint`: `handleApplicationTokenRequest(server, request, { clientAddress })` → the OAuth token
@@ -500,6 +501,140 @@ accessId }`).
 - `/application-credential` `readApplicationCredential(headers, form)`; `/application-request-limit`
   `limitApplicationRequest(server, { clientAddress })`; `/oauth-response` `oauthResponse(body, status?, headers?)`
   (no-store); `/code-challenge` `codeChallenge(verifier)`, `verifiesChallenge(verifier, challenge)`.
+
+### Branch patterns: return addresses for every feature branch
+
+Feature branches are unbounded (`<feature>.development.<host>`), so an Application may also register one **branch
+pattern**, `https://*.development.<host>/<path>`, besides its exact addresses
+(`https://development.<host>/<path>` on the development database, `https://<host>/<path>` on production's):
+
+- `/return-address-pattern` (browser-safe): `isReturnAddressPattern(text)` → whether it is one: https, one `*` as its
+  whole first label right before `.development.`, a host of at least two labels, a path, in its own normal form (no
+  query, fragment, port or credentials, nothing uppercase). `matchesReturnAddressPattern(pattern, address)` → whether
+  the address is the same host after the star and the same path exactly, in its own normal form, the star being a
+  branch's labels (lowercase letters, digits, inner hyphens; several labels for a branch name with dots), never
+  `index`. Another domain, a deeper or shallower host, `http`, a fragment, a query, a port, credentials, an empty label
+  or uppercase never match.
+- `/application-address`: `addApplicationAddress` registers a pattern like an address (a `*` anywhere else is
+  `address-invalid`); `isRegisteredReturnAddress(database, { applicationId, returnAddress, environment? })` → whether
+  the Application may be sent back there: an exact address on every deployment; a pattern's address only when
+  `environment` (`/deployment-environment`'s `DeploymentEnvironment`, production when not given) isn't
+  `production`. The account site passes its own deployment's environment to `issueAuthorizationCode` (and uses
+  `isRegisteredReturnAddress` wherever it checks a request before showing the authorization page).
+
+```ts
+await addApplicationAddress(database, {
+  actorAccountId,
+  applicationId,
+  address: "https://*.development.application.micaelpires.com/api/sign-in/complete",
+});
+await issueAuthorizationCode(database, { ...request, environment: deploymentEnvironment(process.env.VERCEL_ENV) });
+```
+
+- `/deployment-environment` (browser-safe): `deploymentEnvironment(process.env.VERCEL_ENV)` → `"production"` |
+  `"preview"` | `"development"` (anything unknown is `development`, never production by mistake);
+  `isProductionEnvironment(environment)`; type `DeploymentEnvironment`.
+
+### Access cookies: `/access-cookie`
+
+The browser's Access cookies, the same on every site of every domain (owner's decision 2026-12-19): `access` holds
+one token per account signed in on the browser, joined by dots, newest last; `current` the Access id in use (which
+grants nothing by itself). Browser-safe (no database).
+
+- `accessCookieNames(environment)` → `{ access, current }`: production `__Secure-access` / `__Secure-access-current`,
+  every other deployment `__Secure-development-access` / `__Secure-development-access-current`, so environments never
+  share a session.
+- `accessCookieAttributes({ domain, maxAge? })` → `{ secure: true, httpOnly: true, sameSite: "lax", path: "/",
+domain, maxAge }` (400 days, `ACCESS_COOKIE_MAXIMUM_AGE_SECONDS`; without a domain, host-only), the shape Next.js's
+  `cookies().set(name, value, attributes)` takes.
+- `accessCookieDomain(host, domains)` → the site's domain the host is or ends in (any case, no port), else undefined.
+- `cookieHeader(name, value, attributes)` → a `Set-Cookie` header's value.
+- `parseAccessTokens(value)` → the well-formed tokens, each once at its newest place, the newest
+  `MAXIMUM_BROWSER_ACCOUNTS` (5).
+
+The Luis Pires Decor account site, its platform and the Sharadox account site each still carry their own copy
+(`src/server/access-cookie`), as does sharadox-web-library's `productCookieNames`: those copies should move to this
+module (the same names and attributes).
+
+```ts
+const names = accessCookieNames(deploymentEnvironment(process.env.VERCEL_ENV));
+(await cookies()).set(names.current, accessId, accessCookieAttributes({ domain: "micaelpires.com" }));
+```
+
+### Signing in from another domain: `/relying-party`
+
+A site on another domain that shares the account database (application.micaelpires.com signing in with
+account.sharadox.com) completes Sign In with an Application itself and keeps its own session, in its own Access
+cookies on its domain. Its Application (registered with its return addresses, closed or not) works like any other: the
+Access is a person's sign-in (`human`) of that Application, so `may` and `readApplicationEntry` decide what it opens
+(a closed Application lets in only its entry Role's accounts; a Ban prohibits through the Ban Role).
+
+- `startSignIn({ applicationIdentifier, authorizationAddress, returnAddress, locale, back, sealKey, now? })` →
+  `{ location, ticketCookie }`: a PKCE S256 verifier and a `state`, sealed (`sealed-ticket`, with `sealKey`, at least
+  32 characters, else it throws) with the back address and the locale in a host-only cookie
+  (`RELYING_PARTY_TICKET_COOKIE`, `__Host-sign-in-ticket`, `HttpOnly`, `SameSite=Lax`, for
+  `RELYING_PARTY_TICKET_LIFETIME_SECONDS`, 600); `location` is
+  `<authorizationAddress>/<locale>/authorization?response_type=code&client_id=…&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`.
+- `completeSignIn(server, { url, cookies, sealKey, applicationIdentifier, applicationSecret?, returnAddress,
+cookieDomain, environment, allowedBackOrigins, home, clientAddress, now? })` → `SignInCompletion`: `{ signedIn: true,
+accessId, accountId, back, setCookies }` or `{ signedIn: false, reason, retryAfterSeconds?, back: home, setCookies }`,
+  `reason` one of `ticket` (none, broken, expired, another Application's or callback's), `state`, `denied` (the
+  person said no: `error` in the callback), `code`, `application`, `secret`, `rate-limit`, `unavailable` (the
+  database failed): never a throw. It opens the ticket, checks `state` in constant time, exchanges the code in-process
+  (`exchangeAuthorizationCode`, the token endpoint's rules), and answers the `Set-Cookie` headers: `access` with the
+  new token added (the oldest past five signed out for good, its Access deleted), `current` the new Access, the ticket
+  cleared (on a refusal too). `back` is the ticket's back address when it is a path of this site or an https address
+  of one of `allowedBackOrigins` (exact origins: the site's own hosts on the same branch, never production from a
+  preview), else `home`.
+- `readSignedInAccess(server, { cookies, environment, applicationIdentifier, now? })` → the `Access` in use (the
+  `current` cookie's, else the newest valid one) or null, read from the database at every request, so an Access
+  deleted on the account site, a deleted account or the other environment's cookie reads nothing at once.
+- `listSignedInAccesses(server, { … })` → every valid sign-in on the browser, newest first (an account menu; switching
+  writes `current` with `cookieHeader(names.current, access.id, accessCookieAttributes({ domain }))`).
+- `signOut(server, { cookies, environment, applicationIdentifier, cookieDomain, all?, now? })` → `{ signedOut,
+setCookies }`: deletes the Access in use (`deleteAccess`; with `all`, every one on the browser), keeps the others
+  (the newest then in use) and clears both cookies when none is left. The account site's own session stays.
+- `requestCookies(request)` → a `CookieReader` of a `Request`'s `Cookie` header (percent-decoded, the first of a
+  repeated name), so a gate taking `readAccess: (request) => Promise<Access | null>` uses
+  `(request) => readSignedInAccess(server, { cookies: requestCookies(request), environment, applicationIdentifier })`.
+- Types (`/relying-party/type`): `RelyingPartyServer` (`Pick<AccountServer, "database" | "secret" | "limits">`: a
+  whole `AccountServer` is one; `exchangeAuthorizationCode` and `limitApplicationRequest` take it too), `CookieReader`
+  (`get(name)`, as Next.js's `cookies()` and `request.cookies`), `SignInStart`, `SignInStarted`, `SignInTicket`,
+  `SignInCompleteInput`, `SignInCompletion`, `SignInRefusal`, `SignedInRead`, `SignOutInput`, `SignOutResult`.
+
+```ts
+// src/app/api/sign-in/start/route.ts
+export function GET(request: NextRequest) {
+  const { location, ticketCookie } = startSignIn({
+    applicationIdentifier: "micael-pires-application",
+    authorizationAddress: "https://account.sharadox.com",
+    returnAddress: "https://application.micaelpires.com/api/sign-in/complete",
+    locale: "en",
+    back: request.nextUrl.searchParams.get("return") ?? "/en",
+    sealKey: process.env.SIGN_IN_SEAL_KEY!,
+  });
+  return new Response(null, { status: 307, headers: { location, "set-cookie": ticketCookie } });
+}
+
+// src/app/api/sign-in/complete/route.ts
+export async function GET(request: NextRequest) {
+  const completed = await completeSignIn(server, {
+    url: request.url,
+    cookies: request.cookies,
+    sealKey: process.env.SIGN_IN_SEAL_KEY!,
+    applicationIdentifier: "micael-pires-application",
+    returnAddress: "https://application.micaelpires.com/api/sign-in/complete",
+    cookieDomain: "micaelpires.com",
+    environment: deploymentEnvironment(process.env.VERCEL_ENV),
+    allowedBackOrigins: ["https://application.micaelpires.com", "https://micaelpires.com"],
+    home: "https://application.micaelpires.com/en",
+    clientAddress,
+  });
+  const headers = new Headers({ location: completed.back });
+  for (const cookie of completed.setCookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 303, headers });
+}
+```
 
 ## The account
 

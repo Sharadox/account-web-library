@@ -1,13 +1,20 @@
+import type { DeploymentEnvironment } from "@sharadox/account-web-library/deployment-environment/type";
+
 /** What asking for an authorization code takes (the account is signed in and chose to sign in with the Application). */
 export interface AuthorizationCodeRequest {
   accountId: string;
   applicationIdentifier: string;
-  /** One of the Application's registered return addresses, exactly. */
+  /** One of the Application's registered return addresses, exactly (or, off production, one its branch patterns stand for). */
   returnAddress: string;
   /** The PKCE challenge (RFC 7636). */
   codeChallenge: string;
   /** Only `S256`. */
   codeChallengeMethod: string;
+  /**
+   * The deployment issuing the code (production when not given): only off production does a branch pattern
+   * (`https://*.development.<host>/<path>`) stand for a feature branch's return address.
+   */
+  environment?: DeploymentEnvironment;
   now?: number;
 }
 

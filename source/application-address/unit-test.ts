@@ -3,6 +3,7 @@ import { readPagesOfOne } from "@sharadox/account-web-library/test-page";
 import { createApplication } from "@sharadox/account-web-library/application";
 import {
   addApplicationAddress,
+  isRegisteredReturnAddress,
   listApplicationAddresses,
   removeApplicationAddress,
 } from "@sharadox/account-web-library/application-address";
@@ -101,4 +102,53 @@ test("refuses anyone but the owner, and addresses that aren't https (or http on 
     (await addApplicationAddress(database, { actorAccountId: owner, applicationId, address: "http://127.0.0.1/a" }))
       .added,
   ).toBe(true);
+});
+
+const PATTERN = "https://*.development.shop.example.com/back";
+
+test("a branch pattern registers like an address; a star anywhere else is refused", async () => {
+  const { database } = context.server;
+  const add = (address: string) => addApplicationAddress(database, { actorAccountId: owner, applicationId, address });
+  expect(await add(PATTERN)).toEqual({ added: true });
+  for (const refused of [
+    "https://a*.development.shop.example.com/back",
+    "https://*.shop.example.com/back",
+    "https://*.development.shop.example.com/back?x=1",
+    "https://shop.example.com/*",
+  ])
+    expect(await add(refused), refused).toEqual({ added: false, reason: "address-invalid" });
+  expect((await listApplicationAddresses(database, { applicationId })).items).toEqual([PATTERN]);
+});
+
+test("an exact address everywhere; a branch pattern only off production, and never for another Application", async () => {
+  const { database } = context.server;
+  const exact = "https://development.shop.example.com/back";
+  const feature = "https://relying-party.development.shop.example.com/back";
+  for (const address of [exact, PATTERN])
+    await addApplicationAddress(database, { actorAccountId: owner, applicationId, address });
+  const registered = (returnAddress: string, environment?: "production" | "preview" | "development") =>
+    isRegisteredReturnAddress(database, {
+      applicationId,
+      returnAddress,
+      ...(environment ? { environment } : {}),
+    });
+  for (const environment of ["production", "preview", "development"] as const)
+    expect(await registered(exact, environment), environment).toBe(true);
+  expect(await registered(feature, "preview")).toBe(true);
+  expect(await registered(feature, "development")).toBe(true);
+  // Production never honors a pattern, and production is what nothing said means.
+  expect(await registered(feature, "production")).toBe(false);
+  expect(await registered(feature)).toBe(false);
+  expect(await registered("https://index.development.shop.example.com/back", "preview")).toBe(false);
+  expect(await registered("https://x.development.evil.example.com/back", "preview")).toBe(false);
+  expect(await registered("https://shop.example.com/back", "preview")).toBe(false);
+  const another = await createApplication(database, { ownerAccountId: owner, identifier: "other" });
+  if (!another.created) throw new Error(another.reason);
+  expect(
+    await isRegisteredReturnAddress(database, {
+      applicationId: another.applicationId,
+      returnAddress: feature,
+      environment: "preview",
+    }),
+  ).toBe(false);
 });
