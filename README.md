@@ -883,7 +883,9 @@ keepUnlocked?, origin, token?, fetch? })`, where `origin` is the account site's
 - `/encryption-unlock`: `EncryptionUnlock({ locale, applicationOrigin, onUnlock(result) })`, the "Your Data Is
   Locked" screen of a product: it asks the account site on the same branch; a device kept unlocked opens at once;
   else Unlock With a Passkey, Use Your Recovery Phrase (24 boxes; a pasted phrase fills them), Keep This Device
-  Unlocked, and the plain warning that losing every passkey and the phrase loses the data; without keys, Set Up
+  Unlocked, and the plain warning that losing every passkey and the phrase loses the data. A passkey the passkey app
+  couldn't use (`passkey`) opens the recovery phrase at once, saying why there with an Account Settings button; a
+  closed ceremony (`canceled`, the browser's `NotAllowedError`) says nothing; without keys, Set Up
   Encryption in the account site's Encryption area (`/account-site-address`: `accountSiteAddress(origin)` →
   `<prefix>account.<domain>`).
 - `/route-answer`: `routeResponse`, `done`, `refused`, `ROUTE_STATUS`, `corsHeaders`, `readRouteBody`,

@@ -467,9 +467,10 @@ export const ACCOUNT_WORDS = {
       pt: "Inicie sessão para abrir os seus dados.",
     },
     passkeyFailed: {
-      en: "Your passkey didn't open your data. Try again, or use your recovery phrase.",
-      pt: "A sua chave de acesso não abriu os seus dados. Tente novamente, ou use a sua frase de recuperação.",
+      en: "Your passkey app couldn't use this passkey. Unlock with your recovery phrase, or add another passkey in Account Settings.",
+      pt: "A sua aplicação de chaves de acesso não conseguiu usar esta chave de acesso. Desbloqueie com a sua frase de recuperação, ou adicione outra chave de acesso nas Definições da Conta.",
     },
+    accountSettings: { en: "Account Settings", pt: "Definições da Conta" },
   },
   stored: {
     endToEnd: { en: "End-to-End Encrypted", pt: "Encriptado Ponta a Ponta" },
