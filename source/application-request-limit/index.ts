@@ -14,7 +14,7 @@ import { deriveSecret } from "@sharadox/account-web-library/secret-derive";
  * if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
  */
 export function limitApplicationRequest(
-  server: AccountServer,
+  server: Pick<AccountServer, "database" | "secret" | "limits">,
   { clientAddress, now = Date.now() }: { clientAddress: string; now?: number },
 ): Promise<RateLimitResult> {
   return limitRate(
