@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.43.2
+
+Anonymous former members and unverified items (through end-to-end-encryption-web-library).
+
 ## 0.43.1
 
 end-to-end-encryption 0.5.0 (folderRotate), one copy with the products.
