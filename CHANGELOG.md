@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.43.0
+
+communication/send and communicate take channels: one sending narrowed to the bell, the Emails, or both, never past the account's settings.
+
 ## 0.42.0
 
 setUpSubApplication takes banExceptions: ways a sub-Application's Ban Role leaves alone, so a banned account can still read and export its own data.

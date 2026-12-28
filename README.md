@@ -688,6 +688,9 @@ identifier, origins, communications }`: its identifier, `productOrigins(accountO
   `communicationsPerApplication` (1,000, then ten a second) and `communicationsPerAccount` (20, then one every 3
   minutes). `COMMUNICATION_SEND_OPENAPI`: its OpenAPI 3.1 path item for the site's API document (security scheme
   `applicationAccess`, HTTP Bearer). Type `CommunicationSendOptions`, `CommunicationSendApplication`.
+  An optional `channels: { application, contacts }` (two booleans, not both false) narrows one sending to the bell,
+  the Emails, or both; it never goes past the account's own Communication settings, and leaving it out sends on both
+  (`communicate` takes the same `channels`).
 - `/test-communication`: `TEST_EVENT_REMINDER`, for tests only: the event reminder as Calendar declares it.
 
 - `/application-account`: `listApplicationAccounts(server, { accountId })` → `{ applicationId, identifier, createdAt,
