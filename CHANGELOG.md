@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.43.1
+
+end-to-end-encryption 0.5.0 (folderRotate), one copy with the products.
+
 ## 0.43.0
 
 communication/send and communicate take channels: one sending narrowed to the bell, the Emails, or both, never past the account's settings.
