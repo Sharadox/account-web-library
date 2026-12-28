@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.43.3
+
+An Application that isn't there yet (not set up: a production database before its owner's first sign-in) is closed to everyone: readApplicationEntry and readAccountApplicationEntry answer closed, so a gate never opens by being missing.
+
 ## 0.43.2
 
 Anonymous former members and unverified items (through end-to-end-encryption-web-library).
