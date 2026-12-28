@@ -67,13 +67,45 @@ test("locked: Unlock With a Passkey, kept unlocked when asked, the plain warning
   ).toBeTruthy();
   unlock.unlockAccountKey.mockImplementationOnce(() => refuse("passkey"));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
-  expect(alerts()).toContain("Your passkey didn't open your data. Try again, or use your recovery phrase.");
+  expect(alerts()).toContain("Your passkey app couldn't use this passkey.");
   expect(onUnlock).not.toHaveBeenCalled();
   await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: "Keep This Device Unlocked" })));
   unlock.unlockAccountKey.mockResolvedValueOnce(UNLOCKED);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
   expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({ method: "passkey", keepUnlocked: true, origin: ACCOUNT });
   expect(onUnlock).toHaveBeenCalledWith(UNLOCKED);
+});
+
+test("a passkey that fails opens the recovery phrase at once, saying why in place with Account Settings; a cancel says nothing", async () => {
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("device"));
+  await show();
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("canceled"));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
+  expect(alerts()).toBe("");
+  expect(screen.queryByRole("group", { name: "Your Recovery Phrase" })).toBeNull();
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("passkey"));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
+  const phrase = screen.getByRole("group", { name: "Your Recovery Phrase" });
+  const said =
+    "Your passkey app couldn't use this passkey. Unlock with your recovery phrase, or add another passkey in Account Settings.";
+  expect(within(phrase).getByText(said)).toBeTruthy();
+  expect(within(phrase).getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe(`${ACCOUNT}/en`);
+  // The authenticator's own error never shows.
+  expect(document.body.textContent).not.toContain("AuthenticatorError");
+});
+
+test("the passkey failure in Portuguese", async () => {
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("device"));
+  await show(vi.fn(), "pt");
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("passkey"));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Desbloquear com uma Chave de Acesso" })));
+  const phrase = screen.getByRole("group", { name: "A Sua Frase de Recuperação" });
+  expect(
+    within(phrase).getByText(
+      "A sua aplicação de chaves de acesso não conseguiu usar esta chave de acesso. Desbloqueie com a sua frase de recuperação, ou adicione outra chave de acesso nas Definições da Conta.",
+    ),
+  ).toBeTruthy();
+  expect(within(phrase).getByRole("link", { name: "Definições da Conta" }).getAttribute("href")).toBe(`${ACCOUNT}/pt`);
 });
 
 test("the recovery phrase: 24 boxes, a pasted phrase fills them all, Unlock only once all are there", async () => {

@@ -166,7 +166,11 @@ test("a passkey that can't open the data, a canceled ceremony, and no keys yet a
     prfOutput: new Uint8Array(32).fill(9),
   }));
   expect(await reason(unlockAccountKey({ method: "passkey", ...options }))).toBe("passkey");
-  passkeyBrowser.authenticateWithPasskey.mockRejectedValueOnce(new Error("NotAllowedError"));
+  // The person closed the ceremony (the browser's NotAllowedError): canceled, said apart from a failing passkey.
+  passkeyBrowser.authenticateWithPasskey.mockRejectedValueOnce(new DOMException("closed", "NotAllowedError"));
+  expect(await reason(unlockAccountKey({ method: "passkey", ...options }))).toBe("canceled");
+  // The passkey app couldn't sign (Proton Pass's UnsupportedAlgorithm, any other failure): passkey.
+  passkeyBrowser.authenticateWithPasskey.mockRejectedValueOnce(new Error("AuthenticatorError(38)"));
   expect(await reason(unlockAccountKey({ method: "passkey", ...options }))).toBe("passkey");
   passkeyBrowser.authenticateWithPasskey.mockImplementationOnce(async () => ({ response: {}, prfOutput: PRF }));
   expect(await reason(unlockAccountKey({ method: "passkey", ...options }))).toBe("passkey");
