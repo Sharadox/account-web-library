@@ -179,11 +179,51 @@ Role, one per Application, as `role_index`).
   test data reset empties both tables; the seed (`prepareAccountSystem`) brings them back.
 - `/application-entry-read`: `readApplicationEntry(database, { access, applicationIdentifier, now? })` → `"open"` |
   `"closed"` (`open` when the Application isn't closed, or the account holds its entry Role; an Application that isn't
-  there isn't closed); `readAccountApplicationEntry(database, { accountId, applicationId, now? })`, the same by ids.
+  there yet is closed to everyone: a gate never opens by being missing); `readAccountApplicationEntry(database, { accountId, applicationId, now? })`, the same by ids.
   Type `ApplicationEntry`.
 - `/application-closed`: `ApplicationClosed({ locale, accountSettingsHref, signOut? })`, the "Not Open Yet" card
   (words `ACCOUNT_WORDS.applicationClosed`: `title`, `description`, `accountSettings`, `signOut`) with Account Settings
   (a link to the account site's `/<locale>` on the same branch) and Sign Out (the site's server action, when given).
+- `/application-gate`: a whole site closed to anyone its account system doesn't let in (owner's decision, 2026-12-28:
+  Sharadox Calendar and Credentials, Luis Pires Decor's Application), for the site's proxy, before anything is drawn,
+  on any domain with that domain's own cookies and account site. `answerApplicationGate(request, options)` → a
+  `Response` to send, or `{ rewrite }` for a request that goes on (`null`: as it is; else the path to draw instead).
+  Options (`ApplicationGateOptions`): `readAccess(request)` (who asks: the session cookie, a Bearer token; null when
+  nobody), `readEntry(access)` → `{ allowed: true }` or `{ allowed: false, reason }` (`closed` while not let in, any
+  other reason for a Ban and the like), `signInAddress(locale, back)` (the account site's sign-in on the same branch,
+  coming back to `back`, the path and query), `locales` (`isLocale`, `defaultLocale`), `applicationPath(path)` (the
+  application's own areas, which draw Not Open Yet or a banned notice themselves), `applicationHome` (`/home`),
+  `publicPaths?` and `ownCheckPaths?` (exact, or folders ending in `/`). In order:
+  - public (`APPLICATION_PUBLIC_PATHS`: `/.well-known/security.txt`, `/robots.txt`, `/favicon.ico`, `/icon.svg`,
+    `/apple-icon.png`, `/_next/`; plus `publicPaths`) and `ownCheckPaths` (routes checking a secret of their own: a
+    cron, a webhook's signature, test routes) go on, whoever asks, without reading anything;
+  - signed out: the API (`/api`, `/api/…`) answers 401 `{ "refused": "access" }`, the router's own reads
+    (`Sec-Fetch-Dest` other than `document`) 204, anything else 307 to the sign-in, in the path's language, else the
+    default one;
+  - let in: everything goes on;
+  - not let in yet: the API answers 403 `{ "refused": "closed" }`; refused for another reason, the API goes on (its
+    routes answer each way: a Ban keeps reading its data);
+  - not let in or banned: the application's areas go on, any other page is drawn as `/<locale><applicationHome>`,
+    any other file (llms.txt, openapi.json, the sitemap, the share cards) answers 403 `{ "refused": <reason> }`.
+    Every refusal is `no-store`. `isApplicationPublicPath(path, publicPaths?)` is the public test alone.
+
+```ts
+// src/proxy.ts: the response is sent, or the request goes on (drawn as `rewrite` when given).
+const answer = await answerApplicationGate(request, {
+  readAccess: (request) => readSessionAccessOf(request),
+  readEntry: async (access) =>
+    (await readApplicationEntry(database, { access, applicationIdentifier })) === "open"
+      ? { allowed: true }
+      : { allowed: false, reason: "closed" },
+  signInAddress: (locale, back) => `${account}/${locale}/authentication?return=${encodeURIComponent(site + back)}`,
+  locales: LOCALES,
+  applicationPath: (path) => /^\/[^/]+\/(?:home|job)(?:\/.*)?$/.test(path),
+  applicationHome: "/home",
+  ownCheckPaths: ["/api/maintenance"],
+});
+if (answer instanceof Response) return answer;
+return answer.rewrite ? NextResponse.rewrite(new URL(answer.rewrite, request.url)) : NextResponse.next();
+```
 
 ```tsx
 const entry = await readApplicationEntry(database, {
