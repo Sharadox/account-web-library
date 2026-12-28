@@ -594,6 +594,9 @@ accessId, accountId, back, setCookies }` or `{ signedIn: false, reason, retryAft
 - `signOut(server, { cookies, environment, applicationIdentifier, cookieDomain, all?, now? })` → `{ signedOut,
 setCookies }`: deletes the Access in use (`deleteAccess`; with `all`, every one on the browser), keeps the others
   (the newest then in use) and clears both cookies when none is left. The account site's own session stays.
+- `requestCookies(request)` → a `CookieReader` of a `Request`'s `Cookie` header (percent-decoded, the first of a
+  repeated name), so a gate taking `readAccess: (request) => Promise<Access | null>` uses
+  `(request) => readSignedInAccess(server, { cookies: requestCookies(request), environment, applicationIdentifier })`.
 - Types (`/relying-party/type`): `RelyingPartyServer` (`Pick<AccountServer, "database" | "secret" | "limits">`: a
   whole `AccountServer` is one; `exchangeAuthorizationCode` and `limitApplicationRequest` take it too), `CookieReader`
   (`get(name)`, as Next.js's `cookies()` and `request.cookies`), `SignInStart`, `SignInStarted`, `SignInTicket`,

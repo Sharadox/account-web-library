@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 
 ## 0.44.0
 
-Sign in from another domain: the relying-party module (startSignIn, completeSignIn, readSignedInAccess, listSignedInAccesses, signOut), access-cookie (accessCookieNames, accessCookieAttributes, accessCookieDomain, cookieHeader, parseAccessTokens), branch-pattern return addresses (return-address-pattern, isRegisteredReturnAddress, issueAuthorizationCode's environment) and deployment-environment; exchangeAuthorizationCode and limitApplicationRequest take only the database, secret and limits.
+Sign in from another domain: the relying-party module (startSignIn, completeSignIn, readSignedInAccess, listSignedInAccesses, signOut, requestCookies), access-cookie (accessCookieNames, accessCookieAttributes, accessCookieDomain, cookieHeader, parseAccessTokens), branch-pattern return addresses (return-address-pattern, isRegisteredReturnAddress, issueAuthorizationCode's environment) and deployment-environment; exchangeAuthorizationCode and limitApplicationRequest take only the database, secret and limits.
 
 ## 0.43.3
 

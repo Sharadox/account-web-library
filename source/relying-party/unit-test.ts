@@ -11,6 +11,7 @@ import {
   completeSignIn,
   listSignedInAccesses,
   readSignedInAccess,
+  requestCookies,
   signOut,
   startSignIn,
 } from "@sharadox/account-web-library/relying-party";
@@ -417,4 +418,28 @@ test("start refuses a seal key shorter than 32 characters", () => {
       sealKey: "short",
     }),
   ).toThrow("sealKey");
+});
+
+test("a Request's cookies as a reader, so readSignedInAccess serves a gate's readAccess(request)", async () => {
+  const { cookies } = await signIn(ana);
+  const header = Object.entries(cookies)
+    .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+    .join("; ");
+  const request = new Request("https://development.application.micaelpires.com/en", {
+    headers: { cookie: `other=1; broken; ${header}` },
+  });
+  const access = await readSignedInAccess(context.server, {
+    cookies: requestCookies(request),
+    environment: "preview",
+    applicationIdentifier: APPLICATION,
+  });
+  expect(access?.accountId).toBe(ana);
+  expect(requestCookies(request).get("other")).toEqual({ value: "1" });
+  expect(requestCookies(request).get("missing")).toBeUndefined();
+  expect(requestCookies(new Request("https://example.com")).get("other")).toBeUndefined();
+  expect(
+    requestCookies(new Request("https://example.com", { headers: { cookie: "bad=%E0%A4%A" } })).get("bad"),
+  ).toEqual({
+    value: "%E0%A4%A",
+  });
 });

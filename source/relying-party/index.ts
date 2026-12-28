@@ -15,6 +15,7 @@ import { codeChallenge } from "@sharadox/account-web-library/code-challenge";
 import { identifierIs } from "@sharadox/account-web-library/identifier-match";
 import { openTicket, sealTicket } from "@sharadox/account-web-library/sealed-ticket";
 import type {
+  CookieReader,
   RelyingPartyServer,
   SignInCompleteInput,
   SignInCompletion,
@@ -305,4 +306,29 @@ export async function signOut(
       cookieHeader(names.current, "", cleared),
     ],
   };
+}
+
+/** A cookie value decoded, or as it is when it isn't percent-encoding. */
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * A `Request`'s cookies (its `Cookie` header) as a `CookieReader`, for code that has the Request alone: a gate's
+ * `readAccess: (request) => readSignedInAccess(server, { cookies: requestCookies(request), environment, applicationIdentifier })`.
+ *
+ * @example
+ * const access = await readSignedInAccess(server, { cookies: requestCookies(request), environment, applicationIdentifier });
+ */
+export function requestCookies(request: Request): CookieReader {
+  const cookies = new Map<string, string>();
+  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
+    const [name, ...value] = part.trim().split("=");
+    if (value.length > 0 && !cookies.has(name!)) cookies.set(name!, decoded(value.join("=")));
+  }
+  return { get: (name) => (cookies.has(name) ? { value: cookies.get(name)! } : undefined) };
 }
