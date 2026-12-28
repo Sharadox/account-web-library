@@ -62,8 +62,18 @@ test("open unless the Application is closed and the account isn't let in by its 
   ).toBe("closed");
   await addAccountRole(database, { ...actor, roleIdentifier: "calendar-entry", accountId: ana.accountId });
   expect(await entry(await accessOf(ana.accountId))).toBe("open");
-  // No such Application: nothing closed.
+  // No such Application (not set up yet, as on a production database before its owner's first sign-in): closed to
+  // everyone, so a gate that isn't there yet never lets anyone in.
   expect(
     await readApplicationEntry(database, { access: await accessOf(ana.accountId), applicationIdentifier: "nowhere" }),
-  ).toBe("open");
+  ).toBe("closed");
+  expect(
+    await readApplicationEntry(database, { access: await accessOf(owner), applicationIdentifier: "nowhere" }),
+  ).toBe("closed");
+  expect(
+    await readAccountApplicationEntry(database, {
+      accountId: owner,
+      applicationId: "01900000-0000-7000-8000-000000000000",
+    }),
+  ).toBe("closed");
 });
