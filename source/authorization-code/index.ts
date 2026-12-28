@@ -16,6 +16,7 @@ import type {
   AuthorizationCodeRequest,
 } from "@sharadox/account-web-library/authorization-code/type";
 import { verifiesChallenge } from "@sharadox/account-web-library/code-challenge";
+import { isRegisteredReturnAddress } from "@sharadox/account-web-library/application-address";
 
 /** How long an authorization code works, in seconds. */
 export const AUTHORIZATION_CODE_LIFETIME_SECONDS = 60;
@@ -25,7 +26,8 @@ const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 
 /**
  * Issues an authorization code for Sign In with… an Application: only to one of its registered return addresses
- * (exact match), bound to a PKCE S256 challenge, random (only its hash is stored), single use, for 60 seconds. The
+ * (exact match, or off production, when `environment` says so, a feature branch's deployment one of its branch
+ * patterns stands for: `isRegisteredReturnAddress`), bound to a PKCE S256 challenge, random (only its hash is stored), single use, for 60 seconds. The
  * account joins the Application's Index Role if it hadn't.
  *
  * @example
@@ -40,6 +42,7 @@ export async function issueAuthorizationCode(
     returnAddress,
     codeChallenge,
     codeChallengeMethod,
+    environment,
     now = Date.now(),
   }: AuthorizationCodeRequest,
 ): Promise<AuthorizationCodeIssue> {
@@ -49,13 +52,12 @@ export async function issueAuthorizationCode(
     .where(identifierIs("identifier", applicationIdentifier))
     .executeTakeFirst();
   if (!application) return { issued: false, reason: "application" };
-  const address = await database
-    .selectFrom("application_address")
-    .select("id")
-    .where("application_id", "=", application.id)
-    .where("address", "=", returnAddress)
-    .executeTakeFirst();
-  if (!address) return { issued: false, reason: "address" };
+  const registered = await isRegisteredReturnAddress(database, {
+    applicationId: application.id,
+    returnAddress,
+    ...(environment ? { environment } : {}),
+  });
+  if (!registered) return { issued: false, reason: "address" };
   if (codeChallengeMethod !== "S256" || !CHALLENGE.test(codeChallenge)) return { issued: false, reason: "challenge" };
   const { token: code, hash } = createAccessToken();
   const expiresAt = new Date(now + AUTHORIZATION_CODE_LIFETIME_SECONDS * 1000);
@@ -95,7 +97,7 @@ export async function issueAuthorizationCode(
  * const result = await exchangeAuthorizationCode(server, { applicationIdentifier, code, codeVerifier, clientAddress });
  */
 export async function exchangeAuthorizationCode(
-  server: AccountServer,
+  server: Pick<AccountServer, "database" | "secret" | "limits">,
   {
     applicationIdentifier,
     code,

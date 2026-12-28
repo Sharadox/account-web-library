@@ -7,12 +7,19 @@ import type {
 } from "@sharadox/account-web-library/application-address/type";
 import { ownedApplication } from "@sharadox/account-web-library/application-ownership";
 import { isReturnAddress } from "@sharadox/account-web-library/return-address-check";
+import {
+  isReturnAddressPattern,
+  matchesReturnAddressPattern,
+} from "@sharadox/account-web-library/return-address-pattern";
+import type { DeploymentEnvironment } from "@sharadox/account-web-library/deployment-environment/type";
 import { readPage } from "@sharadox/account-web-library/page";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
  * Registers a return address for Sign In with… (only the owner): an absolute https address (http only on
- * `localhost` for development), without a fragment. Authorization codes are sent only to an exact match.
+ * `localhost` for development), without a fragment, or a branch pattern (`https://*.development.<host>/<path>`,
+ * `isReturnAddressPattern`); a `*` anywhere else is refused. Authorization codes are sent only to an exact match, or,
+ * off production, to a feature branch's deployment a pattern stands for (`isRegisteredReturnAddress`).
  *
  * @example
  * await addApplicationAddress(database, { actorAccountId, applicationId, address: "https://shop.example.com/back" });
@@ -23,13 +30,48 @@ export async function addApplicationAddress(
 ): Promise<ApplicationAddressAdd> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { added: false, reason: "owner" };
-  if (!isReturnAddress(address)) return { added: false, reason: "address-invalid" };
+  const valid = address.includes("*") ? isReturnAddressPattern(address) : isReturnAddress(address);
+  if (!valid) return { added: false, reason: "address-invalid" };
   await database
     .insertInto("application_address")
     .values({ application_id: applicationId, address })
     .onConflict((conflict) => conflict.columns(["application_id", "address"]).doNothing())
     .execute();
   return { added: true };
+}
+
+/**
+ * Whether an Application may be sent back to an address (Sign In with…): one of its registered return addresses
+ * exactly, on every deployment; or, only when the deployment issuing the code isn't production (`environment`,
+ * production when not given), one its branch patterns stand for (`matchesReturnAddressPattern`: never `index`, never
+ * another host or path). One read for the exact address, one for the patterns when needed.
+ *
+ * @example
+ * await isRegisteredReturnAddress(database, { applicationId, returnAddress, environment: "preview" });
+ */
+export async function isRegisteredReturnAddress(
+  database: Kysely<AccountDatabase>,
+  {
+    applicationId,
+    returnAddress,
+    environment = "production",
+  }: { applicationId: string; returnAddress: string; environment?: DeploymentEnvironment },
+): Promise<boolean> {
+  const exact = await database
+    .selectFrom("application_address")
+    .select("id")
+    .where("application_id", "=", applicationId)
+    .where("address", "=", returnAddress)
+    .executeTakeFirst();
+  if (exact) return true;
+  if (environment === "production") return false;
+  const patterns = await database
+    .selectFrom("application_address")
+    .select("address")
+    .where("application_id", "=", applicationId)
+    .where("address", "like", "https://*.%")
+    .execute();
+  return patterns.some(({ address }) => matchesReturnAddressPattern(address, returnAddress));
 }
 
 /**

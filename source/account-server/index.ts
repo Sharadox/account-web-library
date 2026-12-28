@@ -29,7 +29,7 @@ export const DEFAULT_ACCOUNT_LIMITS: AccountLimits = {
  * @example
  * const { perContact } = accountLimits(server);
  */
-export function accountLimits(server: AccountServer): AccountLimits {
+export function accountLimits(server: Pick<AccountServer, "limits">): AccountLimits {
   return { ...DEFAULT_ACCOUNT_LIMITS, ...server.limits };
 }
 
@@ -40,6 +40,6 @@ export function accountLimits(server: AccountServer): AccountLimits {
  * @example
  * await accountTables(server).transaction().execute((transaction) => changeName(transaction, { accountId, name }));
  */
-export function accountTables(server: AccountServer): Kysely<AccountDatabase> {
+export function accountTables(server: Pick<AccountServer, "database">): Kysely<AccountDatabase> {
   return server.database;
 }
