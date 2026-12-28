@@ -27,7 +27,9 @@ const reasonOf = (error: unknown) => (error instanceof AccountKeyUnlockError ? e
  * A product's "Your Data Is Locked" screen (`calendar.<domain>`, `credentials.<domain>`): it first tries this device
  * kept unlocked, at once and without asking; then offers Unlock With a Passkey and Use Your Recovery Phrase (a grid of
  * 24 boxes; pasting the whole phrase in the first fills them all), with a Keep This Device Unlocked box and the plain
- * warning that losing every passkey and the phrase loses the data. Without keys yet it leads to Set Up Encryption in
+ * warning that losing every passkey and the phrase loses the data. A passkey the passkey app couldn't use opens the
+ * recovery phrase at once, saying why there with a link to Account Settings (to add another passkey); a closed
+ * passkey ceremony says nothing. Without keys yet it leads to Set Up Encryption in
  * the account site's Encryption area on the same branch; signed out, it says to sign in. It asks the account site on
  * the same branch (`accountSiteAddress`) with the browser's cookies: the product keeps no secret, server or database
  * for the keys. The keys go to `onUnlock`, in memory only.
@@ -44,6 +46,8 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
   const [keepUnlocked, setKeepUnlocked] = useState(false);
   const [phraseOpen, setPhraseOpen] = useState(false);
   const [words, setWords] = useState<readonly string[]>(EMPTY);
+  // A passkey that failed: the recovery phrase opens at once, saying why in place.
+  const [passkeyFailed, setPasskeyFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -70,6 +74,12 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
       );
     } catch (error) {
       const reason = reasonOf(error);
+      if (reason === "passkey") {
+        setPasskeyFailed(true);
+        setPhraseOpen(true);
+      }
+      // A closed ceremony was the person's own choice: nothing to say.
+      if (reason === "canceled") return setBusy(null);
       const said = reason === "passkey" ? W.passkeyFailed : reason === "phrase" ? ACCOUNT_WORDS.error.phrase : null;
       notify(say(said ?? ACCOUNT_WORDS.error.generic, locale), "error");
     }
@@ -132,6 +142,14 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
         {phraseOpen && (
           <fieldset className={styles.phrase} aria-label={say(W.phraseTitle, locale)}>
             <legend>{say(W.phraseTitle, locale)}</legend>
+            {passkeyFailed && (
+              <div className={styles.failed}>
+                <p>{say(W.passkeyFailed, locale)}</p>
+                <Button href={`${origin}/${locale}`} look="secondary" icon="settings" arrow={false}>
+                  {say(W.accountSettings, locale)}
+                </Button>
+              </div>
+            )}
             <p>{say(W.phraseText, locale)}</p>
             <div className={styles.words}>
               {words.map((word, index) => (

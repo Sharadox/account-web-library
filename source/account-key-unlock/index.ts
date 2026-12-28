@@ -104,7 +104,13 @@ async function openAccountKey(options: AccountKeyUnlockOptions, read: KeyRead, k
     "passkey/authentication/start",
     {},
   );
-  const { response, prfOutput } = await failingAs("passkey", () => authenticateWithPasskey(request));
+  // A closed ceremony is the browser's NotAllowedError; anything else thrown is the passkey app failing (an algorithm
+  // it can't sign with, for one). The authenticator's own error is never passed on: it may say too much.
+  const { response, prfOutput } = await authenticateWithPasskey(request).catch((error: unknown) => {
+    throw new AccountKeyUnlockError(
+      error instanceof Error && error.name === "NotAllowedError" ? "canceled" : "passkey",
+    );
+  });
   const { passkeyId } = await failingAs("passkey", () =>
     call<{ passkeyId: string }>(options, "passkey/authentication/verify", { response }),
   );
