@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.43.0
+
+communication/send and communicate take channels: one sending narrowed to the bell, the Emails, or both, never past the account's settings.
+
 ## 0.42.1
 
 A passkey the passkey app can't use opens the recovery phrase at once, saying why with Account Settings; a closed ceremony is canceled and says nothing.

@@ -35,9 +35,20 @@ export interface CommunicationSend {
    * `answerCommunicationSend`), its words that Application's.
    */
   applicationIdentifier?: string;
+  /**
+   * Where this sending may go (both by default): the bell (`application`), the Emails (`contacts`). It only narrows:
+   * each still goes only where the account's own Communication settings allow.
+   */
+  channels?: CommunicationChannels;
   /** Contacts not to send it to (the Email just added, told by its own code). */
   exceptContactIds?: readonly string[];
   now?: number;
+}
+
+/** Which types one sending may go on: the bell in the Application, the Emails to the account's Contacts. */
+export interface CommunicationChannels {
+  application: boolean;
+  contacts: boolean;
 }
 
 /** Where a Communication went: in the bell or not, and to how many Contacts. */

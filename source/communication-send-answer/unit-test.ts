@@ -186,6 +186,53 @@ test("refuses an Application that isn't a configured sub-Application of this acc
   ).toMatchObject(refused);
 });
 
+test("channels narrow one sending to the bell, the Emails, or both, never past the account's own settings", async () => {
+  const bell = async () =>
+    (
+      await listApplicationCommunications(context.server.database, {
+        accountId: ana.accountId,
+        applicationId: calendarId,
+      })
+    ).items.length;
+  expect((await send(reminder({ channels: { application: true, contacts: false } }))).body).toEqual({
+    status: "done",
+    result: { application: true, contacts: 0 },
+  });
+  expect(context.communications).toEqual([]);
+  expect(await bell()).toBe(1);
+  expect((await send(reminder({ channels: { application: false, contacts: true } }))).body).toEqual({
+    status: "done",
+    result: { application: false, contacts: 1 },
+  });
+  expect(context.communications).toHaveLength(1);
+  expect(await bell()).toBe(1);
+  expect((await send(reminder({ channels: { application: true, contacts: true } }))).body).toEqual({
+    status: "done",
+    result: { application: true, contacts: 1 },
+  });
+  // The account turned the Emails off: asking for them doesn't widen it.
+  await disableCommunication(context.server.database, {
+    accountId: ana.accountId,
+    identifier: "event-reminder",
+    type: "contact",
+    contactId: ana.contactId,
+  });
+  expect((await send(reminder({ channels: { application: false, contacts: true } }))).body).toEqual({
+    status: "done",
+    result: { application: false, contacts: 0 },
+  });
+});
+
+test("refuses channels that aren't two booleans, or that turn both off", async () => {
+  const input = { status: 400, body: { status: "refused", reason: "input" } };
+  expect(await send(reminder({ channels: { application: false, contacts: false } }))).toMatchObject(input);
+  expect(await send(reminder({ channels: { application: true } }))).toMatchObject(input);
+  expect(await send(reminder({ channels: { application: true, contacts: "yes" } }))).toMatchObject(input);
+  expect(await send(reminder({ channels: { application: true, contacts: true, push: true } }))).toMatchObject(input);
+  expect(await send(reminder({ channels: null }))).toMatchObject(input);
+  expect(await send(reminder({ channels: [true, true] }))).toMatchObject(input);
+});
+
 test("refuses what isn't a sending: another method, a body that isn't one, a malformed account or Communication", async () => {
   expect(await send(undefined, { method: "GET" })).toMatchObject({
     status: 405,
@@ -274,6 +321,13 @@ test("limits the sendings per Application and per account, telling how long to w
 });
 
 test("is documented for agents: its path and its OpenAPI operation", () => {
+  const schema =
+    COMMUNICATION_SEND_OPENAPI[COMMUNICATION_SEND_PATH].post.requestBody.content["application/json"].schema;
+  expect(schema.properties.channels).toMatchObject({
+    type: "object",
+    required: ["application", "contacts"],
+    additionalProperties: false,
+  });
   expect(COMMUNICATION_SEND_PATH).toBe("/api/communication/send");
   expect(Object.keys(COMMUNICATION_SEND_OPENAPI)).toEqual([COMMUNICATION_SEND_PATH]);
   const operation = COMMUNICATION_SEND_OPENAPI[COMMUNICATION_SEND_PATH]!.post;

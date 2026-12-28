@@ -77,7 +77,8 @@ export async function createApplicationCommunication(
  * (but `exceptContactIds`), each where the account didn't turn it off, in the account's language. Each Email carries
  * the link that turns it off for its Contact (none for a required Communication). The bell comes first, so it shows the
  * Communication without waiting on the Emails; a failing Email stops the sending and takes the bell entry back, so
- * sending again doesn't repeat it.
+ * sending again doesn't repeat it. `channels` narrows one sending to the bell, the Emails, or both (never past the
+ * account's settings).
  *
  * @example
  * await communicate(server, { accountId, content: { type: "contact-added", address } });
@@ -89,6 +90,7 @@ export async function communicate(
     content,
     applicationIdentifier = server.application.identifier,
     exceptContactIds = [],
+    channels = { application: true, contacts: true },
     now = Date.now(),
   }: CommunicationSend,
 ): Promise<CommunicationSent> {
@@ -100,17 +102,20 @@ export async function communicate(
     .select("id")
     .where(identifierIs("identifier", applicationIdentifier))
     .executeTakeFirst();
-  const entry = application
-    ? await createApplicationCommunication(database, { accountId, applicationId: application.id, identifier, now })
-    : ({ created: false } as const);
-  const contacts = await database
-    .selectFrom("account_contact")
-    .innerJoin("email", "email.contact_id", "account_contact.contact_id")
-    .select(["account_contact.contact_id", "email.address_ciphertext"])
-    .where("account_contact.account_id", "=", accountId)
-    .orderBy("email.created_at")
-    .orderBy("email.id")
-    .execute();
+  const entry =
+    application && channels.application
+      ? await createApplicationCommunication(database, { accountId, applicationId: application.id, identifier, now })
+      : ({ created: false } as const);
+  const contacts = !channels.contacts
+    ? []
+    : await database
+        .selectFrom("account_contact")
+        .innerJoin("email", "email.contact_id", "account_contact.contact_id")
+        .select(["account_contact.contact_id", "email.address_ciphertext"])
+        .where("account_contact.account_id", "=", accountId)
+        .orderBy("email.created_at")
+        .orderBy("email.id")
+        .execute();
   const required = await isCommunicationRequired(database, identifier);
   const language = await accountLanguage(server, { accountId });
   let sent = 0;
