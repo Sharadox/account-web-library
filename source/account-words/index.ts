@@ -712,6 +712,15 @@ export const ACCOUNT_WORDS = {
       pt: "Para onde o Entrar com… devolve as pessoas: um endereço https completo (http só em localhost), comparado exatamente.",
     },
   },
+  applicationBanned: {
+    title: { en: "Your Account Is Banned", pt: "A Sua Conta Está Banida" },
+    description: {
+      en: "Your account is banned, so this application is closed to it. Your account's Punishments area says why, and lets you appeal or download your data.",
+      pt: "A sua conta está banida, por isso esta aplicação está fechada a ela. A área Punições da sua conta diz porquê e deixa-o recorrer ou descarregar os seus dados.",
+    },
+    punishments: { en: "Punishments", pt: "Punições" },
+    signOut: { en: "Sign Out", pt: "Terminar Sessão" },
+  },
   applicationClosed: {
     title: { en: "Not Open Yet", pt: "Ainda Não Está Aberta" },
     description: {

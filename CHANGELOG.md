@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.46.0
+
+readApplicationBan and the ApplicationBanned card: an application shows a banned account why it is closed to it (Punishments, Sign Out); ApplicationSignOutButton shared with ApplicationClosed.
+
 ## 0.45.0
 
 setUpSubApplication takes returnAddresses: each missing exact address or branch pattern (https://*.development.<host>/<path>) added through addApplicationAddress's validation (an invalid one throws, writing nothing), none removed; isApplicationAddress(text) exported from application-address.

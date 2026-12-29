@@ -188,6 +188,14 @@ Role, one per Application, as `role_index`).
 - `/application-closed`: `ApplicationClosed({ locale, accountSettingsHref, signOut? })`, the "Not Open Yet" card
   (words `ACCOUNT_WORDS.applicationClosed`: `title`, `description`, `accountSettings`, `signOut`) with Account Settings
   (a link to the account site's `/<locale>` on the same branch) and Sign Out (the site's server action, when given).
+- `/application-ban-read`: `readApplicationBan(database, { access, applicationIdentifier, rolePrefix, now? })` → whether
+  the account holds the Application's Ban Role `<rolePrefix>-ban` (by hand, or by an issued Punishment in force, the
+  parent's Ban included); an Application that isn't there bans no one (its entry is closed anyway).
+- `/application-banned`: `ApplicationBanned({ locale, punishmentsHref, signOut? })`, the banned page's card (words
+  `ACCOUNT_WORDS.applicationBanned`: `title`, `description`, `punishments`, `signOut`): the account is banned, so the
+  application is closed to it; its Punishments area (a link to the account site's `/<locale>/punishments` on the same
+  branch) says why and lets it appeal or download its data; Sign Out when the site gives its server action. Both cards
+  share `/application-sign-out-button`'s `ApplicationSignOutButton({ label })`.
 - `/application-gate`: a whole site closed to anyone its account system doesn't let in (owner's decision, 2026-12-28:
   Sharadox Calendar and Credentials, Luis Pires Decor's Application), for the site's proxy, before anything is drawn,
   on any domain with that domain's own cookies and account site. `answerApplicationGate(request, options)` → a
