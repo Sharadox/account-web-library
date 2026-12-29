@@ -719,3 +719,55 @@ test("refuses a ban exception that isn't a declared way of a declared Action, wr
       .executeTakeFirst(),
   ).toBeUndefined();
 });
+
+test("return addresses: each missing exact address or branch pattern added, none removed, set up again unchanged", async () => {
+  const { database } = context.server;
+  const exact = "https://application.example.com/api/sign-in/complete";
+  const development = "https://development.application.example.com/api/sign-in/complete";
+  const pattern = "https://*.development.application.example.com/api/sign-in/complete";
+  const addresses = async (applicationId: string) =>
+    (
+      await database
+        .selectFrom("application_address")
+        .select("address")
+        .where("application_id", "=", applicationId)
+        .orderBy("address")
+        .execute()
+    ).map(({ address }) => address);
+  const { applicationId } = await setUpSubApplication(context.server, {
+    ...PLATFORM,
+    returnAddresses: [exact, development, pattern],
+  });
+  expect(await addresses(applicationId)).toEqual([pattern, exact, development].sort());
+  await setUpSubApplication(context.server, { ...PLATFORM, returnAddresses: [exact, development, pattern] });
+  expect(await addresses(applicationId)).toHaveLength(3);
+  // One left out stays; none declared changes nothing.
+  await setUpSubApplication(context.server, { ...PLATFORM, returnAddresses: [exact] });
+  await setUpSubApplication(context.server, PLATFORM);
+  expect(await addresses(applicationId)).toHaveLength(3);
+});
+
+test("refuses a return address that isn't one, writing nothing", async () => {
+  const { database } = context.server;
+  for (const address of [
+    "http://application.example.com/back",
+    "https://application.example.com/back#x",
+    "https://a*.development.application.example.com/back",
+    "https://*.application.example.com/back",
+  ]) {
+    await expect(
+      setUpSubApplication(context.server, {
+        ...PLATFORM,
+        identifier: "addressed",
+        rolePrefix: "addressed",
+        roles: [],
+        previewAccounts: [],
+        returnAddresses: ["https://application.example.com/ok", address],
+      }),
+      address,
+    ).rejects.toThrow(`the Application "addressed" declares the return address "${address}", which isn't one`);
+  }
+  expect(await database.selectFrom("application").select("id").where("identifier", "=", "addressed").execute()).toEqual(
+    [],
+  );
+});

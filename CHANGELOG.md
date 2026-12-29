@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.45.0
+
+setUpSubApplication takes returnAddresses: each missing exact address or branch pattern (https://*.development.<host>/<path>) added through addApplicationAddress's validation (an invalid one throws, writing nothing), none removed; isApplicationAddress(text) exported from application-address.
+
 ## 0.44.0
 
 Sign in from another domain: the relying-party module (startSignIn, completeSignIn, readSignedInAccess, listSignedInAccesses, signOut, requestCookies), access-cookie (accessCookieNames, accessCookieAttributes, accessCookieDomain, cookieHeader, parseAccessTokens), branch-pattern return addresses (return-address-pattern, isRegisteredReturnAddress, issueAuthorizationCode's environment) and deployment-environment; exchangeAuthorizationCode and limitApplicationRequest take only the database, secret and limits.

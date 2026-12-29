@@ -16,6 +16,17 @@ import { readPage } from "@sharadox/account-web-library/page";
 import type { Page, PageInput } from "@sharadox/account-web-library/page/type";
 
 /**
+ * Whether a text may be registered as a return address: an address (`isReturnAddress`), or, with a `*`, a branch
+ * pattern (`isReturnAddressPattern`); a `*` anywhere else is refused. Safe in the browser.
+ *
+ * @example
+ * isApplicationAddress("https://*.development.application.micaelpires.com/api/sign-in/complete"); // true
+ */
+export function isApplicationAddress(address: string): boolean {
+  return address.includes("*") ? isReturnAddressPattern(address) : isReturnAddress(address);
+}
+
+/**
  * Registers a return address for Sign In with… (only the owner): an absolute https address (http only on
  * `localhost` for development), without a fragment, or a branch pattern (`https://*.development.<host>/<path>`,
  * `isReturnAddressPattern`); a `*` anywhere else is refused. Authorization codes are sent only to an exact match, or,
@@ -30,8 +41,7 @@ export async function addApplicationAddress(
 ): Promise<ApplicationAddressAdd> {
   if (!(await ownedApplication(database, { accountId: actorAccountId, applicationId })))
     return { added: false, reason: "owner" };
-  const valid = address.includes("*") ? isReturnAddressPattern(address) : isReturnAddress(address);
-  if (!valid) return { added: false, reason: "address-invalid" };
+  if (!isApplicationAddress(address)) return { added: false, reason: "address-invalid" };
   await database
     .insertInto("application_address")
     .values({ application_id: applicationId, address })

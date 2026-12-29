@@ -48,6 +48,12 @@ export interface SubApplicationSetUp {
    * Each must be a declared way of a declared Action; taken away, the Ban Role prohibits that way again.
    */
   banExceptions?: readonly { action: string; way: Way }[];
+  /**
+   * Its return addresses for Sign In with… (none by default): exact addresses and branch patterns
+   * (`https://*.development.<host>/<path>`, honored only off production), each checked as `addApplicationAddress`
+   * checks it (one that isn't one throws, writing nothing); each missing one is added, none is ever removed.
+   */
+  returnAddresses?: readonly string[];
   /** The languages it speaks besides English (BCP 47: `["pt"]`). */
   languages?: readonly string[];
   /**
