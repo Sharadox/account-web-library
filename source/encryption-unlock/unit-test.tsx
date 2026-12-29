@@ -168,3 +168,53 @@ test("a page left before the device answered changes nothing", async () => {
   await act(async () => fail(new unlock.AccountKeyUnlockError("device")));
   expect(screen.queryByRole("heading")).toBeNull();
 });
+
+/** A site on another domain (application.micaelpires.com) serving the key routes itself, signed in with the Sharadox Account. */
+const showElsewhere = async (onUnlock = vi.fn()) => {
+  await act(async () =>
+    render(
+      <ToastProvider label="Communications" dismissLabel="Dismiss">
+        <EncryptionUnlock
+          locale="en"
+          applicationOrigin="https://development.application.micaelpires.com"
+          keyOrigin="https://development.application.micaelpires.com"
+          accountOrigin="https://development.account.sharadox.com"
+          onUnlock={onUnlock}
+        />
+      </ToastProvider>,
+    ),
+  );
+  return onUnlock;
+};
+
+test("keyOrigin: the keys from the site's own key routes, every way of unlocking", async () => {
+  const keys = "https://development.application.micaelpires.com";
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("device"));
+  await showElsewhere();
+  expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({ method: "device", origin: keys });
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("passkey"));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Unlock With a Passkey" })));
+  expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({ method: "passkey", keepUnlocked: false, origin: keys });
+  const phrase = screen.getByRole("group", { name: "Your Recovery Phrase" });
+  // accountOrigin: Account Settings on the account site that owns the account, not the site's domain.
+  expect(within(phrase).getByRole("link", { name: "Account Settings" }).getAttribute("href")).toBe(
+    "https://development.account.sharadox.com/en",
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Word 1" }), { target: { value: PHRASE.join(" ") } });
+  unlock.unlockAccountKey.mockResolvedValueOnce(UNLOCKED);
+  await act(async () => fireEvent.click(within(phrase).getByRole("button", { name: "Unlock" })));
+  expect(unlock.unlockAccountKey).toHaveBeenLastCalledWith({
+    method: "recovery-phrase",
+    phrase: PHRASE.join(" "),
+    keepUnlocked: false,
+    origin: keys,
+  });
+});
+
+test("accountOrigin: Set Up Encryption on the account site that owns the account", async () => {
+  unlock.unlockAccountKey.mockImplementationOnce(() => refuse("not-set-up"));
+  await showElsewhere();
+  expect(screen.getByRole("link", { name: "Set Up Encryption" }).getAttribute("href")).toBe(
+    "https://development.account.sharadox.com/en/encryption",
+  );
+});
