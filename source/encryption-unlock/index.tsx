@@ -32,15 +32,25 @@ const reasonOf = (error: unknown) => (error instanceof AccountKeyUnlockError ? e
  * passkey ceremony says nothing. Without keys yet it leads to Set Up Encryption in
  * the account site's Encryption area on the same branch; signed out, it says to sign in. It asks the account site on
  * the same branch (`accountSiteAddress`) with the browser's cookies: the product keeps no secret, server or database
- * for the keys. The keys go to `onUnlock`, in memory only.
+ * for the keys. The keys go to `onUnlock`, in memory only. A site on another domain that serves the key routes
+ * itself (application.micaelpires.com, signed in with the Sharadox Account) passes `keyOrigin` (its own origin) and
+ * `accountOrigin` (the account site on the paired branch, for the two links).
  *
  * @example
  * <EncryptionUnlock locale="en" applicationOrigin={location.origin} onUnlock={(identity) => setIdentity(identity)} />
  */
-export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: EncryptionUnlockProperties) {
+export function EncryptionUnlock({
+  locale,
+  applicationOrigin,
+  keyOrigin,
+  accountOrigin,
+  onUnlock,
+}: EncryptionUnlockProperties) {
   const { notify } = useToast();
-  // The keys are the account site's (on the same branch), asked with the browser's cookies.
-  const origin = accountSiteAddress(applicationOrigin);
+  // The keys are the account site's (on the same branch) unless the site serves them itself, asked with the browser's cookies.
+  const origin = keyOrigin ?? accountSiteAddress(applicationOrigin);
+  // The account's own pages (Set Up Encryption, Account Settings) are on the account site that owns it.
+  const accountPages = accountOrigin ?? origin;
   const [phase, setPhase] = useState<Phase>("checking");
   const [busy, setBusy] = useState<AccountKeyUnlockMethod | null>(null);
   const [keepUnlocked, setKeepUnlocked] = useState(false);
@@ -101,7 +111,7 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
         title={say(W.notSetUpTitle, locale)}
         description={say(W.notSetUpText, locale)}
         action={
-          <Button href={`${origin}/${locale}/encryption`} icon="key">
+          <Button href={`${accountPages}/${locale}/encryption`} icon="key">
             {say(E.setUpEncryption, locale)}
           </Button>
         }
@@ -145,7 +155,7 @@ export function EncryptionUnlock({ locale, applicationOrigin, onUnlock }: Encryp
             {passkeyFailed && (
               <div className={styles.failed}>
                 <p>{say(W.passkeyFailed, locale)}</p>
-                <Button href={`${origin}/${locale}`} look="secondary" icon="settings" arrow={false}>
+                <Button href={`${accountPages}/${locale}`} look="secondary" icon="settings" arrow={false}>
                   {say(W.accountSettings, locale)}
                 </Button>
               </div>

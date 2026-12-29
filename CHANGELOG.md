@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.46.0
+
+EncryptionUnlock takes keyOrigin (where /api/account/key/… is served, for a site on another domain serving answerAccountKey itself) and accountOrigin (the account site for Set Up Encryption and Account Settings); both default to accountSiteAddress(applicationOrigin) as before. A test shows setUpSubApplication without previewAccounts keeps the preview accounts, their Roles and the entry Role a seed gave them.
+
 ## 0.45.0
 
 setUpSubApplication takes returnAddresses: each missing exact address or branch pattern (https://*.development.<host>/<path>) added through addApplicationAddress's validation (an invalid one throws, writing nothing), none removed; isApplicationAddress(text) exported from application-address.

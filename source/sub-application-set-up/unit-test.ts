@@ -771,3 +771,22 @@ test("refuses a return address that isn't one, writing nothing", async () => {
     [],
   );
 });
+
+test("set up again without its preview accounts (an application's deploy step after the seed), they and their Roles and entry stay", async () => {
+  const { database } = context.server;
+  await setUpSubApplication(context.server, { ...PLATFORM, closed: true });
+  const preview = await database
+    .selectFrom("account_contact")
+    .innerJoin("email", "email.contact_id", "account_contact.contact_id")
+    .select("account_contact.account_id")
+    .where("email.address_index", "=", await emailAddressIndex(keyring, "administration+upholsterer@sharadox.com"))
+    .executeTakeFirstOrThrow();
+  const before = await rolesOf(preview.account_id);
+  expect(before).toEqual(expect.arrayContaining(["platform.upholsterer", "platform.platform-entry"]));
+  await setUpSubApplication(context.server, { ...PLATFORM, closed: true, previewAccounts: [] });
+  await setUpSubApplication(context.server, { ...PLATFORM, closed: true, previewAccounts: undefined });
+  expect(await rolesOf(preview.account_id)).toEqual(before);
+  expect(
+    await database.selectFrom("account").select("id").where("id", "=", preview.account_id).executeTakeFirst(),
+  ).toBeDefined();
+});

@@ -1067,7 +1067,12 @@ keepUnlocked?, origin, token?, fetch? })`, where `origin` is the account site's
   couldn't use (`passkey`) opens the recovery phrase at once, saying why there with an Account Settings button; a
   closed ceremony (`canceled`, the browser's `NotAllowedError`) says nothing; without keys, Set Up
   Encryption in the account site's Encryption area (`/account-site-address`: `accountSiteAddress(origin)` →
-  `<prefix>account.<domain>`).
+  `<prefix>account.<domain>`). A site on another domain that serves `answerAccountKey` itself with its own cookies
+  (application.micaelpires.com, signed in with the Sharadox Account) passes `keyOrigin` (its own origin: where
+  `/api/account/key/…` is asked) and `accountOrigin` (the account site on the paired branch,
+  `https://development.account.sharadox.com`, for Set Up Encryption and Account Settings); by default both are
+  `accountSiteAddress(applicationOrigin)`. A passkey only works where its relying party (the registrable domain) is:
+  the site's own key routes need a passkey of its own domain, the recovery phrase and this device work everywhere.
 - `/route-answer`: `routeResponse`, `done`, `refused`, `ROUTE_STATUS`, `corsHeaders`, `readRouteBody`,
   `readRouteTexts`, the pieces both answers share.
 
