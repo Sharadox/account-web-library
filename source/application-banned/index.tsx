@@ -1,9 +1,7 @@
 "use client";
-import { Button } from "@sharadox/interface-web-library/button";
-import { ButtonGroup } from "@sharadox/interface-web-library/button-group";
 import { Card } from "@sharadox/interface-web-library/card";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import { ApplicationSignOutButton } from "@sharadox/account-web-library/application-sign-out-button";
+import { ApplicationNoticeAction } from "@sharadox/account-web-library/application-notice-action";
 import type { ApplicationBannedProperties } from "@sharadox/account-web-library/application-banned/type";
 
 /**
@@ -20,16 +18,12 @@ export function ApplicationBanned({ locale, punishmentsHref, signOut }: Applicat
   const words = ACCOUNT_WORDS.applicationBanned;
   return (
     <Card title={say(words.title, locale)} description={say(words.description, locale)}>
-      <ButtonGroup wrap>
-        <Button href={punishmentsHref} icon="settings" arrow={false}>
-          {say(words.punishments, locale)}
-        </Button>
-        {signOut && (
-          <form action={signOut}>
-            <ApplicationSignOutButton label={say(words.signOut, locale)} />
-          </form>
-        )}
-      </ButtonGroup>
+      <ApplicationNoticeAction
+        href={punishmentsHref}
+        label={say(words.punishments, locale)}
+        signOut={signOut}
+        signOutLabel={say(words.signOut, locale)}
+      />
     </Card>
   );
 }

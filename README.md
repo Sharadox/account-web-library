@@ -177,7 +177,7 @@ Role, one per Application, as `role_index`).
   the Access (a person's sign-in, an artificial-intelligence or an Application Access); every route answers 403
   (`ROUTE_STATUS.closed`), `listWayAnswers` gives `closed` too (the controls disable themselves) and Create Access refuses
   with `closed` (`findGrantableApplication`), so no key exists for an account a closed Application refuses. The page
-  shows "Not Open Yet" (`readApplicationEntry` → `closed`, then `ApplicationClosed`).
+  shows "Not Open Yet" (`readApplicationEntry` → `closed`, then `ApplicationClosedPage`, or the `ApplicationClosed` card inside a page).
 - **Opening it:** declared `closed: false` (or left out) again, the `application_closed` row goes; the entry Role and its
   members stay, for the next closing. The account site's own Application (`setUpAccountApplication`) is never closed. A
   test data reset empties both tables; the seed (`prepareAccountSystem`) brings them back.
@@ -195,7 +195,15 @@ Role, one per Application, as `role_index`).
   `ACCOUNT_WORDS.applicationBanned`: `title`, `description`, `punishments`, `signOut`): the account is banned, so the
   application is closed to it; its Punishments area (a link to the account site's `/<locale>/punishments` on the same
   branch) says why and lets it appeal or download its data; Sign Out when the site gives its server action. Both cards
-  share `/application-sign-out-button`'s `ApplicationSignOutButton({ label })`.
+  draw their buttons with `/application-notice-action`'s `ApplicationNoticeAction({ href, label, signOut?,
+signOutLabel })`, whose Sign Out is `/application-sign-out-button`'s `ApplicationSignOutButton({ label })`.
+- `/application-closed-page` and `/application-banned-page`: `ApplicationClosedPage` and `ApplicationBannedPage`, the
+  same properties as their cards, for a page the application draws instead of its own (a gate's rewrite to its home):
+  the notice's title as the page's main heading (`h1`) with its description under it, then a card "What You Can Do"
+  (words `ACCOUNT_WORDS.applicationNotice.actionTitle` and each notice's `actionDescription`) holding the buttons, in a
+  centered column under the site's fixed bar (`--account-bar-height`, 64px unless set), as wide as the sign-in
+  screen. The cards stay for a notice inside a page of the site's own. Both pages are `/application-notice-page`'s
+  `ApplicationNoticePage({ title, description, children? })`, the layout alone.
 - `/application-gate`: a whole site closed to anyone its account system doesn't let in (owner's decision, 2026-12-28:
   Sharadox Calendar and Credentials, Luis Pires Decor's Application), for the site's proxy, before anything is drawn,
   on any domain with that domain's own cookies and account site. `answerApplicationGate(request, options)` → a
@@ -243,7 +251,7 @@ const entry = await readApplicationEntry(database, {
   applicationIdentifier: "sharadox-calendar-web-application",
 });
 if (entry === "closed")
-  return <ApplicationClosed locale={locale} accountSettingsHref={`${accountSite}/${locale}`} signOut={signOut} />;
+  return <ApplicationClosedPage locale={locale} accountSettingsHref={`${accountSite}/${locale}`} signOut={signOut} />;
 ```
 
 ## Storage
