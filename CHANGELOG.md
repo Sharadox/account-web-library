@@ -2,9 +2,13 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
-## 0.46.0
+## 0.47.0
 
 EncryptionUnlock takes keyOrigin (where /api/account/key/… is served, for a site on another domain serving answerAccountKey itself) and accountOrigin (the account site for Set Up Encryption and Account Settings); both default to accountSiteAddress(applicationOrigin) as before. A test shows setUpSubApplication without previewAccounts keeps the preview accounts, their Roles and the entry Role a seed gave them.
+
+## 0.46.0
+
+readApplicationBan and the ApplicationBanned card: an application shows a banned account why it is closed to it (Punishments, Sign Out); ApplicationSignOutButton shared with ApplicationClosed.
 
 ## 0.45.0
 
