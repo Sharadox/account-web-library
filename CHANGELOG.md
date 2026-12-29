@@ -6,6 +6,8 @@ What changed in each version of `@sharadox/account-web-library`, newest first.
 
 Sign in from another domain: the relying-party module (startSignIn, completeSignIn, readSignedInAccess, listSignedInAccesses, signOut, requestCookies), access-cookie (accessCookieNames, accessCookieAttributes, accessCookieDomain, cookieHeader, parseAccessTokens), branch-pattern return addresses (return-address-pattern, isRegisteredReturnAddress, issueAuthorizationCode's environment) and deployment-environment; exchangeAuthorizationCode and limitApplicationRequest take only the database, secret and limits.
 
+application-gate: answerApplicationGate closes a whole site to the accounts its account system doesn't let in, on any domain with its own cookies and account site (sign-in 307, API 401/403, Not Open Yet or the banned notice drawn as the application's home, only security.txt, robots.txt and the icons public).
+
 ## 0.43.3
 
 An Application that isn't there yet (not set up: a production database before its owner's first sign-in) is closed to everyone: readApplicationEntry and readAccountApplicationEntry answer closed, so a gate never opens by being missing.
