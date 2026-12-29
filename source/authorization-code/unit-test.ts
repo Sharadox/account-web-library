@@ -150,3 +150,23 @@ test("issuing and exchanging join a caller's transaction (acting as an Applicati
       expect(exchanged).toMatchObject({ exchanged: true });
     });
 });
+
+test("a branch pattern's feature deployment gets a code off production only", async () => {
+  const { database } = context.server;
+  await addApplicationAddress(database, {
+    actorAccountId: owner,
+    applicationId,
+    address: "https://*.development.shop.example.com/back",
+  });
+  const feature = "https://relying-party.development.shop.example.com/back";
+  expect((await issue({ returnAddress: feature, environment: "preview" })).issued).toBe(true);
+  expect((await issue({ returnAddress: feature, environment: "development" })).issued).toBe(true);
+  expect(await issue({ returnAddress: feature, environment: "production" })).toEqual({
+    issued: false,
+    reason: "address",
+  });
+  expect(await issue({ returnAddress: feature })).toEqual({ issued: false, reason: "address" });
+  // Exact addresses keep working everywhere.
+  expect((await issue({ environment: "production" })).issued).toBe(true);
+  expect((await issue({ environment: "preview" })).issued).toBe(true);
+});
