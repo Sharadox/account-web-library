@@ -13,6 +13,7 @@ import { findOrCreatePreparedAccount } from "@sharadox/account-web-library/prepa
 import { findOrCreateIndexRole, findOrCreateRole } from "@sharadox/account-web-library/role";
 import { WAYS, isWay, wayTables } from "@sharadox/account-web-library/way";
 import { declareCommunication } from "@sharadox/account-web-library/declared-communication";
+import { addApplicationAddress, isApplicationAddress } from "@sharadox/account-web-library/application-address";
 
 /** Its Index, Ban and entry Roles' identifiers, from its `rolePrefix`. */
 const ownRoles = ({ rolePrefix }: SubApplicationSetUp) => ({
@@ -23,6 +24,11 @@ const ownRoles = ({ rolePrefix }: SubApplicationSetUp) => ({
 
 /** Throws on a declaration that can't be set up, before anything is written. */
 const checkDeclaration = (declaration: SubApplicationSetUp) => {
+  for (const address of declaration.returnAddresses ?? [])
+    if (!isApplicationAddress(address))
+      throw new Error(
+        `the Application "${declaration.identifier}" declares the return address "${address}", which isn't one`,
+      );
   const { identifier, actions, roles, previewAccounts = [], communications = [], banExceptions = [] } = declaration;
   const own = ownRoles(declaration);
   const communicationIdentifiers = new Set<string>();
@@ -390,7 +396,8 @@ async function writeEntry(
  * Role (`<rolePrefix>-entry`) holds get in (`may` answers the others `closed`): it is given to the Application's
  * owner on every branch and to the preview accounts off production, never to accounts by themselves (the owner lets
  * others in through Roles, `addAccountRole` on `<rolePrefix>-entry`); declared open again, the entry Role and its
- * members stay for the next closing. Set up again unchanged, it only reads, in as many statements whatever it declares (an
+ * members stay for the next closing. Its `returnAddresses` (exact addresses and branch patterns) are added when
+ * missing, never removed. Set up again unchanged, it only reads, in as many statements whatever it declares (an
  * application runs it at every server start). What it doesn't declare stays (Roles and Actions defined in Account Settings, accounts'
  * other Roles). A Role's identifier is unique across every Application, so its Index and Ban Roles carry its
  * `rolePrefix` (Index and Ban Roles it had under other identifiers, `index` and `ban` or as 0018 renamed them, are
@@ -543,6 +550,12 @@ export async function setUpSubApplication(
             .onConflict((conflict) => conflict.columns(["account_id", "role_id"]).doNothing())
             .execute();
       }
+    for (const address of declaration.returnAddresses ?? [])
+      await addApplicationAddress(transaction, {
+        actorAccountId: application.owner_account_id,
+        applicationId: application.id,
+        address,
+      });
     await writeEntry(transaction, {
       application,
       closed,
