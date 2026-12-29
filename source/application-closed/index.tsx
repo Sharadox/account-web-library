@@ -1,21 +1,10 @@
 "use client";
-import { useFormStatus } from "react-dom";
 import { Button } from "@sharadox/interface-web-library/button";
 import { ButtonGroup } from "@sharadox/interface-web-library/button-group";
 import { Card } from "@sharadox/interface-web-library/card";
 import { ACCOUNT_WORDS, say } from "@sharadox/account-web-library/account-words";
-import type { AccountLocale } from "@sharadox/account-web-library/account-words/type";
+import { ApplicationSignOutButton } from "@sharadox/account-web-library/application-sign-out-button";
 import type { ApplicationClosedProperties } from "@sharadox/account-web-library/application-closed/type";
-
-/** Sign Out, with a spinner on it while its form is sent. */
-function SignOutButton({ locale }: { locale: AccountLocale }) {
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" look="secondary" icon="sign-out" pending={pending}>
-      {say(ACCOUNT_WORDS.applicationClosed.signOut, locale)}
-    </Button>
-  );
-}
 
 /**
  * The "Not Open Yet" page of an Application declared closed (`SubApplicationSetUp.closed`), for a signed-in account it
@@ -38,7 +27,7 @@ export function ApplicationClosed({ locale, accountSettingsHref, signOut }: Appl
         </Button>
         {signOut && (
           <form action={signOut}>
-            <SignOutButton locale={locale} />
+            <ApplicationSignOutButton label={say(words.signOut, locale)} />
           </form>
         )}
       </ButtonGroup>

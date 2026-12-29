@@ -105,7 +105,7 @@ Application; every one but the account site's is a **sub-Application** of it (ta
   either, each with its `applicationIdentifier`, worded as `"<application identifier>.<identifier>"` first.
 - **Data download:** `exportAccount`'s `contributions` bring what a sub-Application keeps about the account.
 - `/sub-application-set-up`: `setUpSubApplication(server, { identifier, parentIdentifier, rolePrefix, actions, roles,
-languages?, communications?, previewAccounts?, closed?, banExceptions? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
+languages?, communications?, previewAccounts?, closed?, banExceptions?, returnAddresses? })` → `{ applicationId }`, idempotent: the Application (owned by the parent's owner) made a
   sub-Application of its parent; its Actions (`AccountAction[]`, as `ACCOUNT_ACTIONS`); each declared Role (`{ identifier,
 actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every identifier unique across all Applications)
   permitting exactly the declared ways it lists; the Ban Role (`<rolePrefix>-ban`) prohibiting every declared way, given by the parent's Ban Punishment; the Index Role given to every account; its
@@ -120,6 +120,10 @@ actions: { <action>: Way[] } }`, `<rolePrefix>-index` its Index Role; every iden
   given an undeclared Role, a Role identifier another Application has), a parent not set up, an Application of another owner or another parent. Types
   `SubApplicationSetUp`, `SubApplicationRole`, `SubApplicationPreviewAccount`.
 - `closed?: boolean` (false by default): see Closed Applications below.
+- `returnAddresses?: string[]` (none by default): its return addresses for Sign In with…, exact addresses and branch
+  patterns (`https://*.development.<host>/<path>`, honored only off production), each checked as
+  `addApplicationAddress` checks it (`isApplicationAddress`; one that isn't one throws, writing nothing); each
+  missing one is added, none is ever removed.
 - `banExceptions?: { action, way }[]` (none by default): the ways the Ban Role leaves alone, so a banned account keeps
   them through its other Roles (reading and downloading its own data); each a declared way of a declared Action, or the
   set-up throws, writing nothing. Taken away, the Ban Role prohibits that way again.
@@ -184,6 +188,14 @@ Role, one per Application, as `role_index`).
 - `/application-closed`: `ApplicationClosed({ locale, accountSettingsHref, signOut? })`, the "Not Open Yet" card
   (words `ACCOUNT_WORDS.applicationClosed`: `title`, `description`, `accountSettings`, `signOut`) with Account Settings
   (a link to the account site's `/<locale>` on the same branch) and Sign Out (the site's server action, when given).
+- `/application-ban-read`: `readApplicationBan(database, { access, applicationIdentifier, rolePrefix, now? })` → whether
+  the account holds the Application's Ban Role `<rolePrefix>-ban` (by hand, or by an issued Punishment in force, the
+  parent's Ban included); an Application that isn't there bans no one (its entry is closed anyway).
+- `/application-banned`: `ApplicationBanned({ locale, punishmentsHref, signOut? })`, the banned page's card (words
+  `ACCOUNT_WORDS.applicationBanned`: `title`, `description`, `punishments`, `signOut`): the account is banned, so the
+  application is closed to it; its Punishments area (a link to the account site's `/<locale>/punishments` on the same
+  branch) says why and lets it appeal or download its data; Sign Out when the site gives its server action. Both cards
+  share `/application-sign-out-button`'s `ApplicationSignOutButton({ label })`.
 - `/application-gate`: a whole site closed to anyone its account system doesn't let in (owner's decision, 2026-12-28:
   Sharadox Calendar and Credentials, Luis Pires Decor's Application), for the site's proxy, before anything is drawn,
   on any domain with that domain's own cookies and account site. `answerApplicationGate(request, options)` → a
@@ -555,7 +567,8 @@ pattern**, `https://*.development.<host>/<path>`, besides its exact addresses
   branch's labels (lowercase letters, digits, inner hyphens; several labels for a branch name with dots), never
   `index`. Another domain, a deeper or shallower host, `http`, a fragment, a query, a port, credentials, an empty label
   or uppercase never match.
-- `/application-address`: `addApplicationAddress` registers a pattern like an address (a `*` anywhere else is
+- `/application-address`: `isApplicationAddress(text)` (browser-safe: an address, or with a `*` a pattern);
+  `addApplicationAddress` registers a pattern like an address (a `*` anywhere else is
   `address-invalid`); `isRegisteredReturnAddress(database, { applicationId, returnAddress, environment? })` → whether
   the Application may be sent back there: an exact address on every deployment; a pattern's address only when
   `environment` (`/deployment-environment`'s `DeploymentEnvironment`, production when not given) isn't
