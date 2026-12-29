@@ -1,0 +1,26 @@
+@use "style/account" as *;
+@use "style/authentication-screen" as frame;
+
+/* Under the site's fixed bar, alone in a centered column as wide as the sign-in screen. */
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: min(70svh, 640px);
+  padding: calc(#{$bar} + 48px) 16px 64px;
+}
+.column {
+  @include frame.screen;
+}
+.header {
+  @include frame.header;
+}
+.title {
+  @include frame.title;
+  overflow-wrap: anywhere;
+}
+.text {
+  @include frame.text;
+  overflow-wrap: anywhere;
+}

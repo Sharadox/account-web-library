@@ -3,7 +3,7 @@ import { useFormStatus } from "react-dom";
 import { Button } from "@sharadox/interface-web-library/button";
 
 /**
- * Sign Out inside an application's notice cards (`ApplicationClosed`, `ApplicationBanned`): the submit button of the
+ * Sign Out inside an application's notices (`ApplicationNoticeAction`): the submit button of the
  * site's sign-out form, with a spinner on it while the form is sent.
  *
  * @example

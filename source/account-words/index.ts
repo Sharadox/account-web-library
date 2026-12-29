@@ -720,6 +720,13 @@ export const ACCOUNT_WORDS = {
     },
     punishments: { en: "Punishments", pt: "Punições" },
     signOut: { en: "Sign Out", pt: "Terminar Sessão" },
+    actionDescription: {
+      en: "Open your Punishments on the account site to see why, appeal or download your data.",
+      pt: "Abra as suas Punições no site da conta para ver porquê, recorrer ou descarregar os seus dados.",
+    },
+  },
+  applicationNotice: {
+    actionTitle: { en: "What You Can Do", pt: "O Que Pode Fazer" },
   },
   applicationClosed: {
     title: { en: "Not Open Yet", pt: "Ainda Não Está Aberta" },
@@ -729,6 +736,10 @@ export const ACCOUNT_WORDS = {
     },
     accountSettings: { en: "Account Settings", pt: "Definições da Conta" },
     signOut: { en: "Sign Out", pt: "Terminar Sessão" },
+    actionDescription: {
+      en: "Open your Account Settings on the account site, or ask the owner to let you in.",
+      pt: "Abra as Definições da Conta no site da conta, ou peça ao dono que o deixe entrar.",
+    },
   },
   testData: {
     title: { en: "Test Data", pt: "Dados de Teste" },

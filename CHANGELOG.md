@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/account-web-library`, newest first.
 
+## 0.48.0
+
+ApplicationClosedPage and ApplicationBannedPage: the closed and banned notices as whole pages (the notice's title as the page's h1, why under it, a What You Can Do card with the buttons) in a centered column clearing the site's fixed bar, from the new ApplicationNoticePage layout; both cards and pages share ApplicationNoticeAction. ApplicationClosed and ApplicationBanned are unchanged.
+
 ## 0.47.0
 
 EncryptionUnlock takes keyOrigin (where /api/account/key/… is served, for a site on another domain serving answerAccountKey itself) and accountOrigin (the account site for Set Up Encryption and Account Settings); both default to accountSiteAddress(applicationOrigin) as before. A test shows setUpSubApplication without previewAccounts keeps the preview accounts, their Roles and the entry Role a seed gave them.
